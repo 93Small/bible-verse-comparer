@@ -1,0 +1,249 @@
+import Testing
+import Foundation
+import AppKit
+import PDFKit
+@testable import Bible_Verse_Comparer
+
+@Suite("Word lists")
+struct WordListTests {
+    static let comparison = Comparison([
+        Verse(book: "John", chapter: 3, number: 16, text: "For God so loved the world, that he gave."),
+        Verse(book: "John", chapter: 3, number: 17, text: "For God sent not his Son."),
+    ])
+    static let yellow = NSColor(srgbRed: 1, green: 236/255, blue: 105/255, alpha: 1)
+    static let aqua = NSColor(srgbRed: 140/255, green: 226/255, blue: 222/255, alpha: 1)
+
+    func options(_ lists: [WordList]) -> Options {
+        var options = Options()
+        options.wordLists = lists
+        return options
+    }
+
+    @Test func entriesComeFromLinesCommasAndTabs() {
+        #expect(WordList.entries(from: "God\nloved, world;\tSon\n\n  \ngod\nThe World") == ["God", "loved", "world", "Son", "The World"],
+                "blank and repeated entries (ignoring case) are dropped")
+        let keys = WordList(name: "x", entries: ["God’s", "the world", "LORD,"], color: .yellow).keys
+        #expect(keys.words == ["god's", "lord"])
+        #expect(keys.phrases == [["the", "world"]])
+    }
+
+    @Test func firstListWinsAndPhrasesCoverTheirSpaces() {
+        let first = WordList(name: "First", entries: ["God", "the world"], color: Self.yellow)
+        let second = WordList(name: "Second", entries: ["loved", "God"], color: Self.aqua)
+        let documents = Documents(comparison: Self.comparison, options: options([first, second]))
+        let marks = documents.listMarks(Self.comparison.verses[0])
+        // For God so loved the world that he gave
+        #expect(marks.lists == [nil, 0, nil, 1, 0, 0, nil, nil, nil])
+        #expect(marks.continues == [false, false, false, false, false, true, false, false, false])
+        let runs = documents.verse(0)
+        #expect(runs.first { $0.text == "God" }?.list == 0)
+        #expect(runs.first { $0.text == "loved" }?.list == 1)
+        #expect(runs.contains { $0.text == " " && $0.list == 0 }, "the space inside “the world” is highlighted")
+    }
+
+    @Test func disabledAndEmptyListsHighlightNothing() {
+        var list = WordList(name: "Off", entries: ["God"], color: Self.yellow)
+        list.enabled = false
+        #expect(Documents(comparison: Self.comparison, options: options([list])).verse(0).allSatisfy { $0.list == nil })
+        let empty = WordList(name: "Empty", entries: [], color: Self.yellow)
+        #expect(Documents(comparison: Self.comparison, options: options([empty])).verse(0).allSatisfy { $0.list == nil })
+    }
+
+    @Test func everyFormatHighlightsListedWords() {
+        var list = WordList(name: "Names", entries: ["God"], color: Self.yellow)
+        list.opacity = 0.5
+        let documents = Documents(comparison: Self.comparison, options: options([list]))
+        let html = String(decoding: documents.html(), as: UTF8.self)
+        #expect(html.contains("background-color:rgba(255,236,105,0.50)\"><u>God"), "half-strength yellow (underlined: part of the unique beginning)")
+        let rtf = String(decoding: documents.rtf(), as: UTF8.self)
+        #expect(rtf.contains("\\red255\\green246\\blue180;"), "RTF gets the color blended with white")
+        let text = documents.attributed(documents.verse(0), size: 12)
+        let god = (text.string as NSString).range(of: "God")
+        #expect(text.attribute(.backgroundColor, at: god.location, effectiveRange: nil) != nil)
+    }
+
+    /// In highlight mode a word can only have one background; the list's wins over the count's.
+    @Test func listHighlightWinsOverCountHighlight() {
+        var options = options([WordList(name: "Names", entries: ["God"], color: Self.yellow)])
+        options.colorStyle = .highlight
+        let html = String(decoding: Documents(comparison: Self.comparison, options: options).html(), as: UTF8.self)
+        #expect(html.contains("background-color:#ffec69\"><u>God"))
+        #expect(!html.contains("#b6eba5\"><u>God"), "not the twice highlight")
+    }
+
+    @Test func flashcardWordsAreHighlightedToo() throws {
+        var options = options([WordList(name: "Names", entries: ["God"], color: Self.yellow)])
+        options.cardFrontContent = .words
+        options.cardWordCounts = CardWordCounts(2)
+        let documents = Documents(comparison: Self.comparison, options: options)
+        let god = try #require(documents.flashcards.first { $0.focusWord?.key == "god" })
+        let card = documents.card(.words, flashcard: god)
+        #expect(card.first { $0.text == "God" }?.list == 0)
+    }
+
+    @Test func settingsSavedBeforeWordListsHaveNone() throws {
+        let options = try #require(Options.decodingWithDefaults(from: Data(#"{"pdfSize": 14}"#.utf8)))
+        #expect(options.wordLists.isEmpty)
+    }
+}
+
+@Suite("Word lists in the app")
+@MainActor
+struct WordListAppTests {
+    /// Word lists are saved on their own, so the other settings stay small.
+    @Test func listsAreSavedApartFromSettings() async throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults, bibleFolder: nil, preloadsWordLists: true)
+        model.options.pdfSize = 15
+        #expect(model.options.wordLists.count == WordList.builtInNames.count)
+        // Settings are saved shortly after the last change; wait for it (longer when the machine is busy).
+        for _ in 0..<100 where (defaults.data(forKey: AppModel.Key.options).flatMap(Options.decodingWithDefaults)?.pdfSize ?? 0) != 15 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let settings = try #require(defaults.data(forKey: AppModel.Key.options))
+        #expect(settings.count < 20_000, "settings without the lists: \(settings.count) bytes")
+        #expect(try #require(defaults.data(forKey: AppModel.Key.wordLists)).count > 100_000)
+        let reloaded = AppModel(defaults: defaults, bibleFolder: nil)
+        #expect(reloaded.options.wordLists.count == WordList.builtInNames.count && reloaded.options.pdfSize == 15)
+    }
+
+    @Test func loadingFilesAddsListsInTurningColors() async throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults, bibleFolder: nil)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("WordLists-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let names = folder.appendingPathComponent("Names of God.txt"), places = folder.appendingPathComponent("Places.txt")
+        try Data("God\nLORD\nHoly Spirit\n".utf8).write(to: names)
+        try Data("Jerusalem, Bethlehem".utf8).write(to: places)
+
+        model.addWordList(from: names)
+        model.addWordList(from: places)
+        #expect(model.options.wordLists.map(\.name) == ["Names of God", "Places"])
+        #expect(model.options.wordLists[0].entries == ["God", "LORD", "Holy Spirit"])
+        #expect(model.options.wordLists[0].color != model.options.wordLists[1].color, "each list gets its own color")
+
+        let blank = folder.appendingPathComponent("Blank.txt")
+        try Data(" \n,,\n".utf8).write(to: blank)
+        model.addWordList(from: blank)
+        #expect(model.options.wordLists.count == 2)
+        #expect(model.error.contains("no words"))
+
+        // Restore Default Settings keeps the lists: they're content, like the verse list.
+        model.options.countMarkers = true
+        model.restoreDefaults()
+        #expect(!model.options.countMarkers)
+        #expect(model.options.wordLists.count == 2)
+
+        model.removeWordList(model.options.wordLists[0].id)
+        #expect(model.options.wordLists.map(\.name) == ["Places"])
+    }
+
+    @Test func manyListsAreAllowed() {
+        let model = AppModel(defaults: UserDefaults(suiteName: "VerseComparerTests-\(UUID().uuidString)")!, bibleFolder: nil)
+        for i in 1...20 { model.addWordList(named: "List \(i)", entries: ["word\(i)"]) }
+        #expect(model.options.wordLists.count == 20)
+        #expect(model.options.wordLists[0].color == model.options.wordLists[WordList.defaultColors.count].color, "colors cycle")
+    }
+}
+
+@Suite("Built-in word lists and shared colors")
+@MainActor
+struct BuiltInWordListTests {
+    func freshModel(preloading: Bool = false) throws -> (AppModel, UserDefaults, String) {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        return (AppModel(defaults: defaults, bibleFolder: nil, preloadsWordLists: preloading), defaults, name)
+    }
+
+    @Test func builtInListsShipWithTheApp() throws {
+        for name in WordList.builtInNames {
+            let list = try #require(WordList.builtInList(name, color: .yellow), "\(name) is bundled")
+            #expect(list.entries.count > 50, "\(name): \(list.entries.count) entries")
+            #expect(!list.enabled, "built-in lists start switched off")
+        }
+        func contains(_ list: String, _ word: String) throws -> Bool {
+            try #require(WordList.builtInList(list, color: .yellow)).keys.words.contains(word)
+        }
+        #expect(try contains("Place Names", "jerusalem") && contains("Place Names", "egypt"))
+        #expect(try contains("Names of People", "moses") && contains("Names of People", "abraham"))
+        #expect(try contains("Names of Things", "baal") && contains("Names of Things", "amen"))
+        #expect(try contains("Proper Nouns", "moses") && contains("Proper Nouns", "jerusalem"))
+        #expect(try contains("Nouns", "abomination") && !contains("Nouns", "abideth"))
+        #expect(try contains("Verbs", "abideth"))
+    }
+
+    @Test func builtInListsArePreloadedOnceAndCanBeRestored() async throws {
+        let (model, defaults, name) = try freshModel(preloading: true)
+        defer { forgetDefaults(name) }
+        #expect(model.options.wordLists.compactMap(\.builtIn) == WordList.builtInNames)
+        #expect(!model.missingBuiltInWordLists)
+        model.removeWordList(model.options.wordLists[1].id)
+        #expect(model.missingBuiltInWordLists)
+        // Saved and relaunched: the removed list stays removed, rather than being preloaded again.
+        await model.finishPendingWork()
+        let relaunched = AppModel(defaults: defaults, bibleFolder: nil, preloadsWordLists: true)
+        #expect(relaunched.options.wordLists.count == WordList.builtInNames.count - 1)
+        // The add button brings back only the missing one.
+        model.addBuiltInWordLists()
+        #expect(model.options.wordLists.count == WordList.builtInNames.count)
+    }
+
+    @Test func listsCanShareOneColor() throws {
+        let (model, _, name) = try freshModel()
+        defer { forgetDefaults(name) }
+        model.addWordList(named: "A", entries: ["God"])
+        model.addWordList(named: "B", entries: ["world"])
+        model.addWordList(named: "C", entries: ["loved"])
+        let (a, b, c) = (model.options.wordLists[0].id, model.options.wordLists[1].id, model.options.wordLists[2].id)
+
+        model.shareColor(of: b, with: a)
+        #expect(model.options.highlightColor(ofList: 1).color == model.options.wordLists[0].color)
+        model.options.wordLists[0].color = .systemPink
+        #expect(model.options.highlightColor(ofList: 1).color == .systemPink, "changing the shared color recolors both")
+
+        // Linking a list that others follow moves its followers along, so links never chain.
+        model.shareColor(of: a, with: c)
+        #expect(model.options.wordLists[0].sharesColorWith == c && model.options.wordLists[1].sharesColorWith == c)
+
+        model.useOwnColor(b)
+        #expect(model.options.wordLists[1].sharesColorWith == nil)
+        #expect(model.options.wordLists[1].color == model.options.wordLists[2].color, "it starts from the shared color")
+
+        // Removing the list others follow leaves them its color.
+        let cColor = model.options.wordLists[2].color
+        model.removeWordList(c)
+        #expect(model.options.wordLists[0].sharesColorWith == nil && model.options.wordLists[0].color == cColor)
+    }
+
+    @Test func sharedColorsRenderInEveryList() {
+        var options = Options()
+        var a = WordList(name: "A", entries: ["God"], color: NSColor(srgbRed: 1, green: 236/255, blue: 105/255, alpha: 1))
+        var b = WordList(name: "B", entries: ["world"], color: .systemBlue)
+        a.id = UUID(); b.sharesColorWith = a.id
+        options.wordLists = [a, b]
+        let html = String(decoding: Documents(comparison: WordListTests.comparison, options: options).html(), as: UTF8.self)
+        #expect(html.components(separatedBy: "background-color:#ffec69").count - 1 >= 3, "God twice and world, all in A's yellow")
+    }
+
+    @Test func severalFilesCanLoadIntoOneColor() throws {
+        let (model, _, name) = try freshModel()
+        defer { forgetDefaults(name) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("OneColor-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let urls = try ["Kings", "Prophets", "Priests"].map { title -> URL in
+            let url = folder.appendingPathComponent(title + ".txt")
+            try Data("\(title)\n".utf8).write(to: url)
+            return url
+        }
+        model.addWordLists(from: urls, sharingOneColor: true)
+        let lists = model.options.wordLists
+        #expect(lists.map(\.name) == ["Kings", "Prophets", "Priests"])
+        #expect(lists[0].sharesColorWith == nil && lists[1].sharesColorWith == lists[0].id && lists[2].sharesColorWith == lists[0].id)
+    }
+}

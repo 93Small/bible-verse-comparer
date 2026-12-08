@@ -3,7 +3,9 @@ import AppKit
 
 @main struct VerseComparerApp: App {
     var body: some Scene {
-        WindowGroup("Bible Verse Comparer") { ContentView() }
+        // One window: each window would hold its own copy of the settings, all saved to the same place,
+        // so a second window could silently undo changes made in the first.
+        Window("Bible Verse Comparer", id: "main") { ContentView() }
             .defaultSize(width: 1200, height: 800)
             .commands {
                 AppMenuCommands()
@@ -25,12 +27,33 @@ extension FocusedValues {
 }
 
 /// Adds Restore Default Settings… to the app menu, where macOS apps keep their settings commands, and
-/// the Bible folder commands to the File menu, where opening things belongs.
+/// the verse list and Bible folder commands to the File menu, where opening and saving things belongs.
 private struct AppMenuCommands: Commands {
     @FocusedValue(\.appModel) private var model
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
+            Button("Open List…") { model?.openList() }
+                .keyboardShortcut("o", modifiers: .command)
+                .disabled(model == nil)
+            Menu("Open Recent List") {
+                ForEach(model?.recentLists ?? []) { list in
+                    Button(list.name) { model?.openRecentList(list) }
+                }
+                if !(model?.recentLists.isEmpty ?? true) {
+                    Divider()
+                    Button("Clear Menu") { model?.clearRecentLists() }
+                }
+            }
+            .disabled(model?.recentLists.isEmpty ?? true)
+            Divider()
+            Button("Save List") { model?.saveList() }
+                .keyboardShortcut("s", modifiers: .command)
+                .disabled(model == nil)
+            Button("Save List As…") { model?.saveListAs() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(model == nil)
+            Divider()
             Button("Choose Bible Folder…") { model?.chooseBible() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model == nil || model?.busy == true)
@@ -130,7 +153,8 @@ private struct SettingsPanelCommands: Commands {
                 .keyboardShortcut("0", modifiers: .command)
                 .disabled(previewZoom == 1)
             Button("Zoom In") { previewZoom = AppModel.previewZoom(from: previewZoom, larger: true) }
-                .keyboardShortcut("+", modifiers: .command)
+                // ⌘= (the + key without Shift), as in other Mac apps.
+                .keyboardShortcut("=", modifiers: .command)
                 .disabled(previewZoom >= AppModel.previewZoomSteps.last!)
             Button("Zoom Out") { previewZoom = AppModel.previewZoom(from: previewZoom, larger: false) }
                 .keyboardShortcut("-", modifiers: .command)

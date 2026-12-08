@@ -19,6 +19,9 @@
 		B013FA9230AA499100B0C4AE /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B013FA9130AA499100B0C4AE /* SettingsViews.swift */; };
 		B013FA9B30AA560800B0C4AE /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = B013FA9A30AA55EF00B0C4AE /* LICENSE */; };
 		B0789CF430B2270F00A2A2E5 /* Concordance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0789CF330B2270F00A2A2E5 /* Concordance.swift */; };
+		B0BE26E330C8190A000D39F6 /* SettingsInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */; };
+		B0BE26E530C8190B000D39F6 /* OutputSettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */; };
+		B0BE26E730C8190B000D39F6 /* MarkingSettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE26E630C8190B000D39F6 /* MarkingSettingsTab.swift */; };
 		B0E0126F30A69CF9001E771E /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0126E30A69CF9001E771E /* AppModel.swift */; };
 		B0E0127130A69D01001E771E /* Previews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0127030A69D01001E771E /* Previews.swift */; };
 		B0E0127330A69D18001E771E /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0127230A69D18001E771E /* ContentView.swift */; };
@@ -51,6 +54,9 @@
 		B013FA9130AA499100B0C4AE /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
 		B013FA9A30AA55EF00B0C4AE /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		B0789CF330B2270F00A2A2E5 /* Concordance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Concordance.swift; sourceTree = "<group>"; };
+		B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsInspector.swift; sourceTree = "<group>"; };
+		B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSettingsTab.swift; sourceTree = "<group>"; };
+		B0BE26E630C8190B000D39F6 /* MarkingSettingsTab.swift */ = {isa = PBXFileReference; path = MarkingSettingsTab.swift; sourceTree = "<group>"; };
 		B0E0126D30A69484001E771E /* VerseComparer.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = VerseComparer.entitlements; sourceTree = "<group>"; };
 		B0E0126E30A69CF9001E771E /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		B0E0127030A69D01001E771E /* Previews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Previews.swift; sourceTree = "<group>"; };
@@ -110,6 +116,9 @@
 				B013FA9130AA499100B0C4AE /* SettingsViews.swift */,
 				B0789CF330B2270F00A2A2E5 /* Concordance.swift */,
 				B0F41CC530B9123800E10892 /* PageBackground.swift */,
+				B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */,
+				B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */,
+				B0BE26E630C8190B000D39F6 /* MarkingSettingsTab.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -243,7 +252,9 @@
 				0000000000000000000000C8 /* Anki.swift in Sources */,
 				B0E0126F30A69CF9001E771E /* AppModel.swift in Sources */,
 				B013FA9030AA499100B0C4AE /* PreviewViews.swift in Sources */,
+				B0BE26E530C8190B000D39F6 /* OutputSettingsTab.swift in Sources */,
 				B013FA9230AA499100B0C4AE /* SettingsViews.swift in Sources */,
+				B0BE26E730C8190B000D39F6 /* MarkingSettingsTab.swift in Sources */,
 				B0F41CC630B9123800E10892 /* PageBackground.swift in Sources */,
 				B0E0127330A69D18001E771E /* ContentView.swift in Sources */,
 				0000000000000000000000CA /* Documents.swift in Sources */,
@@ -252,6 +263,7 @@
 				B0E0127530A69D19001E771E /* VerseComparerApp.swift in Sources */,
 				B013FA8E30AA499000B0C4AE /* VerseListViews.swift in Sources */,
 				B0E0127130A69D01001E771E /* Previews.swift in Sources */,
+				B0BE26E330C8190A000D39F6 /* SettingsInspector.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

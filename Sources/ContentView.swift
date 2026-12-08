@@ -15,6 +15,9 @@ struct ContentView: View {
     @State private var autoHidden = [Panel]()
     /// Set while a panel is hidden or shown automatically, so that isn't mistaken for the user's choice.
     @State private var changingAutomatically = false
+    /// Set once the preview has been wide enough; until then its width is the window still being laid out
+    /// (briefly about 100 points at launch), which mustn't hide anything.
+    @State private var laidOut = false
     private enum Panel { case settings, verses }
     /// The narrowest the preview gets before a side panel makes way for it.
     private static let narrowestPreview: CGFloat = 420
@@ -45,6 +48,10 @@ struct ContentView: View {
     /// and come back when there's room for them again.
     private func previewWidthChanged(_ width: CGFloat) {
         compactToolbar = width < 620
+        if !laidOut {
+            laidOut = width >= Self.narrowestPreview
+            return
+        }
         if width < Self.narrowestPreview {
             if settingsShown { setShown(.settings, false) } else if versesShown { setShown(.verses, false) }
         } else if let last = autoHidden.last, width >= Self.narrowestPreview + (last == .settings ? 360 : 280) + 40 {

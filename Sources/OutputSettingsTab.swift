@@ -1,0 +1,240 @@
+import SwiftUI
+import AppKit
+
+/// The Output tab: the file's format, verse numbers, flash cards and page design.
+extension SettingsInspector {
+    /// The file: its format, page and font, and the flash cards' sides.
+    @ViewBuilder var outputTab: some View {
+        SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
+        Divider()
+        SettingsSection("Verse numbers & Psalm", isExpanded: $verseLabelsOpen) { verseLabelsSection }
+        if makingCards {
+            Divider()
+            SettingsSection("Flash cards", summary: flashcardSummary, isExpanded: $flashcardsOpen) {
+                FlashcardSettingsView(model: model, phrases: phrases)
+            }
+        }
+        if model.format == .pdf {
+            Divider()
+            SettingsSection("Page design", isExpanded: $pageDesignOpen) {
+                VStack(alignment: .leading, spacing: 7) {
+                    backgroundControls
+                    textShadowControls
+                }
+            }
+        }
+    }
+
+    /// "PDF format", "PDF flash card format", "HTML concordance format"…
+    var formatTitle: String {
+        switch model.content {
+        case .verses: "\(model.format.rawValue) format"
+        case .flashcards: "\(model.format.rawValue) flash card format"
+        case .concordance: "\(model.format.rawValue) word index format"
+        }
+    }
+
+    var formatSummary: String {
+        var parts = model.format == .anki ? [model.filename, model.format.rawValue] : [model.format.rawValue]
+        if model.format == .pdf { parts.append(model.options.customPage ? "Custom page" : "Letter") }
+        return parts.joined(separator: " · ")
+    }
+
+    var flashcardSummary: String {
+        "Front: \(model.options.cardFrontContent.rawValue) · Back: \(model.options.cardBackContent.rawValue)"
+    }
+
+    @ViewBuilder var formatSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            switch model.format {
+            case .html: sizeControl("Text size", value: $model.options.htmlSize)
+            case .csv: Text(model.options.concordanceOfPhrases ? "A spreadsheet of the phrases, their counts and their verses, for Excel or Numbers." : "A spreadsheet of every word, its count and its verses, for Excel or Numbers.")
+                .font(.caption).foregroundStyle(.secondary)
+            case .pdf:
+                if !makingCards {
+                    sizeControl("Text size", value: $model.options.pdfSize)
+                }
+            case .rtf: sizeControl("Text size", value: $model.options.rtfSize)
+            case .anki:
+                LabeledContent("Deck name") {
+                    TextField("Deck name", text: $model.filename).labelsHidden()
+                }
+                .help("The deck's name in Anki. Exports suggest the name you last saved under.")
+            }
+            if !verses {
+                // What the index lists. Choosing phrases finds them for the index even when the Marking tab
+                // doesn't mark them, as flash-card phrase sides do.
+                Picker("Index of", selection: $model.options.concordanceOfPhrases) {
+                    Text("Words").tag(false)
+                    Text("Shared phrases").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses.")
+                if model.options.concordanceOfPhrases {
+                    // The same setting as Marking → Shared phrases.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Shortest phrase: \(model.longestPhraseMinimum) words").monospacedDigit()
+                        Slider(value: Binding(get: { Double(model.longestPhraseMinimum) }, set: { model.longestPhraseMinimum = Int($0.rounded()) }),
+                               in: Double(ComparisonUnit.phraseLengths.lowerBound)...Double(ComparisonUnit.phraseLengths.upperBound))
+                            .accessibilityLabel("Shortest phrase")
+                            .accessibilityValue("\(model.longestPhraseMinimum) words")
+                    }
+                    .help("The shortest shared phrase the index lists. The same setting as Marking → Shared phrases.")
+                }
+            }
+            if model.format == .html { htmlPreviewControl }
+            if model.format == .pdf {
+                PDFFontPicker(font: $model.options.pdfFont)
+                Picker("Page size", selection: $model.options.customPage) {
+                    Text("Letter").tag(false)
+                    Text("Custom").tag(true)
+                }
+                .fixedSize()
+                if model.options.customPage {
+                    HStack {
+                        TextField("Width", value: $model.options.width, format: .number).frame(width: 55)
+                        Text("×")
+                        TextField("Height", value: $model.options.height, format: .number).frame(width: 55)
+                        Text("inches")
+                    }
+                }
+                // A concordance is always one running list; flash cards are always one card per page.
+                if model.content == .verses {
+                    Toggle("Let long verses continue onto the next page", isOn: $model.options.allowBreaks)
+                }
+            }
+        }
+    }
+
+    /// Verse numbering and how Psalms are named.
+    @ViewBuilder var verseLabelsSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if verses {
+                Toggle("Number verses and flash cards (1. 2. 3.)", isOn: $model.options.numberVerses)
+                    .help("Puts 1., 2., 3. before each verse in the order of your list, and before each flash card's front.")
+                if model.options.numberVerses {
+                    Toggle("Bold numbers", isOn: $model.options.boldNumbers).padding(.leading, 20)
+                }
+            }
+            Toggle("Write “Psalm 23:1”, not “Psalms 23:1”", isOn: $model.options.singularPsalm)
+                .help("Uses the singular “Psalm” in verse references and cross-references.")
+        }
+    }
+
+    /// PDF background images: one for every page, or with flash cards optionally a separate image for
+    /// the backs, plus how the images are sized (shared by both sides).
+    @ViewBuilder var backgroundControls: some View {
+        let flashcards = model.content == .flashcards
+        backgroundRow(flashcards ? (model.options.sameBackgroundBothSides ? "Background (both sides)" : "Front background") : "Background image", back: false)
+        if flashcards {
+            Toggle("Same background image on both sides", isOn: $model.options.sameBackgroundBothSides)
+            if !model.options.sameBackgroundBothSides {
+                backgroundRow("Back background", back: true)
+            }
+        }
+        if model.options.backgroundImage != nil || (flashcards && !model.options.sameBackgroundBothSides && model.options.backBackgroundImage != nil) {
+            Picker("Image size", selection: $model.options.backgroundFit) {
+                ForEach(BackgroundFit.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .fixedSize()
+            .help("Actual size: the image's real size. Scale to fit: as large as possible while showing the whole image. Stretch to fit: fills the page exactly, changing the proportions if needed. Fit width / Fit height: the page's width or height. Always centered.")
+            Text(Self.fitDescription(model.options.backgroundFit))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// A shadow behind the PDF text to keep it readable over background images.
+    @ViewBuilder var textShadowControls: some View {
+        Toggle("Text shadow (easier to read over a background)", isOn: $model.options.textShadow)
+        if model.options.textShadow {
+            HStack {
+                Picker("Shadow color", selection: $model.options.shadowColorMode) {
+                    ForEach(ShadowColorMode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .fixedSize()
+                .help("Custom color: one color for every shadow. Contrast with text: black or white, whichever stands out most against each text color, so dark text gets a light shadow and light text a dark one.")
+                if model.options.shadowColorMode == .custom {
+                    ColorPicker("Shadow color", selection: model.colorBinding(\.shadowColor), supportsOpacity: false)
+                        .labelsHidden()
+                        .help("The shadow's color. Use Transparency to make it fainter.")
+                }
+            }
+            shadowSlider("Transparency", value: $model.options.shadowTransparency, in: 0...1,
+                         label: "\(Int((model.options.shadowTransparency * 100).rounded()))%",
+                         help: "0% is a solid shadow; 100% makes it invisible.")
+            shadowSlider("Size", value: $model.options.shadowSize, in: Options.shadowSizeRange,
+                         label: model.options.shadowSize == 0 ? "Glow" : String(format: "%.1f pt", model.options.shadowSize),
+                         help: "How far the shadow sits from the text, down and to the right. At 0 it surrounds the letters evenly as a glow, usually the most readable over busy images.")
+            shadowSlider("Fade", value: $model.options.shadowFade, in: Options.shadowFadeRange,
+                         label: model.options.shadowFade == 0 ? "Sharp" : String(format: "%.1f pt", model.options.shadowFade),
+                         help: "How soft the shadow's edges are: 0 is a crisp copy of the letters; higher values blur it into a soft haze.")
+        }
+    }
+
+    func shadowSlider(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, label: String, help: String) -> some View {
+        HStack {
+            Text(title).frame(width: 90, alignment: .leading)
+            Slider(value: value, in: range).frame(width: 180)
+            Text(label).monospacedDigit().foregroundStyle(.secondary).frame(width: 60, alignment: .leading)
+        }
+        .help(help)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Shadow \(title.lowercased())")
+        .accessibilityValue(label)
+    }
+
+    static func fitDescription(_ fit: BackgroundFit) -> String {
+        switch fit {
+        case .actualSize: "Centered at its real size; a large image is cropped by the page edges."
+        case .scaleToFit: "As large as possible with the whole image showing; proportions kept."
+        case .stretchToFit: "Fills the page exactly; the image is distorted if its shape differs from the page."
+        case .fitWidth: "Spans the page's width; proportions kept, so the top and bottom may be cropped."
+        case .fitHeight: "Spans the page's height; proportions kept, so the sides may be cropped."
+        }
+    }
+
+    func backgroundRow(_ title: String, back: Bool) -> some View {
+        HStack {
+            Text(title)
+            if let name = model.backgroundName(back: back) {
+                Text(name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(.secondary)
+                    .help(name)
+                Button("Change…") { model.chooseBackground(back: back) }
+                Button("Remove") { model.removeBackground(back: back) }
+            } else {
+                Button("Choose Image…") { model.chooseBackground(back: back) }
+                    .help("A photo (centered at its real size) or a PDF/SVG vector image (scaled to the page).")
+            }
+        }
+    }
+
+    /// How HTML is previewed on screen (exported files are the same either way). Web page needs the
+    /// app's outgoing-network permission (Signing & Capabilities → App Sandbox → Outgoing Connections);
+    /// a build without it previews styled text and shows no choice, since the user can't change that.
+    @ViewBuilder var htmlPreviewControl: some View {
+        if HTMLPreviewMode.webPagesAvailable {
+            Picker("Preview", selection: $htmlPreviewMode) {
+                ForEach(HTMLPreviewMode.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+            .help("Web page shows the HTML exactly as a browser would. Quick text uses the app's own text view: same words, colors and size, without WebKit.")
+        }
+    }
+
+    func sizeControl(_ title: String, value: Binding<Double>) -> some View {
+        Stepper(value: value, in: 6...576, step: 1) {
+            HStack {
+                Text(title)
+                TextField("pt", value: value, format: .number).frame(width: 50)
+                Text("pt").foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize()
+    }
+}

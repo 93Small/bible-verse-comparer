@@ -11,8 +11,9 @@ struct PreviewColumn: View {
                 ListChangedBar(model: model)
                 Divider()
             }
-            if model.showsComparison {
-                MarkingKey(options: model.options, content: model.content, unit: model.comparison?.unit ?? .words)
+            let key = MarkingKey(options: model.options, content: model.content, unit: model.comparison?.unit ?? .words, format: model.format)
+            if model.showsComparison && key.isShown {
+                key
                 Divider()
             }
             if model.findShown && model.canFind {
@@ -36,9 +37,17 @@ struct MarkingKey: View {
     let options: Options
     let content: ExportContent
     var unit = ComparisonUnit.words
+    var format = ExportKind.html
 
     /// Whether the comparison found shared phrases, so they're marked alongside (or instead of) words.
     private var phrases: Bool { unit != .words && options.markPhrases }
+    /// Whether a word index lists shared phrases (rather than words).
+    private var indexListsPhrases: Bool { unit != .words && options.concordanceOfPhrases }
+    /// The counts the key explains: for a word index, only the kind it lists, when that kind is marked.
+    private var showsWords: Bool { content == .concordance ? !indexListsPhrases && options.markWords : options.markWords }
+    private var showsPhrases: Bool { content == .concordance ? indexListsPhrases && options.markPhrases : phrases }
+    /// Whether there's anything to explain: CSV is plain text, and a word index with its kind unmarked is plain.
+    var isShown: Bool { format != .csv && (showsWords || showsPhrases || content.showsVerses) }
 
     /// One count in the key: its label, number, colors and style, and whether its color is on.
     private struct KeyCount {
@@ -58,10 +67,10 @@ struct MarkingKey: View {
 
     var body: some View {
         FlowLayout(horizontalSpacing: 14, verticalSpacing: 4) {
-            if options.markWords {
+            if showsWords {
                 keyGroup("Words:", wordCounts, colored: options.useColors, highlight: options.colorStyle == .highlight, markers: options.countMarkers, underline: "double")
             }
-            if phrases {
+            if showsPhrases {
                 keyGroup("Shared phrases:", phraseCounts, colored: options.useColors, highlight: options.phraseMarking.colorStyle == .highlight,
                          markers: options.phraseMarking.countMarkers, underline: "thick")
             }
@@ -384,12 +393,7 @@ struct GoToVerseSheet: View {
     @State private var filter = ""
     @State private var selection: Int?
 
-    private var verses: [(index: Int, reference: String)] {
-        let query = filter.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return model.shownVerses }
-        let key = bookKey(query)
-        return model.shownVerses.filter { $0.reference.localizedCaseInsensitiveContains(query) || bookKey($0.reference).hasPrefix(key) }
-    }
+    private var verses: [(index: Int, reference: String)] { model.shownVerses(matching: filter) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

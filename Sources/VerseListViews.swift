@@ -6,20 +6,15 @@ struct VerseListPane: View {
     @Bindable var model: AppModel
     @State private var showingHelp = false
     @AppStorage(AppModel.Key.section("verseOptions")) private var optionsOpen = false
-    /// The height of everything in the pane besides the verse box, measured, so the box can take the rest.
-    @State private var othersHeight: CGFloat = 290
 
     var body: some View {
-        // The pane scrolls when the window is too short for everything, so the controls below the verse
-        // list can't be pushed out of view.
-        GeometryReader { geometry in
-            let editor = editorHeight(available: geometry.size.height)
-            ScrollView(.vertical) {
-                content(editorHeight: editor)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { othersHeight = max(0, $0 - editor) }
-                    .frame(minHeight: geometry.size.height, alignment: .top)
-            }
-            .scrollBounceBehavior(.basedOnSize)
+        // The verse box takes the pane's free height, so a long list shows without scrolling. A window
+        // too short for a six-line box and everything below it scrolls the pane instead, so the controls
+        // can't be pushed out of view. (Nothing is measured, so the layout can't chase its own size.)
+        ViewThatFits(in: .vertical) {
+            content(fillsHeight: true)
+            ScrollView(.vertical) { content(fillsHeight: false) }
+                .scrollBounceBehavior(.basedOnSize)
         }
     }
 
@@ -31,15 +26,13 @@ struct VerseListPane: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// The verse box takes the pane's free height, so a long list shows without scrolling; it's never
-    /// under six lines (in a short window the pane scrolls instead).
-    private func editorHeight(available: CGFloat) -> CGFloat {
+    /// Six lines of the verse box's font: its smallest height.
+    private static let minimumEditorHeight: CGFloat = {
         let font = NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
-        return max(6 * lineHeight + 10, (available - othersHeight).rounded(.down))
-    }
+        return 6 * NSLayoutManager().defaultLineHeight(for: font) + 10
+    }()
 
-    private func content(editorHeight: CGFloat) -> some View {
+    private func content(fillsHeight: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Verses").font(.title2.bold())
@@ -52,7 +45,7 @@ struct VerseListPane: View {
             }
             Text("One reference or range per line. Your order is kept.").font(.caption).foregroundStyle(.secondary)
             VerseListEditor(text: $model.input)
-                .frame(height: editorHeight)
+                .frame(minHeight: Self.minimumEditorHeight, maxHeight: fillsHeight ? .infinity : Self.minimumEditorHeight)
                 .help("Type references, or drop text files of references here.")
                 .overlay(alignment: .topLeading) {
                     // An example in place of the empty list, as a text field's placeholder would show.
@@ -97,7 +90,6 @@ struct VerseListPane: View {
                     }
                 }
             }
-            Spacer(minLength: 0)
             // Rarely changed, so a small link rather than a button; also File → Choose Bible Folder… (⇧⌘O).
             Button(action: model.chooseBible) {
                 Label("Bible: \(model.bibleFolderLabel)", systemImage: "book.closed")

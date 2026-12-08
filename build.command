@@ -13,6 +13,8 @@ xcrun swiftc -swift-version 6 -O -parse-as-library \
   -framework CoreText -framework CryptoKit -lsqlite3 \
   Sources/*.swift -o "$APP/Contents/MacOS/VerseComparer"
 cp Info.plist "$APP/Contents/Info.plist"
+# Xcode fills in Info.plist's $(MACOSX_DEPLOYMENT_TARGET); here it's set to the target used above.
+plutil -replace LSMinimumSystemVersion -string 14.0 "$APP/Contents/Info.plist"
 cp -R Resources/. "$APP/Contents/Resources/"
 # The app icon set is compiled into Assets.car (actool comes with Xcode, not the Command Line Tools).
 rm -rf "$APP/Contents/Resources/Assets.xcassets"

@@ -40,6 +40,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
         /// The word lists, saved apart from the other settings so a settings change doesn't rewrite them
         /// (they're nearly all of the saved size). Not reset by Restore Default Settings.
         static let wordLists = "wordLists"
+        /// Verse list files opened or saved lately (File → Open Recent List). Not reset by Restore Default Settings.
+        static let recentLists = "recentVerseLists"
         static let sectionNames = ["tab", "export", "format", "flashcards", "pageDesign", "marking", "verseLabels", "unique", "priorities", "wordLists", "references", "verseOptions"]
         static let autoCompare = "autoCompare"
         static let markPhrases = "markPhrases", longestPhraseMinimum = "longestPhraseMinimum"
@@ -212,10 +214,33 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var canGoToVerse: Bool { comparison != nil && showsComparison && content.showsVerses }
     /// Whether the preview's text can be searched (flash cards for Anki are previewed one at a time).
     var canFind: Bool { comparison != nil && showsComparison && format != .anki }
-    /// The verses in the preview, for Go to Verse.
+    /// The verses in the preview, for Go to Verse, named as the preview names them ("Psalm 8:1").
     var shownVerses: [(index: Int, reference: String)] {
         guard let comparison else { return [] }
-        return comparison.shown.map { ($0, comparison.verses[$0].verse.reference) }
+        return comparison.shown.map { index in
+            let verse = comparison.verses[index].verse
+            let book = options.singularPsalm && verse.book == "Psalms" ? "Psalm" : verse.book
+            return (index, "\(book) \(verse.chapter):\(verse.number)")
+        }
+    }
+
+    /// The shown verses a Go to Verse filter picks: a book or reference in any form the verse list accepts
+    /// ("Jn", "Psalm 8", "Ps 8:3") picks those verses; anything else is matched against the names.
+    func shownVerses(matching query: String) -> [(index: Int, reference: String)] {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty, let comparison else { return shownVerses }
+        if let bible {
+            // A book on its own ("Jn", "Psalms") picks all of its shown verses.
+            if !query.contains(where: \.isNumber), case .found(let key) = bible.resolveBook(query) {
+                return shownVerses.filter { bookKey(comparison.verses[$0.index].verse.book) == key }
+            }
+            let selection = bible.select(query)
+            if selection.errors.isEmpty, !selection.verses.isEmpty {
+                let picked = Set(selection.verses.map(\.reference))
+                return shownVerses.filter { picked.contains(comparison.verses[$0.index].verse.reference) }
+            }
+        }
+        return shownVerses.filter { $0.reference.localizedCaseInsensitiveContains(query) || comparison.verses[$0.index].verse.reference.localizedCaseInsensitiveContains(query) }
     }
 
     /// Scrolls the preview to a verse; for Anki cards, shows the verse's first card.
@@ -372,6 +397,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         let savedMinimum = defaults.integer(forKey: Key.longestPhraseMinimum)
         longestPhraseMinimum = ComparisonUnit.phraseLengths.contains(savedMinimum) ? savedMinimum : ComparisonUnit.phraseLengths.lowerBound
         options.markPhrases = markPhrases
+        recentLists = defaults.data(forKey: Key.recentLists).flatMap { try? JSONDecoder().decode([RecentList].self, from: $0) } ?? []
         if preloadsWordLists && !defaults.bool(forKey: Key.builtInWordListsAdded) {
             addBuiltInWordLists()
             defaults.set(true, forKey: Key.builtInWordListsAdded)
@@ -404,6 +430,103 @@ enum ExportContent: String, CaseIterable, Identifiable {
         guard savedWordLists != options.wordLists else { return }
         if let data = try? JSONEncoder().encode(options.wordLists) { defaults.set(data, forKey: Key.wordLists) }
         savedWordLists = options.wordLists
+    }
+
+    // MARK: Verse list files
+
+    /// The file the verse list was last opened from or saved to, so Save writes there again.
+    var listFile: URL?
+    /// A verse list file opened or saved lately, kept as a security-scoped bookmark so the sandboxed app
+    /// can open it again after relaunching.
+    struct RecentList: Codable, Identifiable, Equatable {
+        let name: String
+        let path: String
+        let bookmark: Data
+        var id: String { path }
+    }
+    private(set) var recentLists = [RecentList]()
+    static let recentListLimit = 8
+
+    /// File → Open List…: a text file of references replaces the verse list, which is then compared.
+    func openList() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.message = "Choose a text file of verse references, one per line."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        openList(at: url)
+    }
+
+    func openList(at url: URL) {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        guard let text = Self.verseListText(fromFiles: [url]) else {
+            error = "“\(url.lastPathComponent)” isn't a text file of verse references."
+            return
+        }
+        error = ""
+        input = text
+        listFile = url
+        remember(url)
+        if bible != nil { compare() }
+    }
+
+    /// File → Open Recent List: a list opened or saved before. One that's gone is taken off the menu.
+    func openRecentList(_ list: RecentList) {
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: list.bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale),
+              FileManager.default.fileExists(atPath: url.path) else {
+            recentLists.removeAll { $0 == list }
+            saveRecentLists()
+            error = "“\(list.name)” can no longer be found, so it was removed from Open Recent List."
+            return
+        }
+        openList(at: url)
+    }
+
+    func clearRecentLists() {
+        recentLists = []
+        saveRecentLists()
+    }
+
+    /// File → Save List: writes the verse list to the file it came from, or asks where the first time.
+    func saveList() {
+        if let listFile { saveList(to: listFile) } else { saveListAs() }
+    }
+
+    /// File → Save List As…: writes the verse list to a new text file.
+    func saveListAs() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = listFile?.lastPathComponent ?? "Verse List.txt"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        saveList(to: url)
+    }
+
+    func saveList(to url: URL) {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        do {
+            try Data((input.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8).write(to: url, options: .atomic)
+            listFile = url
+            remember(url)
+            status = "Saved \(url.lastPathComponent)"
+        } catch {
+            self.error = "Couldn't save “\(url.lastPathComponent)”: \(error.localizedDescription)"
+        }
+    }
+
+    /// Puts a list file at the top of Open Recent List (once), keeping the latest few.
+    private func remember(_ url: URL) {
+        guard let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
+        let path = url.standardizedFileURL.path
+        recentLists.removeAll { $0.path == path }
+        recentLists.insert(RecentList(name: url.lastPathComponent, path: path, bookmark: bookmark), at: 0)
+        if recentLists.count > Self.recentListLimit { recentLists.removeLast(recentLists.count - Self.recentListLimit) }
+        saveRecentLists()
+    }
+
+    private func saveRecentLists() {
+        if let data = try? JSONEncoder().encode(recentLists) { defaults.set(data, forKey: Key.recentLists) }
     }
 
     static let unavailableNote = "Saved Bible folder unavailable; using bundled KJV · "
