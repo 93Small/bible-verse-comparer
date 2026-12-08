@@ -1,0 +1,25 @@
+ABOUT THESE BOOKS
+
+This folder holds the Bible text built into Bible Verse Comparer: the King James
+Version (Authorized Version), all 66 books and 31,102 verses, one JSON file per book.
+Everything works offline; no internet connection is needed.
+
+Books.json is an index of the books. The app skips it when loading.
+
+USING A DIFFERENT BIBLE
+Choose Bible Verse Comparer > Choose Bible Folder… (Shift-Command-O), or click the
+book button at the bottom of the verse list, and pick a folder of book files laid out
+like this one:
+
+  - One .json file per book, in this format:
+      {"book": "Ruth", "chapters": [{"chapter": "1", "verses": [{"verse": "1", "text": "…"}]}]}
+    A file with a top-level "verses" array is also accepted.
+  - Each verse appears only once in the folder.
+
+The app remembers the folder you choose. Restore Default Settings switches back to
+this built-in KJV.
+
+ABOUT THE TEXT
+The King James Version is in the public domain in most of the world. In the United
+Kingdom its rights are held by the Crown and administered by Cambridge University
+Press.

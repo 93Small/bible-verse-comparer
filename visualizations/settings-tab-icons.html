@@ -1,0 +1,81 @@
+<div id="settings-tab-icons" class="viz-dotted-background">
+  <style>
+    #settings-tab-icons {
+      padding: 32px 18px;
+      color: light-dark(#1d1d1f, #f5f5f7);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+    }
+    #settings-tab-icons .inspector {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 10px;
+      border: 1px solid light-dark(rgba(0,0,0,.13), rgba(255,255,255,.15));
+      border-radius: 11px;
+      background: light-dark(#f3f3f5, #29292c);
+      box-shadow: 0 12px 30px light-dark(rgba(0,0,0,.12), rgba(0,0,0,.35));
+    }
+    #settings-tab-icons .segmented {
+      display: grid;
+      grid-template-columns: .8fr .9fr 1.55fr;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 8px;
+      background: light-dark(rgba(0,0,0,.075), rgba(255,255,255,.09));
+    }
+    #settings-tab-icons .segment {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 7px 9px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    #settings-tab-icons .segment.active {
+      background: light-dark(#fff, #545458);
+      box-shadow: 0 1px 3px light-dark(rgba(0,0,0,.18), rgba(0,0,0,.4));
+    }
+    #settings-tab-icons .segment svg {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+      stroke-width: 1.9;
+    }
+    #settings-tab-icons .names {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      max-width: 560px;
+      margin: 14px auto 0;
+      color: light-dark(#68686d, #aaaab0);
+      font-size: 12px;
+      text-align: center;
+    }
+    #settings-tab-icons code {
+      font-family: ui-monospace, "SFMono-Regular", monospace;
+    }
+    @media (max-width: 520px) {
+      #settings-tab-icons .segmented {
+        grid-template-columns: 1fr;
+      }
+      #settings-tab-icons .names {
+        display: none;
+      }
+    }
+  </style>
+  <div class="inspector" aria-label="Proposed settings tabs">
+    <div class="segmented">
+      <div class="segment active"><i data-lucide="upload" aria-hidden="true"></i><span>Output</span></div>
+      <div class="segment"><i data-lucide="highlighter" aria-hidden="true"></i><span>Marking</span></div>
+      <div class="segment"><i data-lucide="list-tree" aria-hidden="true"></i><span>Lists &amp; References</span></div>
+    </div>
+  </div>
+  <div class="names" aria-label="Recommended SF Symbol names">
+    <code>square.and.arrow.up</code>
+    <code>highlighter</code>
+    <code>list.bullet.rectangle</code>
+  </div>
+</div>

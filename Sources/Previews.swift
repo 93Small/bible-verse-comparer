@@ -1,0 +1,285 @@
+import SwiftUI
+import AppKit
+import WebKit
+import PDFKit
+import Security
+
+/// How the HTML format is shown on screen. Exported HTML files are identical either way.
+enum HTMLPreviewMode: String, CaseIterable, Identifiable {
+    case webPage = "Web page", styledText = "Quick text"
+    var id: String { rawValue }
+    var title: String { rawValue }
+
+    /// WebKit draws pages in helper processes that the App Sandbox only lets run with the
+    /// outgoing-network permission (com.apple.security.network.client); without it the web view
+    /// stays blank. Checked once, from this app's own code signature.
+    static let webPagesAvailable: Bool = {
+        func has(_ entitlement: String) -> Bool {
+            guard let task = SecTaskCreateFromSelf(nil) else { return false }
+            return (SecTaskCopyValueForEntitlement(task, entitlement as CFString, nil) as? Bool) == true
+        }
+        return !has("com.apple.security.app-sandbox") || has("com.apple.security.network.client")
+    }()
+
+    /// The mode actually used: Web page falls back to Styled text when this build can't show web pages.
+    static func effective(_ chosen: HTMLPreviewMode) -> HTMLPreviewMode {
+        webPagesAvailable ? chosen : .styledText
+    }
+}
+
+/// A request for the preview to move, from the menus, the find bar or Go to Verse: to a verse, back to
+/// where it was before the last jump, or to the next or previous match. Each has its own id, so asking
+/// twice moves twice; a preview created later ignores the request that was current when it appeared.
+struct PreviewRequest: Equatable {
+    enum Action: Equatable { case verse(Int), back, find(String, backwards: Bool) }
+    let action: Action
+    let id = UUID()
+}
+
+/// Where a verse (or its flash card) starts in a PDF: its page and the top of its first line.
+struct PDFAnchor: Sendable, Equatable { let page: Int; let point: CGPoint }
+
+extension NSAttributedString.Key {
+    /// Marks a verse's heading in the styled-text previews with the verse's index.
+    static let verseAnchor = NSAttributedString.Key("VerseComparerVerseAnchor")
+}
+
+/// The "n of m" (or "Not found") the find bar shows after a search.
+func findStatus(_ index: Int, of count: Int) -> String { count == 0 ? "Not found" : "\(index + 1) of \(count)" }
+
+struct HTMLPreview: NSViewRepresentable {
+    let html: String
+    var zoom = 1.0
+    var request: PreviewRequest? = nil
+    var report: (String) -> Void = { _ in }
+
+    /// Also the web view's navigation policy: the page is loaded from a string with no base URL, so it
+    /// is "about:blank" and its cross-reference links are "about:blank#verse-N". Those links are followed
+    /// here (so Back can return), and anything else (a remote or file URL) is refused.
+    class Coordinator: NSObject, WKNavigationDelegate {
+        var html = ""
+        var handled: UUID?
+        /// Where the page was scrolled before each jump, for Back.
+        var history = [Double]()
+        weak var view: WKWebView?
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            guard let url = action.request.url, url.scheme == "about" else { return decisionHandler(.cancel) }
+            if action.navigationType == .linkActivated, let fragment = url.fragment, fragment.hasPrefix("verse-"), let index = Int(fragment.dropFirst(6)) {
+                decisionHandler(.cancel)
+                jump(to: index)
+                return
+            }
+            decisionHandler(.allow)
+        }
+
+        /// Script run by the app (in its own world, so it works with the page's scripts turned off).
+        private func run(_ script: String, then done: @escaping @MainActor (Any?) -> Void = { _ in }) {
+            view?.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in done(try? result.get()) }
+        }
+
+        func jump(to index: Int) {
+            run("window.scrollY") { [weak self] y in
+                self?.history.append((y as? Double) ?? 0)
+                self?.run("var e = document.getElementById('verse-\(index)'); if (e) { e.scrollIntoView(); e.style.outline = '2px solid #9bbbaa'; setTimeout(function () { e.style.outline = '' }, 1500) }")
+            }
+        }
+
+        func back() {
+            guard let y = history.popLast() else { return NSSound.beep() }
+            run("window.scrollTo(0, \(y))")
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> WKWebView {
+        // The preview is static generated HTML, so the page's own scripts are never needed.
+        let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.navigationDelegate = context.coordinator
+        context.coordinator.view = view
+        context.coordinator.handled = request?.id
+        return view
+    }
+    func updateNSView(_ view: WKWebView, context: Context) {
+        let coordinator = context.coordinator
+        if view.pageZoom != zoom { view.pageZoom = zoom }
+        if coordinator.html != html { coordinator.html = html; coordinator.history = []; view.loadHTMLString(html, baseURL: nil) }
+        guard let request, request.id != coordinator.handled else { return }
+        coordinator.handled = request.id
+        switch request.action {
+        case .verse(let index): coordinator.jump(to: index)
+        case .back: coordinator.back()
+        case .find(let text, let backwards):
+            let configuration = WKFindConfiguration()
+            configuration.backwards = backwards
+            configuration.caseSensitive = false
+            configuration.wraps = true
+            let report = report
+            view.find(text, configuration: configuration) { result in report(result.matchFound ? "" : "Not found") }
+        }
+    }
+}
+
+struct PDFPreview: NSViewRepresentable {
+    let data: Data?
+    var zoom = 1.0
+    var anchors = [Int: PDFAnchor]()
+    var request: PreviewRequest? = nil
+    var report: (String) -> Void = { _ in }
+
+    class Coordinator {
+        var data: Data?
+        var handled: UUID?
+        var matches = [PDFSelection](), matchIndex = -1, matchQuery = ""
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        context.coordinator.handled = request?.id
+        return view
+    }
+    func updateNSView(_ view: PDFView, context: Context) {
+        let coordinator = context.coordinator
+        if coordinator.data != data {
+            coordinator.data = data
+            coordinator.matches = []
+            coordinator.matchQuery = ""
+            view.document = data.flatMap(PDFDocument.init(data:))
+        }
+        // Actual size fits the page to the view; zooming scales from there.
+        view.autoScales = zoom == 1
+        if zoom != 1, view.document != nil { view.scaleFactor = view.scaleFactorForSizeToFit * zoom }
+        guard let request, request.id != coordinator.handled, let document = view.document else { return }
+        coordinator.handled = request.id
+        switch request.action {
+        case .verse(let index):
+            // PDFView keeps its own history of jumps (and of clicked links), which Back returns through.
+            guard let anchor = anchors[index], let page = document.page(at: anchor.page) else { return NSSound.beep() }
+            view.go(to: PDFDestination(page: page, at: anchor.point))
+        case .back:
+            if view.canGoBack { view.goBack(nil) } else { NSSound.beep() }
+        case .find(let text, let backwards):
+            if coordinator.matchQuery != text {
+                coordinator.matchQuery = text
+                coordinator.matches = document.findString(text, withOptions: [.caseInsensitive, .diacriticInsensitive])
+                coordinator.matchIndex = backwards ? 0 : -1
+            }
+            let count = coordinator.matches.count
+            guard count > 0 else { return report(findStatus(0, of: 0)) }
+            coordinator.matchIndex = (coordinator.matchIndex + (backwards ? count - 1 : 1)) % count
+            let match = coordinator.matches[coordinator.matchIndex]
+            view.setCurrentSelection(match, animate: true)
+            view.go(to: match)
+            report(findStatus(coordinator.matchIndex, of: count))
+        }
+    }
+}
+
+struct RichPreview: NSViewRepresentable {
+    let text: NSAttributedString
+    var zoom = 1.0
+    var request: PreviewRequest? = nil
+    var report: (String) -> Void = { _ in }
+
+    /// The last text shown, so unrelated re-renders that pass the very same object skip the
+    /// attribute-by-attribute comparison of the whole document; and the jumps and matches in it.
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
+        weak var shown: NSAttributedString?
+        var handled: UUID?
+        /// Where the text was scrolled before each jump, for Back.
+        var history = [NSPoint]()
+        var matches = [NSRange](), matchIndex = -1, matchQuery = ""
+
+        /// A clicked "verse:N" link jumps to that verse.
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            guard let url = link as? URL, url.scheme == "verse", let index = Int(url.absoluteString.dropFirst("verse:".count)) else { return false }
+            jump(to: index, in: textView)
+            return true
+        }
+
+        func jump(to index: Int, in textView: NSTextView) {
+            guard let storage = textView.textStorage, let layout = textView.layoutManager, let container = textView.textContainer,
+                  let clip = textView.enclosingScrollView?.contentView else { return }
+            var target: NSRange?
+            storage.enumerateAttribute(.verseAnchor, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+                if value as? Int == index { target = range; stop.pointee = true }
+            }
+            guard let target else { return NSSound.beep() }
+            history.append(clip.bounds.origin)
+            let glyphs = layout.glyphRange(forCharacterRange: target, actualCharacterRange: nil)
+            let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+            clip.scroll(to: NSPoint(x: 0, y: max(0, rect.minY + textView.textContainerOrigin.y - 8)))
+            textView.enclosingScrollView?.reflectScrolledClipView(clip)
+            textView.showFindIndicator(for: target)
+        }
+
+        func back(in textView: NSTextView) {
+            guard let point = history.popLast(), let scroll = textView.enclosingScrollView else { return NSSound.beep() }
+            scroll.contentView.scroll(to: point)
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+
+        func find(_ query: String, backwards: Bool, in textView: NSTextView) -> String {
+            if matchQuery != query {
+                matchQuery = query
+                matches = AppModel.findRanges(query, in: textView.string)
+                matchIndex = backwards ? 0 : -1
+            }
+            guard !matches.isEmpty else { return findStatus(0, of: 0) }
+            matchIndex = (matchIndex + (backwards ? matches.count - 1 : 1)) % matches.count
+            let range = matches[matchIndex]
+            textView.setSelectedRange(range)
+            textView.scrollRangeToVisible(range)
+            textView.showFindIndicator(for: range)
+            return findStatus(matchIndex, of: matches.count)
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.allowsMagnification = true
+        // The previewed text uses fixed print colors (black, blue, green, red) meant for white paper,
+        // so keep this view light in Dark Mode, like the HTML and PDF previews.
+        scroll.appearance = NSAppearance(named: .aqua)
+        scroll.drawsBackground = true
+        scroll.backgroundColor = .white
+        let view = NSTextView()
+        view.drawsBackground = true
+        view.backgroundColor = .white
+        view.isEditable = false
+        view.isRichText = true
+        view.isVerticallyResizable = true
+        view.autoresizingMask = [.width]
+        view.textContainer?.widthTracksTextView = true
+        view.delegate = context.coordinator
+        // Linked references keep their own colors; only the pointer shows they can be clicked.
+        view.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+        scroll.documentView = view
+        context.coordinator.handled = request?.id
+        return scroll
+    }
+    func updateNSView(_ view: NSScrollView, context: Context) {
+        let coordinator = context.coordinator
+        if view.magnification != zoom { view.magnification = zoom }
+        // Skip the costly re-layout when unrelated model changes re-render this view: first by identity
+        // (cheap), then by content (the Anki card preview builds equal but new strings each time).
+        if coordinator.shown !== text, let storage = (view.documentView as? NSTextView)?.textStorage {
+            coordinator.shown = text
+            if !storage.isEqual(to: text) {
+                storage.setAttributedString(text)
+                coordinator.history = []
+                coordinator.matchQuery = ""
+            }
+        }
+        guard let request, request.id != coordinator.handled, let textView = view.documentView as? NSTextView else { return }
+        coordinator.handled = request.id
+        switch request.action {
+        case .verse(let index): coordinator.jump(to: index, in: textView)
+        case .back: coordinator.back(in: textView)
+        case .find(let text, let backwards): report(coordinator.find(text, backwards: backwards, in: textView))
+        }
+    }
+}

@@ -1,0 +1,125 @@
+import SwiftUI
+import AppKit
+
+/// The window: the verse list in a sidebar on the left, the preview in the middle, and the settings
+/// in an inspector on the right. Both side panels are shown and hidden with the toolbar buttons or the
+/// View menu, like other Mac apps.
+struct ContentView: View {
+    @State private var model = AppModel(preloadsWordLists: true, comparesAtLaunch: true)
+    @AppStorage(AppModel.Key.versesShown) private var versesShown = true
+    @AppStorage(AppModel.Key.settingsShown) private var settingsShown = true
+    /// Whether the preview is too narrow for the toolbar's labels, so Export shows only its icon.
+    @State private var compactToolbar = false
+    /// Panels hidden because the preview got too narrow, the latest last. They come back, latest first,
+    /// once the window is wide enough again; showing or hiding a panel yourself takes it off this list.
+    @State private var autoHidden = [Panel]()
+    /// Set while a panel is hidden or shown automatically, so that isn't mistaken for the user's choice.
+    @State private var changingAutomatically = false
+    private enum Panel { case settings, verses }
+    /// The narrowest the preview gets before a side panel makes way for it.
+    private static let narrowestPreview: CGFloat = 420
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: columnVisibility) {
+            VerseListPane(model: model)
+                .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
+        } detail: {
+            PreviewColumn(model: model)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { previewWidthChanged($0) }
+                .toolbar { MainToolbar(model: model, settingsShown: $settingsShown, compact: compactToolbar) }
+                .inspector(isPresented: $settingsShown) {
+                    SettingsInspector(model: model)
+                        .inspectorColumnWidth(min: 320, ideal: 360, max: 520)
+                }
+        }
+        .navigationTitle("Bible Verse Comparer")
+        .navigationSubtitle(model.windowSubtitle)
+        .frame(minWidth: 900, minHeight: 600)
+        .focusedSceneValue(\.appModel, model)
+        .sheet(isPresented: $model.showingGoToVerse) { GoToVerseSheet(model: model) }
+        .onChange(of: settingsShown) { panelChanged(.settings) }
+        .onChange(of: versesShown) { panelChanged(.verses) }
+    }
+
+    /// Keeps the preview usable in a narrow window: the settings, then the verse list, make way for it,
+    /// and come back when there's room for them again.
+    private func previewWidthChanged(_ width: CGFloat) {
+        compactToolbar = width < 620
+        if width < Self.narrowestPreview {
+            if settingsShown { setShown(.settings, false) } else if versesShown { setShown(.verses, false) }
+        } else if let last = autoHidden.last, width >= Self.narrowestPreview + (last == .settings ? 360 : 280) + 40 {
+            setShown(last, true)
+        }
+    }
+
+    private func setShown(_ panel: Panel, _ shown: Bool) {
+        changingAutomatically = true
+        if shown { autoHidden.removeAll { $0 == panel } } else { autoHidden.append(panel) }
+        switch panel {
+        case .settings: settingsShown = shown
+        case .verses: versesShown = shown
+        }
+    }
+
+    private func panelChanged(_ panel: Panel) {
+        if changingAutomatically { changingAutomatically = false; return }
+        autoHidden.removeAll { $0 == panel }
+    }
+
+    /// The sidebar's visibility, remembered between launches as "shown or not".
+    private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(get: { versesShown ? .all : .detailOnly }, set: { versesShown = $0 != .detailOnly })
+    }
+}
+
+/// The main actions, always in view: compare, what to export and in which format, export, and the
+/// settings inspector. The sidebar button is added by the split view itself.
+struct MainToolbar: ToolbarContent {
+    @Bindable var model: AppModel
+    @Binding var settingsShown: Bool
+    /// In a narrow window Export drops its label, so Contents and Format stay in view.
+    var compact = false
+
+    var body: some ToolbarContent {
+        // What's being made, in the middle of the toolbar: "Verses · HTML".
+        ToolbarItemGroup(placement: .principal) {
+            Picker("Contents", selection: $model.content) {
+                ForEach(ExportContent.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
+            .help("Verses: the compared verses, marked. Flash cards: a card per verse (or per word or phrase), as a PDF or an Anki deck. Word index (concordance): every word, or every shared phrase, with its count and where it occurs.")
+            Picker("Format", selection: $model.format) {
+                ForEach(model.content.formats) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+            .help("The file type to preview and export.")
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            exportButton
+                .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
+                .disabled(!model.ready)
+                .help(model.ready ? "Export the preview as \(model.format.rawValue) (⌘E)" : "Compare the verse list first")
+            Button { settingsShown.toggle() } label: { Label("Settings", systemImage: "sidebar.right") }
+                .help(settingsShown ? "Hide settings" : "Show settings")
+        }
+    }
+
+    /// The export button stands out once there's something to export.
+    @ViewBuilder private var exportButton: some View {
+        let button = Button { model.export() } label: { Label("Export \(model.format.rawValue)…", systemImage: "square.and.arrow.up") }
+        if model.ready {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button
+        }
+    }
+}
+
+/// Switches a label style at run time (label styles are generic, so they need a common type).
+struct AnyLabelStyle: LabelStyle {
+    private let make: (Configuration) -> AnyView
+    init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
+}

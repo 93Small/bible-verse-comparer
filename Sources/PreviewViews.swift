@@ -1,0 +1,577 @@
+import SwiftUI
+import AppKit
+
+/// The middle of the window: a key to the markings, page-fit warnings, the preview, and a status bar.
+struct PreviewColumn: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.input != model.comparedInput && model.showsComparison {
+                ListChangedBar(model: model)
+                Divider()
+            }
+            if model.showsComparison {
+                MarkingKey(options: model.options, content: model.content, unit: model.comparison?.unit ?? .words)
+                Divider()
+            }
+            if model.findShown && model.canFind {
+                FindBar(model: model)
+                Divider()
+            }
+            MessagesView(model: model)
+            PreviewPane(model: model)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // The usual summary is in the window's subtitle; the bar shows work in progress, errors and notices.
+            if model.showsStatusBar { StatusBar(model: model) }
+        }
+    }
+}
+
+/// A key to the markings in the preview, matching the current settings, so the colors, underlines,
+/// markers and references read without a manual. Its parts wrap onto more lines in a narrow window.
+struct MarkingKey: View {
+    let options: Options
+    let content: ExportContent
+    var unit = ComparisonUnit.words
+
+    /// Whether the comparison found shared phrases, so they're marked alongside (or instead of) words.
+    private var phrases: Bool { unit != .words && options.markPhrases }
+
+    /// One count in the key: its label, number, colors and style, and whether its color is on.
+    private struct KeyCount {
+        let label: String, number: Int, text: NSColor, highlight: NSColor, opacity: Double, on: Bool, style: CountStyle
+    }
+    private var wordCounts: [KeyCount] {
+        [KeyCount(label: "once", number: 1, text: options.blue, highlight: options.highlightOnce, opacity: options.opacity(separate: options.highlightOnceOpacity), on: options.colorOnce, style: options.styleOnce),
+         KeyCount(label: "twice", number: 2, text: options.green, highlight: options.highlightTwice, opacity: options.opacity(separate: options.highlightTwiceOpacity), on: options.colorTwice, style: options.styleTwice),
+         KeyCount(label: "three times", number: 3, text: options.red, highlight: options.highlightThreeTimes, opacity: options.opacity(separate: options.highlightThreeTimesOpacity), on: options.colorThreeTimes, style: options.styleThreeTimes)]
+    }
+    private var phraseCounts: [KeyCount] {
+        let p = options.phraseMarking
+        return [KeyCount(label: "twice", number: 2, text: p.twice, highlight: p.highlightTwice, opacity: p.opacity(separate: p.twiceOpacity), on: p.colorTwice, style: p.styleTwice),
+                KeyCount(label: "three times", number: 3, text: p.threeTimes, highlight: p.highlightThreeTimes, opacity: p.opacity(separate: p.threeTimesOpacity), on: p.colorThreeTimes, style: p.styleThreeTimes),
+                KeyCount(label: "four times", number: 4, text: p.fourTimes, highlight: p.highlightFourTimes, opacity: p.opacity(separate: p.fourTimesOpacity), on: p.colorFourTimes, style: p.styleFourTimes)]
+    }
+
+    var body: some View {
+        FlowLayout(horizontalSpacing: 14, verticalSpacing: 4) {
+            if options.markWords {
+                keyGroup("Words:", wordCounts, colored: options.useColors, highlight: options.colorStyle == .highlight, markers: options.countMarkers, underline: "double")
+            }
+            if phrases {
+                keyGroup("Shared phrases:", phraseCounts, colored: options.useColors, highlight: options.phraseMarking.colorStyle == .highlight,
+                         markers: options.phraseMarking.countMarkers, underline: "thick")
+            }
+            if content.showsVerses {
+                if options.uniqueBeginning.enabled {
+                    uniqueSample("unique beginning", options.uniqueBeginning, markerFirst: false)
+                        .help("The opening words that set a verse apart from the others.")
+                }
+                if options.uniqueEnding.enabled {
+                    uniqueSample("unique ending", options.effectiveUniqueEnding, markerFirst: true)
+                        .help("The closing words that set a verse apart from the others.")
+                }
+                // With every count's color box unchecked, references are hidden too unless the user keeps them.
+                let anyWordColor = options.colorOnce || options.colorTwice || options.colorThreeTimes
+                let p = options.phraseMarking, anyPhraseColor = p.colorTwice || p.colorThreeTimes || p.colorFourTimes
+                let wordReferences = options.markWords && options.showWordReferences && (anyWordColor || !options.referencesOnlyForColoredWords)
+                let phraseReferences = phrases && p.showReferences && (anyPhraseColor || !p.referencesOnlyForColored)
+                if wordReferences || phraseReferences {
+                    HStack(spacing: 3) {
+                        Text("word")
+                        Text("[John 3:16]").font(.caption2).foregroundStyle(.secondary).baselineOffset(-3)
+                    }
+                    .help("Counted words and shared phrases list the other verses they appear in.")
+                }
+                // Lists sharing a color are shown together: "Place Names + Names of People".
+                ForEach(listGroups, id: \.names) { group in
+                    Text(group.names)
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 3)
+                        .background(Color(nsColor: group.color), in: RoundedRectangle(cornerRadius: 3))
+                        .help("Words from \(group.names)")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(.callout)
+        .lineLimit(1)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Key to the preview's markings")
+    }
+
+    /// The enabled lists, grouped by the color they highlight in.
+    private var listGroups: [(names: String, color: NSColor)] {
+        // Word lists only highlight, so with every color off they don't mark anything.
+        guard options.useColors else { return [] }
+        var order = [UUID](), names = [UUID: [String]](), colors = [UUID: NSColor]()
+        for (index, list) in options.wordLists.enumerated() where list.enabled && !list.entries.isEmpty {
+            let key = list.sharesColorWith ?? list.id
+            if names[key] == nil { order.append(key) }
+            names[key, default: []].append(list.name)
+            let (color, opacity) = options.highlightColor(ofList: index)
+            colors[key] = color.withAlphaComponent(opacity)
+        }
+        return order.map { (names[$0]!.joined(separator: " + "), colors[$0]!) }
+    }
+
+    /// A count whose color is switched off is shown plain when it still has a marker, and left out otherwise.
+    /// A unique beginning or ending as it's marked: its styles and color, with its marker.
+    private func uniqueSample(_ label: String, _ marking: UniqueMarking, markerFirst: Bool) -> some View {
+        let colored = marking.colored && options.useColors
+        let highlight = colored && marking.colorStyle == .highlight
+        let text: Color = colored && !highlight ? Color(nsColor: marking.color) : highlight ? .black : .primary
+        let words = Text(label).bold(marking.bold).italic(marking.italic).underline(marking.underline)
+        let shown = marking.shownMarker.map { markerFirst ? "\($0) " : " \($0)" } ?? ""
+        return Text(markerFirst ? "\(shown)\(words)" : "\(words)\(shown)")
+            .foregroundStyle(text)
+            .padding(.horizontal, highlight ? 3 : 0)
+            .background(highlight ? Color(nsColor: marking.color) : .clear, in: RoundedRectangle(cornerRadius: 3))
+    }
+
+    /// The counts of words or of phrases, each shown in its color (text or highlight) and style, with its
+    /// marker; a count whose color is off is shown plain when it still has a marker or a style.
+    @ViewBuilder private func keyGroup(_ title: String, _ counts: [KeyCount], colored: Bool, highlight: Bool, markers: Bool, underline: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundStyle(.secondary)
+            ForEach(counts, id: \.number) { count in
+                let showsColor = colored && count.on
+                if showsColor || markers || count.style != .plain {
+                    sample(count, color: showsColor ? count : nil, highlight: highlight, markers: markers)
+                        .help(count.style.underline ? "Underlined (\(underline))" : "")
+                }
+            }
+        }
+    }
+
+    private func sample(_ count: KeyCount, color: KeyCount?, highlight: Bool, markers: Bool) -> some View {
+        // Highlights are shown as black text on the color, like the preview, whatever the window's appearance.
+        let range = Options.highlightOpacityRange
+        let swatch = color.map { highlight ? $0.highlight.withAlphaComponent(CGFloat(min(max($0.opacity, range.lowerBound), range.upperBound))) : $0.text }
+        let isHighlight = highlight && swatch != nil
+        let text: Color = isHighlight ? .black : swatch.map { Color(nsColor: $0) } ?? .primary
+        return HStack(spacing: 1) {
+            Text(count.label).foregroundStyle(text)
+                .bold(count.style.bold).italic(count.style.italic).underline(count.style.underline)
+            if markers {
+                Text("\(count.number)").font(.caption2).baselineOffset(5).foregroundStyle(text)
+            }
+        }
+        .padding(.horizontal, isHighlight ? 3 : 0)
+        .background(isHighlight ? swatch.map { Color(nsColor: $0) } ?? .clear : .clear, in: RoundedRectangle(cornerRadius: 3))
+    }
+}
+
+/// Lays its parts out in rows like words in a paragraph, starting a new row when the next part doesn't fit.
+/// Each part keeps its own size; one wider than the row gets a row to itself.
+struct FlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 8
+    var verticalSpacing: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(subviews, width: proposal.width ?? .infinity)
+        let width = rows.map { $0.width }.max() ?? 0
+        let height = rows.reduce(0) { $0 + $1.height } + verticalSpacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: proposal.width.map { min($0, width) } ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for (index, size) in row.items {
+                // Parts in a row share a vertical center, as text on one line would.
+                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + horizontalSpacing
+            }
+            y += row.height + verticalSpacing
+        }
+    }
+
+    private struct Row { var items: [(index: Int, size: CGSize)] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    /// Splits the parts into rows no wider than `width`.
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows = [Row()]
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            let needed = rows[rows.count - 1].items.isEmpty ? size.width : rows[rows.count - 1].width + horizontalSpacing + size.width
+            if needed > width && !rows[rows.count - 1].items.isEmpty {
+                rows.append(Row())
+            }
+            var row = rows[rows.count - 1]
+            row.width += (row.items.isEmpty ? 0 : horizontalSpacing) + size.width
+            row.height = max(row.height, size.height)
+            row.items.append((index, size))
+            rows[rows.count - 1] = row
+        }
+        return rows.filter { !$0.items.isEmpty }
+    }
+}
+
+/// The app's status along the bottom of the window, where Mac apps report what they're doing.
+struct StatusBar: View {
+    let model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if model.busy {
+                ProgressView().controlSize(.small)
+            } else if !model.error.isEmpty {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+            } else if model.status.hasPrefix("Saved ") {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else if model.ready {
+                Image(systemName: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+            }
+            Text(model.status).lineLimit(1).truncationMode(.tail).textSelection(.enabled)
+            Spacer(minLength: 0)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+}
+
+struct MessagesView: View {
+    let model: AppModel
+    @AppStorage(AppModel.Key.versesShown) private var versesShown = true
+
+    var body: some View {
+        // Errors (such as a verse that doesn't fit on a page) show under the verse list; with the sidebar
+        // hidden they show here instead, so they aren't missed.
+        if !versesShown && !model.error.isEmpty {
+            Label(model.error, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red).textSelection(.enabled).padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if let note = model.previewNote {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(note)
+            }
+            .font(.callout).foregroundStyle(.secondary).padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if !model.warnings.isEmpty {
+            Label("These verses take more than one page: " + model.warnings.joined(separator: ", ") + ". Spanning pages is allowed, so export is available.", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange).textSelection(.enabled).padding(8)
+        }
+    }
+}
+
+/// Shown above the preview when the verse list has been edited since it was compared (with automatic
+/// comparing off): the preview still shows the last comparison until the list is compared again.
+struct ListChangedBar: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.arrow.circlepath").foregroundStyle(.orange)
+            Text("The verse list has changed. The preview shows the last comparison.")
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button("Go Back to Compared List", action: model.restoreComparedList)
+                .disabled(!model.canRestoreComparedList)
+                .help("Put back the verse list as it was last compared, discarding your edits since.")
+            Button("Compare Now", action: model.compare)
+                .disabled(model.busy)
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .help("Compare the list (⌘↩) to update the preview. Turn on “Compare automatically” under the verse list to update it as you type.")
+    }
+}
+
+struct PreviewPane: View {
+    @Bindable var model: AppModel
+    @AppStorage(AppModel.Key.htmlPreviewMode) private var htmlPreviewMode = HTMLPreviewMode.webPage
+    @AppStorage(AppModel.Key.previewZoom) private var zoom = 1.0
+
+    var body: some View {
+        if model.comparison == nil && model.busy {
+            // Loading the Bible, or the first compare (such as the saved list at launch).
+            ProgressView(model.status.isEmpty ? "Loading…" : model.status)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.comparison == nil {
+            ContentUnavailableView {
+                Label("No verses compared yet", systemImage: "text.magnifyingglass")
+            } description: {
+                VStack(spacing: 12) {
+                    Text("Enter references in the verse list (or drop a text file of them there), then compare them (⌘↩). For example, with your current marking settings:")
+                    MarkingExample(options: model.options)
+                }
+            } actions: {
+                Button("Compare Verses", action: model.compare)
+                    .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        } else if model.input != model.comparedInput && !model.showsComparison {
+            // Comparing the edited list automatically (otherwise the last comparison stays on screen).
+            ProgressView("Comparing the updated verse list…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            // Each preview carries out Go to Verse, Back and Find, and reports how a search went.
+            let request = model.previewRequest
+            let report: (String) -> Void = { [model] status in Task { @MainActor in model.findStatus = status } }
+            switch model.format {
+            case .pdf: PDFPreview(data: model.pdfData, zoom: zoom, anchors: model.pdfAnchors, request: request, report: report)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The CSV concordance is previewed as its text.
+            case .rtf, .csv: RichPreview(text: model.richText, zoom: zoom, request: request, report: report)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .anki: ScrollView { CardPreview(model: model).frame(maxWidth: .infinity, alignment: .leading) }
+            case .html:
+                switch HTMLPreviewMode.effective(htmlPreviewMode) {
+                case .webPage: HTMLPreview(html: model.html, zoom: zoom, request: request, report: report)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .styledText: RichPreview(text: model.htmlStyled, zoom: zoom, request: request, report: report)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+    }
+}
+
+/// Searches the preview's text: Return (or ⌘G) finds the next match, ⇧⌘G the previous, Esc closes.
+struct FindBar: View {
+    @Bindable var model: AppModel
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find in preview", text: $model.findText)
+                .textFieldStyle(.roundedBorder)
+                .focused($focused)
+                .onSubmit { model.findNext() }
+                .onChange(of: model.findText) { model.findStatus = "" }
+                .frame(maxWidth: 280)
+            Button { model.findNext(backwards: true) } label: { Label("Previous match", systemImage: "chevron.left") }
+                .labelStyle(.iconOnly)
+                .help("Previous match (⇧⌘G)")
+            Button { model.findNext() } label: { Label("Next match", systemImage: "chevron.right") }
+                .labelStyle(.iconOnly)
+                .help("Next match (⌘G)")
+            Text(model.findStatus).foregroundStyle(.secondary).monospacedDigit()
+            Spacer(minLength: 0)
+            Button("Done") { model.findShown = false }
+                .keyboardShortcut(.cancelAction)
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .onAppear { focused = true }
+        .onChange(of: model.findFocusRequests) { focused = true }
+    }
+}
+
+/// Go to Verse (⌘L): the compared verses, filtered as you type; Return or a double-click jumps to one.
+struct GoToVerseSheet: View {
+    @Bindable var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var filter = ""
+    @State private var selection: Int?
+
+    private var verses: [(index: Int, reference: String)] {
+        let query = filter.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return model.shownVerses }
+        let key = bookKey(query)
+        return model.shownVerses.filter { $0.reference.localizedCaseInsensitiveContains(query) || bookKey($0.reference).hasPrefix(key) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Go to Verse").font(.headline)
+            TextField("Filter, e.g. John 3", text: $filter)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { go(selection ?? verses.first?.index) }
+            List(verses, id: \.index, selection: $selection) { verse in
+                Text(verse.reference)
+            }
+            .contextMenu(forSelectionType: Int.self, menu: { _ in }, primaryAction: { go($0.first) })
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Go") { go(selection ?? verses.first?.index) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(verses.isEmpty)
+            }
+        }
+        .padding()
+        .frame(width: 340, height: 420)
+    }
+
+    private func go(_ index: Int?) {
+        guard let index else { return }
+        dismiss()
+        model.goToVerse(index)
+    }
+}
+
+/// Two short verses compared and marked with the current settings, shown before the first comparison so
+/// it's clear what comparing does. Shared phrases are always found here, to show both kinds of marking.
+struct MarkingExample: View {
+    let options: Options
+
+    static let verses = [
+        Verse(book: "Genesis", chapter: 1, number: 1, text: "In the beginning God created the heaven and the earth."),
+        Verse(book: "John", chapter: 1, number: 1, text: "In the beginning was the Word, and the Word was with God, and the Word was God."),
+    ]
+    static let comparison = Comparison(verses, unit: .longestPhrases(minimum: 2))
+
+    var body: some View {
+        var shown = options
+        shown.markPhrases = true
+        shown.flashcards = false
+        return RichPreview(text: Documents(comparison: Self.comparison, options: shown).preview(size: 13))
+            .frame(maxWidth: 460, minHeight: 130, maxHeight: 130)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).stroke(.separator, lineWidth: 1) }
+            .accessibilityLabel("An example of marked verses")
+    }
+}
+
+struct CardPreview: View {
+    @Bindable var model: AppModel
+    @State private var shownSides = ShownSides.both
+
+    private enum ShownSides: String, CaseIterable, Identifiable {
+        case front = "Front"
+        case back = "Back"
+        case both = "Both"
+
+        var id: Self { self }
+    }
+
+    var body: some View {
+        if let docs = model.cardDocuments(), !docs.comparison.verses.isEmpty {
+            if docs.flashcards.isEmpty {
+                Text(model.options.cardFocus.showsPhrases
+                     ? (model.options.cardPhraseCounts.isEmpty ? "Choose which shared phrases to use (twice, 3 times or 4 times) in the Flash cards settings."
+                        : docs.comparison.unit == .words ? "Finding shared phrases for the cards…" : "No phrases used that many times were found in these verses.")
+                     : model.options.cardWordCounts.isEmpty ? "Choose which words to use (once, twice or 3 times) in the Flash cards settings."
+                     : "No words used that many times were found in these verses.")
+                    .foregroundStyle(.secondary)
+                    .padding()
+            } else {
+                let index = min(model.cardIndex, docs.flashcards.count - 1)
+                let flashcard = docs.flashcards[index]
+                VStack(spacing: 12) {
+                    HStack(spacing: 10) {
+                        Button { model.cardIndex = 0 } label: {
+                            Label("First card", systemImage: "chevron.left.to.line")
+                        }
+                        .labelStyle(.iconOnly)
+                        .keyboardShortcut(.home, modifiers: [])
+                        .help("First card (Home)")
+                        .disabled(index == 0)
+                        Button { model.cardIndex = max(0, index - 1) } label: {
+                            Label("Previous card", systemImage: "chevron.left")
+                        }
+                        .labelStyle(.iconOnly)
+                        .keyboardShortcut(.leftArrow, modifiers: [])
+                        .help("Previous card (←)")
+                        .disabled(index == 0)
+
+                        // The card number can be typed, to go straight to a card.
+                        HStack(spacing: 4) {
+                            Text("Card")
+                            TextField("Card", value: Binding(get: { index + 1 }, set: { model.cardIndex = min(max($0, 1), docs.flashcards.count) - 1 }), format: .number)
+                                .frame(width: 48)
+                                .multilineTextAlignment(.trailing)
+                                .accessibilityLabel("Card number")
+                            Text("of \(docs.flashcards.count)")
+                        }
+                        .monospacedDigit()
+
+                        Button { model.cardIndex = min(docs.flashcards.count - 1, index + 1) } label: {
+                            Label("Next card", systemImage: "chevron.right")
+                        }
+                        .labelStyle(.iconOnly)
+                        .keyboardShortcut(.rightArrow, modifiers: [])
+                        .help("Next card (→)")
+                        .disabled(index + 1 == docs.flashcards.count)
+                        Button { model.cardIndex = docs.flashcards.count - 1 } label: {
+                            Label("Last card", systemImage: "chevron.right.to.line")
+                        }
+                        .labelStyle(.iconOnly)
+                        .keyboardShortcut(.end, modifiers: [])
+                        .help("Last card (End)")
+                        .disabled(index + 1 == docs.flashcards.count)
+
+                        Spacer()
+
+                        Picker("Card sides", selection: $shownSides) {
+                            ForEach(ShownSides.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+
+                    let front = docs.attributed(
+                        docs.card(model.options.cardFrontContent, flashcard: flashcard, numbered: true),
+                        size: model.options.ankiFrontSize
+                    )
+                    let back = docs.attributed(
+                        docs.card(model.options.cardBackContent, flashcard: flashcard),
+                        size: model.options.ankiBackSize
+                    )
+
+                    switch shownSides {
+                    case .front:
+                        CardSidePreview(title: "Front", text: front)
+                    case .back:
+                        CardSidePreview(title: "Back", text: back)
+                    case .both:
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .top, spacing: 12) {
+                                CardSidePreview(title: "Front", text: front)
+                                CardSidePreview(title: "Back", text: back)
+                            }
+                            VStack(spacing: 12) {
+                                CardSidePreview(title: "Front", text: front)
+                                CardSidePreview(title: "Back", text: back)
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+            }
+        }
+    }
+}
+
+struct CardSidePreview: View {
+    let title: String
+    let text: NSAttributedString
+    @AppStorage(AppModel.Key.previewZoom) private var zoom = 1.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            RichPreview(text: text, zoom: zoom)
+                .frame(minWidth: 220, minHeight: 190)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(.separator, lineWidth: 1)
+                }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

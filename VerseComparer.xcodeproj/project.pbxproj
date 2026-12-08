@@ -1,0 +1,549 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 70;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0000000000000000000000C8 /* Anki.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000064 /* Anki.swift */; };
+		0000000000000000000000CA /* Documents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000066 /* Documents.swift */; };
+		0000000000000000000000CB /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000067 /* Model.swift */; };
+		000000000000000000000190 /* Bible Books in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000012C /* Bible Books */; };
+		000000000000000000000193 /* Word Lists in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000012F /* Word Lists */; };
+		000000000000000000000194 /* Credits.rtf in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000130 /* Credits.rtf */; };
+		000000000000000000000195 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000131 /* PrivacyInfo.xcprivacy */; };
+		B013FA8E30AA499000B0C4AE /* VerseListViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B013FA8D30AA499000B0C4AE /* VerseListViews.swift */; };
+		B013FA9030AA499100B0C4AE /* PreviewViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B013FA8F30AA499100B0C4AE /* PreviewViews.swift */; };
+		B013FA9230AA499100B0C4AE /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B013FA9130AA499100B0C4AE /* SettingsViews.swift */; };
+		B013FA9B30AA560800B0C4AE /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = B013FA9A30AA55EF00B0C4AE /* LICENSE */; };
+		B0789CF430B2270F00A2A2E5 /* Concordance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0789CF330B2270F00A2A2E5 /* Concordance.swift */; };
+		B0E0126F30A69CF9001E771E /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0126E30A69CF9001E771E /* AppModel.swift */; };
+		B0E0127130A69D01001E771E /* Previews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0127030A69D01001E771E /* Previews.swift */; };
+		B0E0127330A69D18001E771E /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0127230A69D18001E771E /* ContentView.swift */; };
+		B0E0127530A69D19001E771E /* VerseComparerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0127430A69D19001E771E /* VerseComparerApp.swift */; };
+		B0E5B38C30C7AEE9008B2D58 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B0E5B38B30C7AEE9008B2D58 /* Assets.xcassets */; };
+		B0F41CC630B9123800E10892 /* PageBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0F41CC530B9123800E10892 /* PageBackground.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B013FA9330AA4C5400B0C4AE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000006;
+			remoteInfo = VerseComparer;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000007 /* Bible Verse Comparer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Bible Verse Comparer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000064 /* Anki.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Anki.swift; sourceTree = "<group>"; };
+		000000000000000000000066 /* Documents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Documents.swift; sourceTree = "<group>"; };
+		000000000000000000000067 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
+		00000000000000000000012C /* Bible Books */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Bible Books"; sourceTree = "<group>"; };
+		00000000000000000000012F /* Word Lists */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Word Lists"; sourceTree = "<group>"; };
+		000000000000000000000130 /* Credits.rtf */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; path = Credits.rtf; sourceTree = "<group>"; };
+		000000000000000000000131 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B013FA8D30AA499000B0C4AE /* VerseListViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerseListViews.swift; sourceTree = "<group>"; };
+		B013FA8F30AA499100B0C4AE /* PreviewViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewViews.swift; sourceTree = "<group>"; };
+		B013FA9130AA499100B0C4AE /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
+		B013FA9A30AA55EF00B0C4AE /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
+		B0789CF330B2270F00A2A2E5 /* Concordance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Concordance.swift; sourceTree = "<group>"; };
+		B0E0126D30A69484001E771E /* VerseComparer.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = VerseComparer.entitlements; sourceTree = "<group>"; };
+		B0E0126E30A69CF9001E771E /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		B0E0127030A69D01001E771E /* Previews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Previews.swift; sourceTree = "<group>"; };
+		B0E0127230A69D18001E771E /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		B0E0127430A69D19001E771E /* VerseComparerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerseComparerApp.swift; sourceTree = "<group>"; };
+		B0E0127A30A69D2A001E771E /* VerseComparerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VerseComparerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B0E5B38B30C7AEE9008B2D58 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B0F41CC530B9123800E10892 /* PageBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageBackground.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		B0E0127B30A69D2A001E771E /* VerseComparerTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = VerseComparerTests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		00000000000000000000000A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0E0127730A69D2A001E771E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				B0E0126D30A69484001E771E /* VerseComparer.entitlements */,
+				000000000000000000000003 /* Sources */,
+				000000000000000000000004 /* Resources */,
+				B0E0127B30A69D2A001E771E /* VerseComparerTests */,
+				B013FA9A30AA55EF00B0C4AE /* LICENSE */,
+				000000000000000000000005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000003 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000064 /* Anki.swift */,
+				000000000000000000000066 /* Documents.swift */,
+				000000000000000000000067 /* Model.swift */,
+				B0E0126E30A69CF9001E771E /* AppModel.swift */,
+				B0E0127030A69D01001E771E /* Previews.swift */,
+				B0E0127230A69D18001E771E /* ContentView.swift */,
+				B0E0127430A69D19001E771E /* VerseComparerApp.swift */,
+				B013FA8D30AA499000B0C4AE /* VerseListViews.swift */,
+				B013FA8F30AA499100B0C4AE /* PreviewViews.swift */,
+				B013FA9130AA499100B0C4AE /* SettingsViews.swift */,
+				B0789CF330B2270F00A2A2E5 /* Concordance.swift */,
+				B0F41CC530B9123800E10892 /* PageBackground.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		000000000000000000000004 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				00000000000000000000012C /* Bible Books */,
+				00000000000000000000012F /* Word Lists */,
+				000000000000000000000130 /* Credits.rtf */,
+				000000000000000000000131 /* PrivacyInfo.xcprivacy */,
+				B0E5B38B30C7AEE9008B2D58 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		000000000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000007 /* Bible Verse Comparer.app */,
+				B0E0127A30A69D2A001E771E /* VerseComparerTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000006 /* VerseComparer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000015 /* Build configuration list for PBXNativeTarget "VerseComparer" */;
+			buildPhases = (
+				000000000000000000000008 /* Sources */,
+				000000000000000000000009 /* Resources */,
+				00000000000000000000000A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VerseComparer;
+			productName = VerseComparer;
+			productReference = 000000000000000000000007 /* Bible Verse Comparer.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B0E0127930A69D2A001E771E /* VerseComparerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B0E0127E30A69D2A001E771E /* Build configuration list for PBXNativeTarget "VerseComparerTests" */;
+			buildPhases = (
+				B0E0127630A69D2A001E771E /* Sources */,
+				B0E0127730A69D2A001E771E /* Frameworks */,
+				B0E0127830A69D2A001E771E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B013FA9430AA4C5400B0C4AE /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B0E0127B30A69D2A001E771E /* VerseComparerTests */,
+			);
+			name = VerseComparerTests;
+			packageProductDependencies = (
+			);
+			productName = VerseComparerTests;
+			productReference = B0E0127A30A69D2A001E771E /* VerseComparerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					B0E0127930A69D2A001E771E = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = 000000000000000000000014 /* Build configuration list for PBXProject "VerseComparer" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 000000000000000000000002;
+			productRefGroup = 000000000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000000000006 /* VerseComparer */,
+				B0E0127930A69D2A001E771E /* VerseComparerTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000190 /* Bible Books in Resources */,
+				000000000000000000000193 /* Word Lists in Resources */,
+				000000000000000000000194 /* Credits.rtf in Resources */,
+				000000000000000000000195 /* PrivacyInfo.xcprivacy in Resources */,
+				B0E5B38C30C7AEE9008B2D58 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0E0127830A69D2A001E771E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B013FA9B30AA560800B0C4AE /* LICENSE in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		000000000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000C8 /* Anki.swift in Sources */,
+				B0E0126F30A69CF9001E771E /* AppModel.swift in Sources */,
+				B013FA9030AA499100B0C4AE /* PreviewViews.swift in Sources */,
+				B013FA9230AA499100B0C4AE /* SettingsViews.swift in Sources */,
+				B0F41CC630B9123800E10892 /* PageBackground.swift in Sources */,
+				B0E0127330A69D18001E771E /* ContentView.swift in Sources */,
+				0000000000000000000000CA /* Documents.swift in Sources */,
+				0000000000000000000000CB /* Model.swift in Sources */,
+				B0789CF430B2270F00A2A2E5 /* Concordance.swift in Sources */,
+				B0E0127530A69D19001E771E /* VerseComparerApp.swift in Sources */,
+				B013FA8E30AA499000B0C4AE /* VerseListViews.swift in Sources */,
+				B0E0127130A69D01001E771E /* Previews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0E0127630A69D2A001E771E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B013FA9430AA4C5400B0C4AE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000006 /* VerseComparer */;
+			targetProxy = B013FA9330AA4C5400B0C4AE /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		000000000000000000000016 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_ENHANCED_SECURITY = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		000000000000000000000017 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_ENHANCED_SECURITY = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		000000000000000000000018 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_ENTITLEMENTS = VerseComparer.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_ENHANCED_SECURITY = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = NO;
+				ENABLE_USER_SELECTED_FILES = readwrite;
+				EXECUTABLE_NAME = VerseComparer;
+				INFOPLIST_FILE = Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lsqlite3",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.biblequiz.versecomparer;
+				PRODUCT_NAME = "Bible Verse Comparer";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		000000000000000000000019 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_ENTITLEMENTS = VerseComparer.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_ENHANCED_SECURITY = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = NO;
+				ENABLE_USER_SELECTED_FILES = readwrite;
+				EXECUTABLE_NAME = VerseComparer;
+				INFOPLIST_FILE = Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lsqlite3",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.biblequiz.versecomparer;
+				PRODUCT_NAME = "Bible Verse Comparer";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		B0E0127F30A69D2A001E771E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = local.biblequiz.versecomparer.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Bible Verse Comparer.app/Contents/MacOS/VerseComparer";
+				XROS_DEPLOYMENT_TARGET = 27.2;
+			};
+			name = Debug;
+		};
+		B0E0128030A69D2A001E771E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = local.biblequiz.versecomparer.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Bible Verse Comparer.app/Contents/MacOS/VerseComparer";
+				XROS_DEPLOYMENT_TARGET = 27.2;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		000000000000000000000014 /* Build configuration list for PBXProject "VerseComparer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000016 /* Debug */,
+				000000000000000000000017 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000015 /* Build configuration list for PBXNativeTarget "VerseComparer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000018 /* Debug */,
+				000000000000000000000019 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B0E0127E30A69D2A001E771E /* Build configuration list for PBXNativeTarget "VerseComparerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B0E0127F30A69D2A001E771E /* Debug */,
+				B0E0128030A69D2A001E771E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
+}

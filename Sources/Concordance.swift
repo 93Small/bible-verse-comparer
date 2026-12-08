@@ -1,0 +1,263 @@
+import AppKit
+
+/// An alphabetical index of the compared verses: every word, or (when the comparison counts phrases)
+/// the phrases it counts, with how often each occurs and where.
+struct Concordance: Sendable {
+    struct Occurrence: Sendable, Equatable {
+        /// Index into the comparison's verses, in the order the user listed them.
+        let verse: Int
+        /// How many times the word occurs in that verse.
+        let times: Int
+    }
+    struct Entry: Sendable, Equatable {
+        /// The word as it normally appears: "loved", "God", "LORD"; or a phrase of such words.
+        let word: String
+        /// Total occurrences across the compared verses.
+        let count: Int
+        /// Each verse containing the word, in compared order.
+        let verses: [Occurrence]
+    }
+
+    let entries: [Entry]
+    let verseCount: Int
+    /// Whether the entries are phrases (the comparison counted phrases) rather than single words.
+    let phrases: Bool
+    var totalWords: Int { entries.reduce(0) { $0 + $1.count } }
+
+    /// With `phrases` (nil: whenever the comparison has phrases), the shared phrases rather than the words.
+    init(_ comparison: Comparison, phrases listsPhrases: Bool? = nil) {
+        /// Spellings seen for one word, split by where they occur, to decide how to display it.
+        struct Tally {
+            var lowercase = [String: Int](), capitalizedMidSentence = [String: Int](), capitalizedAtStart = [String: Int]()
+            var verses = [Occurrence]()
+        }
+        var tallies = [String: Tally]()
+        // Only the verses that are output; any compared beyond the limit are left out.
+        for (index, row) in comparison.verses[comparison.shown].enumerated() {
+            let text = row.verse.text as NSString
+            var timesInVerse = [String: Int]()
+            for word in row.words {
+                timesInVerse[word.key, default: 0] += 1
+                if word.text == word.text.lowercased() {
+                    tallies[word.key, default: Tally()].lowercase[word.text, default: 0] += 1
+                } else if Self.startsSentence(word.range, in: text) {
+                    tallies[word.key, default: Tally()].capitalizedAtStart[word.text, default: 0] += 1
+                } else {
+                    tallies[word.key, default: Tally()].capitalizedMidSentence[word.text, default: 0] += 1
+                }
+            }
+            // Verses are visited in order, so each word's occurrences stay in compared order.
+            for (key, times) in timesInVerse {
+                tallies[key, default: Tally()].verses.append(Occurrence(verse: index, times: times))
+            }
+        }
+        // Lowercase anywhere means an ordinary word ("For" at a sentence start is still "for").
+        // Capitalized mid-sentence means a proper noun ("God", "LORD"). A word only ever seen at
+        // the start of a sentence is an ordinary word too.
+        let display = tallies.mapValues { tally in
+            Self.mostFrequent(tally.lowercase)
+                ?? Self.mostFrequent(tally.capitalizedMidSentence)
+                ?? Self.mostFrequent(tally.capitalizedAtStart)?.lowercased()
+        }
+        let unsorted: [Entry]
+        if !(listsPhrases ?? (comparison.unit != .words)) || comparison.unit == .words {
+            phrases = false
+            unsorted = tallies.map { key, tally in
+                Entry(word: display[key].flatMap { $0 } ?? key, count: tally.verses.reduce(0) { $0 + $1.times }, verses: tally.verses)
+            }
+        } else {
+            phrases = true
+            unsorted = Self.phraseEntries(comparison, display: display)
+        }
+        entries = unsorted.sorted { a, b in
+            let order = a.word.compare(b.word, options: [.caseInsensitive, .diacriticInsensitive, .numeric])
+            return order == .orderedSame ? a.word < b.word : order == .orderedAscending
+        }
+        verseCount = comparison.shown.count
+    }
+
+    /// The phrases a phrase comparison counts, in the shown verses: each word's longest repeated run.
+    /// Each is shown as its words normally appear.
+    private static func phraseEntries(_ comparison: Comparison, display: [String: String?]) -> [Entry] {
+        let rows = comparison.verses[comparison.shown].map { $0.words.map(\.key) }
+        // The phrases to index, grouped by length so each length is found with one pass over the verses.
+        var wanted = [Int: Set<String>]()
+        switch comparison.unit {
+        case .words: return []
+        case .longestPhrases(let minimum):
+            let minimum = Comparison.clampedLength(minimum)
+            let runs = Comparison.repeatedRuns(rows, pairs: Comparison.pairPositions(rows)).map { $0.filter { $0.length >= minimum } }
+            for (verse, row) in rows.enumerated() {
+                // Each word's longest repeated run (the earliest, on a tie), as in the verse exports.
+                for position in row.indices {
+                    let covering = runs[verse].filter { $0.start <= position && position < $0.start + $0.length }
+                    guard let run = covering.min(by: { $0.length != $1.length ? $0.length > $1.length : $0.start < $1.start }) else { continue }
+                    wanted[run.length, default: []].insert(row[run.start..<run.start + run.length].joined(separator: " "))
+                }
+            }
+        }
+        var found = [String: [Occurrence]]()
+        for (index, row) in rows.enumerated() {
+            var times = [String: Int]()
+            for (length, phrases) in wanted where length <= row.count {
+                for start in 0...(row.count - length) {
+                    let key = row[start..<start + length].joined(separator: " ")
+                    if phrases.contains(key) { times[key, default: 0] += 1 }
+                }
+            }
+            for (key, count) in times { found[key, default: []].append(Occurrence(verse: index, times: count)) }
+        }
+        return found.map { key, verses in
+            let count = verses.reduce(0) { $0 + $1.times }
+            let words = key.split(separator: " ").map { display[String($0)].flatMap { $0 } ?? String($0) }
+            // Verses are visited in order, so each phrase's occurrences stay in compared order.
+            return Entry(word: words.joined(separator: " "), count: count, verses: verses.sorted { $0.verse < $1.verse })
+        }
+    }
+
+    /// Entries grouped under their first letter ("#" for words starting with a digit).
+    var sections: [(title: String, entries: [Entry])] {
+        var result = [(title: String, entries: [Entry])]()
+        for entry in entries {
+            let title = Self.sectionTitle(entry.word)
+            if result.last?.title == title {
+                result[result.count - 1].entries.append(entry)
+            } else {
+                result.append((title, [entry]))
+            }
+        }
+        return result
+    }
+
+    /// "1,234 words · 456 different · 12 verses", or for phrases "30 shared phrases · 64 occurrences · 12 verses"
+    var summary: String {
+        let verses = verseCount == 1 ? "1 verse" : "\(verseCount.formatted()) verses"
+        if phrases { return "\(entries.count.formatted()) phrases · \(totalWords.formatted()) occurrences · \(verses)" }
+        return "\(totalWords.formatted()) words · \(entries.count.formatted()) different · \(verses)"
+    }
+    var title: String { phrases ? "Phrase Index" : "Word Index" }
+
+    static func sectionTitle(_ word: String) -> String {
+        guard let first = word.first, first.isLetter else { return "#" }
+        return String(first).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).uppercased()
+    }
+
+    private static func mostFrequent(_ forms: [String: Int]) -> String? {
+        forms.max { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }?.key
+    }
+
+    private static let skippedBeforeWord = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "‘“\"'(["))
+    private static let sentenceEnders = CharacterSet(charactersIn: ".?!")
+
+    /// True when the word begins the verse or follows sentence-ending punctuation (ignoring spaces and
+    /// opening quotes), where a capital letter says nothing about whether it's a proper noun.
+    private static func startsSentence(_ range: NSRange, in text: NSString) -> Bool {
+        var i = range.location - 1
+        while i >= 0 {
+            guard let scalar = UnicodeScalar(text.character(at: i)) else { return false }
+            if skippedBeforeWord.contains(scalar) { i -= 1; continue }
+            return sentenceEnders.contains(scalar)
+        }
+        return true
+    }
+}
+
+extension Documents {
+    /// Where an entry's word occurs: "John 3:16; Romans 5:8 (×2)".
+    func concordanceReferences(_ entry: Concordance.Entry) -> String {
+        entry.verses.map { $0.times > 1 ? "\(reference($0.verse)) (×\($0.times))" : reference($0.verse) }.joined(separator: "; ")
+    }
+
+    /// One entry as styled runs: the word in bold and in its count color (as in the verse exports),
+    /// then its count and references.
+    func concordanceRuns(_ entry: Concordance.Entry) -> [Run] {
+        // Phrases are marked like shared phrases (twice to four times), words like word counts; with that
+        // marking switched off on the Marking tab, the entry stays plain (bold black).
+        let phrases = concordanceListsPhrases
+        let marked = countMarked(Run(text: entry.word, bold: true),
+                                 word: !phrases && options.markWords && (1...3).contains(entry.count) ? entry.count : nil,
+                                 phrase: phrases && options.markPhrases && Self.coloredPhraseCounts.contains(entry.count) ? entry.count : nil)
+        return [marked, Run(text: " (\(entry.count)): " + concordanceReferences(entry))]
+    }
+
+    func concordanceHTML() -> Data {
+        let concordance = concordance()
+        let sections = concordance.sections
+        var body = "<h1>\(concordance.title)</h1>\n<p class=\"summary\">\(escapeHTML(concordance.summary))</p>\n"
+        body += "<nav>" + sections.indices.map { "<a href=\"#section-\($0)\">\(escapeHTML(sections[$0].title))</a>" }.joined(separator: " ") + "</nav>\n"
+        for (i, section) in sections.enumerated() {
+            body += "<h2 id=\"section-\(i)\">\(escapeHTML(section.title))</h2>\n"
+            for entry in section.entries where !Task.isCancelled { body += "<p>\(htmlRuns(concordanceRuns(entry), links: false))</p>\n" }
+        }
+        return Data("""
+        <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>\(concordance.title)</title><style>
+        body{font-family:Georgia,serif;font-size:\(options.htmlSize)pt;line-height:1.5;max-width:60em;margin:2em auto;padding:0 1em;color:black;background:white}h1{font-size:180%;margin:0 0 .2em}h2{font-size:140%;margin:1.2em 0 .3em;border-bottom:1px solid #ccc}.summary{color:#555}nav{margin:.5em 0 1em}nav a{margin-right:.4em}a{color:inherit}p{margin:0 0 .4em;padding-left:1.5em;text-indent:-1.5em} @media print{body{margin:0;max-width:none}nav{display:none}}
+        </style></head><body>\(body)</body></html>
+        """.utf8)
+    }
+
+    /// Styled text for the RTF preview and export (and the HTML preview's styled-text mode, at the HTML
+    /// size): title, summary, letter headings, and entries with a hanging indent so long reference
+    /// lists wrap under the word.
+    func concordanceAttributed(size: Double? = nil) -> NSAttributedString {
+        let concordance = concordance()
+        let size = size ?? options.rtfSize
+        let output = NSMutableAttributedString()
+        func append(_ runs: [Run], size: Double, spacingBefore: Double = 0, spacingAfter: Double, hangingIndent: Bool = false) {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.paragraphSpacingBefore = spacingBefore
+            paragraph.paragraphSpacing = spacingAfter
+            if hangingIndent { paragraph.headIndent = size * 1.5 }
+            let text = NSMutableAttributedString(attributedString: attributed(runs, size: size))
+            text.append(NSAttributedString(string: "\n"))
+            text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
+            output.append(text)
+        }
+        append([Run(text: concordance.title, bold: true)], size: size * 1.8, spacingAfter: size * 0.2)
+        append([Run(text: concordance.summary, color: .darkGray)], size: size, spacingAfter: size * 0.6)
+        for section in concordance.sections where !Task.isCancelled {
+            append([Run(text: section.title, bold: true)], size: size * 1.4, spacingBefore: size * 0.6, spacingAfter: size * 0.3)
+            for entry in section.entries {
+                append(concordanceRuns(entry), size: size, spacingAfter: size * 0.25, hangingIndent: true)
+            }
+        }
+        return output
+    }
+
+    func concordanceRTF() throws -> Data {
+        let text = concordanceAttributed()
+        return try text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+    }
+
+    /// One row per word: Word, Occurrences, Verses, References. UTF-8 with a byte-order mark so Excel
+    /// reads curly apostrophes correctly; Windows line endings per RFC 4180.
+    func concordanceCSV() -> Data {
+        let concordance = concordance()
+        var rows = [(concordance.phrases ? "Phrase" : "Word") + ",Occurrences,Verses,References"]
+        for entry in concordance.entries {
+            rows.append([entry.word, String(entry.count), String(entry.verses.count), concordanceReferences(entry)].map(Self.csvField).joined(separator: ","))
+        }
+        return Data(("\u{FEFF}" + rows.joined(separator: "\r\n") + "\r\n").utf8)
+    }
+
+    private static let csvSpecial = CharacterSet(charactersIn: ",\"\r\n")
+    private static let formulaStarters = CharacterSet(charactersIn: "=+-@\t\r")
+
+    /// Quotes a CSV field when needed. Spreadsheet apps treat cells starting with = + - @ as formulas;
+    /// book names come from Bible files, which may be untrusted, so such cells get a leading apostrophe.
+    static func csvField(_ value: String) -> String {
+        var value = value
+        if let first = value.unicodeScalars.first, formulaStarters.contains(first) { value = "'" + value }
+        if value.unicodeScalars.contains(where: csvSpecial.contains) {
+            value = "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        }
+        return value
+    }
+
+    /// Shows a text export (the CSV) in the rich-text preview.
+    static func plainTextPreview(_ data: Data) -> NSAttributedString {
+        var text = String(decoding: data, as: UTF8.self)
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        return NSAttributedString(string: text, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.black])
+    }
+}

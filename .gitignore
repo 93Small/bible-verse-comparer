@@ -1,0 +1,11 @@
+# Built apps from build.command and Xcode
+Build/
+DerivedData/
+*.xcresult
+
+# Per-user Xcode state (window layout, breakpoints)
+xcuserdata/
+*.xcuserstate
+
+# Finder
+.DS_Store
