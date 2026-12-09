@@ -1,17 +1,27 @@
 # Bible Verse Comparer — native Swift macOS edition
 
-This is a Swift source project, not a precompiled app. It targets macOS 14 or later on Apple Silicon and Intel Macs. It builds and its test suite passes on macOS; importing the generated deck into Anki itself has not been verified. Run the tests before relying on this edition for your study material.
+A Mac app that compares Bible verses (the King James Version is built in): it marks the words and phrases the verses share, and exports them as HTML, PDF or RTF, flash cards (PDF or an Anki deck), or a word index. It works entirely offline. It needs macOS 14 or later, on Apple Silicon or Intel Macs. Importing its Anki decks into Anki itself hasn't been verified.
 
-## Build with Xcode
+## Download
 
-1. Unzip this folder.
+1. Download **Bible-Verse-Comparer-1.0.zip** from the [latest release](https://github.com/93Small/bible-verse-comparer/releases/latest) and double-click it to unzip.
+2. Drag **Bible Verse Comparer** into your **Applications** folder.
+3. Open it. The first time, macOS says it can't verify the app, because it isn't signed with a paid Apple developer certificate. Click **Done** (not Move to Trash), then open **System Settings → Privacy & Security**, scroll down to the message about Bible Verse Comparer and click **Open Anyway**, then confirm. You only do this once; after that it opens normally.
+
+The app is sandboxed and never connects to the internet: it only reads the Bible text it comes with, and files you choose.
+
+## Build it yourself
+
+### With Xcode
+
+1. Download or clone this repository.
 2. Open `VerseComparer.xcodeproj` in Xcode 15 or later.
 3. Choose the **VerseComparer** scheme and **My Mac** destination.
 4. Press **Command-R** to build and run.
 
-The app uses local ad-hoc signing. No paid developer membership or external Swift packages are needed for running it on your own Mac. Distribution to other Macs would require a separate signing/notarization process.
+The app uses local ad-hoc signing. No paid developer membership or external Swift packages are needed for running it on your own Mac.
 
-## Build without opening Xcode
+### Without opening Xcode
 
 Install Apple's Command Line Tools if needed (`xcode-select --install`). Double-click `build.command`, or run `bash build.command` from this folder in Terminal. It builds `Build/Bible Verse Comparer.app`, signs it locally, and opens it. You can move that finished app to Applications. No tools are needed to run the finished app.
 
