@@ -543,7 +543,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         longestPhraseMinimum = ComparisonUnit.phraseLengths.contains(savedMinimum) ? savedMinimum : ComparisonUnit.phraseLengths.lowerBound
         options.markPhrases = markPhrases
         recentLists = defaults.data(forKey: Key.recentLists).flatMap { try? JSONDecoder().decode([RecentList].self, from: $0) } ?? []
-        markingStyles = defaults.data(forKey: Key.markingStyles).flatMap { try? JSONDecoder().decode([MarkingStyle].self, from: $0) } ?? []
+        markingStyles = defaults.data(forKey: Key.markingStyles).map(MarkingStyle.decodingSaved) ?? []
         if preloadsWordLists && !defaults.bool(forKey: Key.builtInWordListsAdded) {
             addBuiltInWordLists()
             defaults.set(true, forKey: Key.builtInWordListsAdded)

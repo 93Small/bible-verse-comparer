@@ -146,7 +146,7 @@ struct SettingsSearchResults: View {
         Entry(title: "Output format", detail: "File type, page, font and title", keywords: "pdf html rtf csv anki size deck", tab: .output, destination: .format),
         Entry(title: "References & Numbering", detail: "Numbering, book names and reference wording", keywords: "number singular psalms abbreviation reference", tab: .output, destination: .verseLabels),
         Entry(title: "Flash cards", detail: "Front, back, text size and scaling", keywords: "anki card side font fit center", tab: .output, destination: .flashcards),
-        Entry(title: "Page design", detail: "PDF backgrounds and text shadow", keywords: "image background shadow pdf", tab: .output, destination: .pageDesign),
+        Entry(title: "Page design", detail: "PDF backgrounds and text outline", keywords: "image background outline shadow halo border pdf", tab: .output, destination: .pageDesign),
         Entry(title: "Word frequency", detail: "Mark words by how often they occur", keywords: "rare once twice three color style", tab: .marking, destination: .rareWords),
         Entry(title: "Shared phrases", detail: "Find and mark repeated phrases", keywords: "phrase repeated longest", tab: .marking, destination: .phrases),
         Entry(title: "Unique verse sections", detail: "Unique words, beginnings and endings", keywords: "unique beginning ending", tab: .marking, destination: .uniqueWords),

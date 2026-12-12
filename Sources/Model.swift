@@ -678,7 +678,7 @@ final class MarkingCache: @unchecked Sendable {
 }
 
 extension Options {
-    /// These options with every output-only setting (sizes, font, page, links, background, shadow, card
+    /// These options with every output-only setting (sizes, font, page, links, background, outline, card
     /// layout and sides) at its default: two options with the same key mark the verses identically.
     var markingKey: Options {
         var key = self
@@ -695,9 +695,9 @@ extension Options {
         key.allowBreaks = plain.allowBreaks
         key.backgroundImage = plain.backgroundImage; key.backBackgroundImage = plain.backBackgroundImage
         key.sameBackgroundBothSides = plain.sameBackgroundBothSides; key.backgroundFit = plain.backgroundFit
-        key.textShadow = plain.textShadow; key.shadowTransparency = plain.shadowTransparency
-        key.shadowSize = plain.shadowSize; key.shadowFade = plain.shadowFade
-        key.shadowColorMode = plain.shadowColorMode; key.shadowColor = plain.shadowColor
+        key.textOutline = plain.textOutline; key.outlineTransparency = plain.outlineTransparency
+        key.outlineThickness = plain.outlineThickness; key.outlineSoftness = plain.outlineSoftness
+        key.outlineColorMode = plain.outlineColorMode; key.outlineColor = plain.outlineColor
         key.cardFrontContent = plain.cardFrontContent; key.cardBackContent = plain.cardBackContent
         key.cardPhraseCounts = plain.cardPhraseCounts; key.cardWordCounts = plain.cardWordCounts
         key.flashcardVerseColoring = plain.flashcardVerseColoring; key.concordanceOfPhrases = plain.concordanceOfPhrases
@@ -727,9 +727,9 @@ enum ReferencePlacement: String, CaseIterable, Codable, Identifiable {
     var id: Self { self }
 }
 
-enum ShadowColorMode: String, CaseIterable, Codable, Identifiable {
+enum OutlineColorMode: String, CaseIterable, Codable, Identifiable {
     case custom = "Custom color"
-    /// Black or white, whichever contrasts more with each piece of text (so dark text gets a light shadow).
+    /// Black or white, whichever contrasts more with each piece of text (so dark text gets a light outline).
     case contrasting = "Contrast with text"
     var id: Self { self }
 
@@ -1072,15 +1072,15 @@ struct Options: Equatable, Codable {
     /// How background images are sized. A new setting name (the old vector-only "backgroundScaling" is
     /// ignored when loading), so photos stay at their actual size for people who never chose otherwise.
     var backgroundFit = BackgroundFit.actualSize
-    /// A shadow behind PDF text so it reads clearly over background images. Transparency 0 is a solid
-    /// shadow, 1 invisible; size is how far it sits from the text (0 = an even glow all around); fade is
-    /// how soft its edges are. Size and fade are in points.
-    var textShadow = false
-    var shadowTransparency = 0.4, shadowSize = 0.0, shadowFade = 3.0
-    /// Whether the shadow uses `shadowColor` or a color picked per text color for the most contrast.
-    var shadowColorMode = ShadowColorMode.custom
-    @SRGBColor var shadowColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-    static let shadowSizeRange = 0.0...10.0, shadowFadeRange = 0.0...20.0
+    /// An outline of color around each letter of PDF text, so it reads clearly over background images.
+    /// Transparency 0 is a solid outline, 1 invisible; thickness is how far it reaches beyond a thin base
+    /// border, and softness how blurred its outer edge is, both in points.
+    var textOutline = false
+    var outlineTransparency = 0.4, outlineThickness = 0.0, outlineSoftness = 3.0
+    /// Whether the outline uses `outlineColor` or a color picked per text color for the most contrast.
+    var outlineColorMode = OutlineColorMode.custom
+    @SRGBColor var outlineColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    static let outlineThicknessRange = 0.0...10.0, outlineSoftnessRange = 0.0...20.0
     var usesCustomPage: Bool { flashcards ? flashcardCustomPage : customPage }
     var pageSize: CGSize { usesCustomPage ? CGSize(width: width * 72, height: height * 72) : CGSize(width: 612, height: 792) }
 }
@@ -1139,6 +1139,11 @@ extension Options {
 
     /// Loads saved settings: a setting missing from `data` keeps its default, unknown settings are ignored,
     /// and a damaged entry falls back to its default without losing the others.
+    /// Saved settings' earlier names and their current ones: the text shadow became the text outline.
+    static let renamedKeys = [
+        "textShadow": "textOutline", "shadowTransparency": "outlineTransparency", "shadowSize": "outlineThickness",
+        "shadowFade": "outlineSoftness", "shadowColorMode": "outlineColorMode", "shadowColor": "outlineColor",
+    ]
     static func decodingWithDefaults(from data: Data) -> Options? {
         guard var saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let defaults = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(Options())) as? [String: Any] else { return nil }
@@ -1150,6 +1155,10 @@ extension Options {
         func merge(_ defaultValue: Any, _ savedValue: Any) -> Any {
             guard let defaultGroup = defaultValue as? [String: Any], let savedGroup = savedValue as? [String: Any] else { return savedValue }
             return defaultGroup.merging(savedGroup, uniquingKeysWith: merge)
+        }
+        // Settings saved under an earlier name carry over to the new one.
+        for (old, new) in renamedKeys where saved[new] == nil {
+            if let value = saved.removeValue(forKey: old) { saved[new] = value }
         }
         saved = saved.reduce(into: [:]) { result, entry in result[entry.key] = defaults[entry.key].map { merge($0, entry.value) } ?? entry.value }
         if let options = decode(defaults.merging(saved) { _, saved in saved }) { return options }
@@ -1188,6 +1197,19 @@ struct MarkingStyle: Codable, Equatable, Identifiable {
     var name: String
     /// The settings the style was saved from; only the marking ones are used.
     var options: Options
+
+    /// Saved styles, read leniently: each style's settings load like the app's own (defaults for settings
+    /// added since, earlier names carried over), and a damaged style is skipped rather than losing them all.
+    static func decodingSaved(from data: Data) -> [MarkingStyle] {
+        guard let entries = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return entries.compactMap { entry in
+            guard let name = entry["name"] as? String,
+                  let settings = entry["options"].flatMap({ try? JSONSerialization.data(withJSONObject: $0) }),
+                  let options = Options.decodingWithDefaults(from: settings) else { return nil }
+            let id = (entry["id"] as? String).flatMap(UUID.init(uuidString:)) ?? UUID()
+            return MarkingStyle(id: id, name: name, options: options)
+        }
+    }
 
     /// The styles that come with the app.
     static let builtIn: [MarkingStyle] = {

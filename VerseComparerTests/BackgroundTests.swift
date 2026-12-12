@@ -109,11 +109,11 @@ struct BackgroundTests {
         #expect(try color(pdf, page: 0, at: CGPoint(x: 357, y: 213)) == "red")
     }
 
-    /// The text shadow is for text only: the image itself casts none (square at 130–230 × 58–158, so a
-    /// 10 pt down-right shadow would land at x 230–240, y 48–58).
-    @Test func textShadowDoesNotShadowTheBackground() throws {
-        let name = try store.importImage(from: try png(Self.red, pixels: 100, name: "unshadowed.png"))
-        let pdf = try render { $0.backgroundImage = name; $0.textShadow = true; $0.shadowColor = .black; $0.shadowTransparency = 0; $0.shadowSize = 10; $0.shadowFade = 0 }
+    /// The text outline is for text only: the image itself gets none (square at 130–230 × 58–158, so a
+    /// 10 pt outline around it would show at x 230–240, y 48–58).
+    @Test func textOutlineDoesNotOutlineTheBackground() throws {
+        let name = try store.importImage(from: try png(Self.red, pixels: 100, name: "unoutlined.png"))
+        let pdf = try render { $0.backgroundImage = name; $0.textOutline = true; $0.outlineColor = .black; $0.outlineTransparency = 0; $0.outlineThickness = 10; $0.outlineSoftness = 0 }
         #expect(try color(pdf, page: 0, at: CGPoint(x: 140, y: 70)) == "red")
         #expect(try color(pdf, page: 0, at: CGPoint(x: 236, y: 52)) == "white")
     }

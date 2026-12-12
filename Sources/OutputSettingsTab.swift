@@ -21,7 +21,7 @@ extension SettingsInspector {
             SettingsSection("Page design", isExpanded: $pageDesignOpen) {
                 VStack(alignment: .leading, spacing: 7) {
                     backgroundControls
-                    textShadowControls
+                    textOutlineControls
                 }
             }
         }
@@ -180,35 +180,35 @@ extension SettingsInspector {
         }
     }
 
-    /// A shadow behind the PDF text to keep it readable over background images.
-    @ViewBuilder var textShadowControls: some View {
-        Toggle("Add text shadow", isOn: $model.options.textShadow)
-        if model.options.textShadow {
+    /// An outline of color around the PDF text, to keep it readable over background images.
+    @ViewBuilder var textOutlineControls: some View {
+        Toggle("Outline text", isOn: $model.options.textOutline)
+        if model.options.textOutline {
             HStack {
-                Picker("Shadow color", selection: $model.options.shadowColorMode) {
-                    ForEach(ShadowColorMode.allCases) { Text($0.rawValue).tag($0) }
+                Picker("Outline color", selection: $model.options.outlineColorMode) {
+                    ForEach(OutlineColorMode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .fixedSize()
-                .help("Custom color: one color for every shadow. Contrast with text: black or white, whichever stands out most against each text color, so dark text gets a light shadow and light text a dark one.")
-                if model.options.shadowColorMode == .custom {
-                    ColorPicker("Shadow color", selection: model.colorBinding(\.shadowColor), supportsOpacity: false)
+                .help("Custom color: one color for every outline. Contrast with text: black or white, whichever stands out most against each text color, so dark text gets a light outline and light text a dark one.")
+                if model.options.outlineColorMode == .custom {
+                    ColorPicker("Outline color", selection: model.colorBinding(\.outlineColor), supportsOpacity: false)
                         .labelsHidden()
-                        .help("The shadow's color. Use Transparency to make it fainter.")
+                        .help("The outline's color, around each letter. Use Transparency to make it fainter.")
                 }
             }
-            shadowSlider("Transparency", value: $model.options.shadowTransparency, in: 0...1,
-                         label: "\(Int((model.options.shadowTransparency * 100).rounded()))%",
-                         help: "0% is a solid shadow; 100% makes it invisible.")
-            shadowSlider("Size", value: $model.options.shadowSize, in: Options.shadowSizeRange,
-                         label: model.options.shadowSize == 0 ? "Glow" : String(format: "%.1f pt", model.options.shadowSize),
-                         help: "How far the shadow sits from the text, down and to the right. At 0 it surrounds the letters evenly as a glow, usually the most readable over busy images.")
-            shadowSlider("Fade", value: $model.options.shadowFade, in: Options.shadowFadeRange,
-                         label: model.options.shadowFade == 0 ? "Sharp" : String(format: "%.1f pt", model.options.shadowFade),
-                         help: "How soft the shadow's edges are: 0 is a crisp copy of the letters; higher values blur it into a soft haze.")
+            outlineSlider("Transparency", value: $model.options.outlineTransparency, in: 0...1,
+                         label: "\(Int((model.options.outlineTransparency * 100).rounded()))%",
+                         help: "0% is a solid outline; 100% makes it invisible.")
+            outlineSlider("Thickness", value: $model.options.outlineThickness, in: Options.outlineThicknessRange,
+                         label: model.options.outlineThickness == 0 ? "Thin" : String(format: "+%.1f pt", model.options.outlineThickness),
+                         help: "How thick the outline around each letter is. At 0 it's thin; raise it to put more of the color behind the text.")
+            outlineSlider("Softness", value: $model.options.outlineSoftness, in: Options.outlineSoftnessRange,
+                         label: model.options.outlineSoftness == 0 ? "Sharp" : String(format: "%.1f pt", model.options.outlineSoftness),
+                         help: "How soft the outline's outer edge is: 0 is a crisp edge; higher values blur it into the background.")
         }
     }
 
-    func shadowSlider(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, label: String, help: String) -> some View {
+    func outlineSlider(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, label: String, help: String) -> some View {
         HStack {
             Text(title).frame(width: 90, alignment: .leading)
             Slider(value: value, in: range).frame(width: 180)
@@ -216,7 +216,7 @@ extension SettingsInspector {
         }
         .help(help)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Shadow \(title.lowercased())")
+        .accessibilityLabel("Outline \(title.lowercased())")
         .accessibilityValue(label)
     }
 

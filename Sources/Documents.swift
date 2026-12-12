@@ -1093,9 +1093,11 @@ private final class PDFRenderer {
     /// Flash cards alternate front and back pages, which can have different backgrounds.
     enum Side { case front, back }
     private let frontBackground: PageBackground?, backBackground: PageBackground?
-    /// The reading shadow behind text, when the option is on.
-    /// `colors` is indexed like the text colors, since each text color can get its own shadow color.
-    private let textShadow: (offset: CGSize, blur: CGFloat, colors: [CGColor])?
+    /// The text outline, when the option is on: a border of the outline color around every letter, so
+    /// the text stands on its own color over any background. `spread` is the border's extra thickness in
+    /// points, `blur` softens its edge, and `colors` (solid; `opacity` applies to the whole outline) is
+    /// indexed like the text colors, since each text color can get its own outline color.
+    private let textOutline: (spread: CGFloat, blur: CGFloat, opacity: CGFloat, colors: [CGColor])?
 
     init(_ documents: Documents) throws {
         let options = documents.options, size = options.pageSize
@@ -1110,18 +1112,17 @@ private final class PDFRenderer {
         }
         frontBackground = try background(options.backgroundImage)
         backBackground = options.flashcards && !options.sameBackgroundBothSides ? try background(options.backBackgroundImage) : frontBackground
-        if options.textShadow {
-            // Clamped, since saved settings could hold out-of-range values. The offset points down and
-            // to the right (PDF y runs upward); size 0 leaves the shadow centered as a glow.
-            let distance = CGFloat(min(max(options.shadowSize, Options.shadowSizeRange.lowerBound), Options.shadowSizeRange.upperBound))
-            let blur = CGFloat(min(max(options.shadowFade, Options.shadowFadeRange.lowerBound), Options.shadowFadeRange.upperBound))
-            let opacity = 1 - min(max(options.shadowTransparency, 0), 1)
+        if options.textOutline {
+            // Clamped, since saved settings could hold out-of-range values.
+            let spread = CGFloat(min(max(options.outlineThickness, Options.outlineThicknessRange.lowerBound), Options.outlineThicknessRange.upperBound))
+            let blur = CGFloat(min(max(options.outlineSoftness, Options.outlineSoftnessRange.lowerBound), Options.outlineSoftnessRange.upperBound))
+            let opacity = CGFloat(1 - min(max(options.outlineTransparency, 0), 1))
             let colors = documents.textColors.map { text in
-                (options.shadowColorMode == .contrasting ? ShadowColorMode.contrasting(with: text) : options.shadowColor).withAlphaComponent(opacity).cgColor
+                (options.outlineColorMode == .contrasting ? OutlineColorMode.contrasting(with: text) : options.outlineColor).withAlphaComponent(1).cgColor
             }
-            textShadow = (CGSize(width: distance, height: -distance), blur, colors)
+            textOutline = (spread, blur, opacity, colors)
         } else {
-            textShadow = nil
+            textOutline = nil
         }
         guard let consumer = CGDataConsumer(data: data as CFMutableData) else { throw AppFailure("Could not create PDF buffer.") }
         var media = CGRect(origin: .zero, size: size)
@@ -1179,39 +1180,64 @@ private final class PDFRenderer {
                 }
                 x += part.width
             }
-            // The text goes down a whole line at a time (split only where a contrasting shadow changes
+            // The text goes down a whole line at a time (split only where a contrasting outline changes
             // color), which is far fewer drawing calls than one per word.
             x = start
             var index = line.startIndex
+            var pieces = [(text: NSAttributedString, color: Int, origin: CGPoint)]()
             while index < line.endIndex {
-                let shadowColor = textShadow?.colors[line[index].run.color.rawValue]
+                let outlineColor = textOutline?.colors[line[index].run.color.rawValue]
                 var end = index + 1
-                while end < line.endIndex, textShadow?.colors[line[end].run.color.rawValue] == shadowColor { end += 1 }
+                while end < line.endIndex, textOutline?.colors[line[end].run.color.rawValue] == outlineColor { end += 1 }
                 let text = NSMutableAttributedString()
                 var width = CGFloat.zero
                 for part in line[index..<end] {
                     text.append(NSAttributedString(string: part.run.text, attributes: part.attributes))
                     width += part.width
                 }
-                context.textMatrix = .identity
-                context.textPosition = CGPoint(x: x, y: baseline)
-                drawText(CTLineCreateWithAttributedString(text as CFAttributedString), color: line[index].run.color.rawValue)
+                pieces.append((text, line[index].run.color.rawValue, CGPoint(x: x, y: baseline)))
                 x += width
                 index = end
+            }
+            // The whole line's outline first, then its text, so no piece's outline covers a neighbor's letters.
+            context.textMatrix = .identity
+            for piece in pieces { drawOutline(piece.text, color: piece.color, pointSize: CGFloat(pointSize), at: piece.origin) }
+            for piece in pieces {
+                context.textPosition = piece.origin
+                CTLineDraw(CTLineCreateWithAttributedString(piece.text as CFAttributedString), context)
             }
             baseline -= lineHeight
         }
         top = baseline + lineHeight - CGFloat(pointSize) / 4 - spacingAfter
     }
 
-    /// Draws one piece of text, with the reading shadow when it's on. The shadow is switched on and off
-    /// around each piece, so it never applies to a background drawn when a new page starts.
-    /// `color` is the piece's text color index, which picks its shadow color.
-    private func drawText(_ line: CTLine, color: Int) {
-        guard let shadow = textShadow else { CTLineDraw(line, context); return }
+    /// Draws the outline of one piece of text, when it's on: the letters traced with a thick border of the
+    /// outline color, for the text to be drawn on top of. The border is drawn in a transparency layer, so
+    /// where neighboring letters' borders overlap it stays one even color, however transparent.
+    /// `color` is the piece's text color index, which picks its outline color.
+    private func drawOutline(_ text: NSAttributedString, color: Int, pointSize: CGFloat, at origin: CGPoint) {
+        guard let outline = textOutline, outline.opacity > 0 else { return }
+        let outlineColor = outline.colors[color]
+        // The border is the same text, filled and stroked in the outline color (Core Text takes both colors
+        // from the text's attributes, not the context). A stroke reaches half its width outside each
+        // letter: a thin border at Size 0, thicker with Size. Its width is in percent of the font size,
+        // negative to fill as well as stroke.
+        let width = 2 * (pointSize / 12 + outline.spread)
+        let border = NSMutableAttributedString(attributedString: text)
+        let whole = NSRange(location: 0, length: border.length)
+        border.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String), value: outlineColor, range: whole)
+        border.addAttribute(NSAttributedString.Key(kCTStrokeColorAttributeName as String), value: outlineColor, range: whole)
+        border.addAttribute(NSAttributedString.Key(kCTStrokeWidthAttributeName as String), value: -100 * width / pointSize, range: whole)
         context.saveGState()
-        context.setShadow(offset: shadow.offset, blur: shadow.blur, color: shadow.colors[color])
-        CTLineDraw(line, context)
+        context.setAlpha(outline.opacity)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        // Softness: a blur of the outline's own color around it.
+        if outline.blur > 0 { context.setShadow(offset: .zero, blur: outline.blur, color: outlineColor) }
+        context.setLineJoin(.round)
+        context.setLineCap(.round)
+        context.textPosition = origin
+        CTLineDraw(CTLineCreateWithAttributedString(border as CFAttributedString), context)
+        context.endTransparencyLayer()
         context.restoreGState()
     }
 
