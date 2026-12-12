@@ -31,7 +31,8 @@ enum HTMLPreviewMode: String, CaseIterable, Identifiable {
 /// where it was before the last jump, or to the next or previous match. Each has its own id, so asking
 /// twice moves twice; a preview created later ignores the request that was current when it appeared.
 struct PreviewRequest: Equatable {
-    enum Action: Equatable { case verse(Int), back, find(String, backwards: Bool) }
+    /// `section` is a word index's letter section, by number.
+    enum Action: Equatable { case verse(Int), section(Int), back, find(String, backwards: Bool) }
     let action: Action
     let id = UUID()
 }
@@ -42,6 +43,8 @@ struct PDFAnchor: Sendable, Equatable { let page: Int; let point: CGPoint }
 extension NSAttributedString.Key {
     /// Marks a verse's heading in the styled-text previews with the verse's index.
     static let verseAnchor = NSAttributedString.Key("VerseComparerVerseAnchor")
+    /// Marks a word index's letter heading in the styled-text previews with the section's number.
+    static let sectionAnchor = NSAttributedString.Key("VerseComparerSectionAnchor")
 }
 
 /// The "n of m" (or "Not found") the find bar shows after a search.
@@ -52,16 +55,41 @@ struct HTMLPreview: NSViewRepresentable {
     var zoom = 1.0
     var request: PreviewRequest? = nil
     var report: (String) -> Void = { _ in }
+    /// Called with a word clicked in the page and the verse it's in (when it's in one).
+    var study: ((String, Int?) -> Void)? = nil
+    /// Called with the verse of a clicked reference in a word index (which has no verses of its own to go to).
+    var openVerse: ((Int) -> Void)? = nil
 
     /// Also the web view's navigation policy: the page is loaded from a string with no base URL, so it
     /// is "about:blank" and its cross-reference links are "about:blank#verse-N". Those links are followed
     /// here (so Back can return), and anything else (a remote or file URL) is refused.
     class Coordinator: NSObject, WKNavigationDelegate {
         var html = ""
+        var openVerse: ((Int) -> Void)?
+        /// A jump asked for while the page was still loading, made once it has.
+        var pendingScript: String?
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            // References in a word index are clickable here (not in the saved file), so they look it.
+            if openVerse != nil {
+                run("var s = document.createElement('style'); s.textContent = '[data-verse]{cursor:pointer;text-decoration:underline dotted #999}[data-verse]:hover{text-decoration:underline}'; document.head.appendChild(s)")
+            }
+            if let script = pendingScript { pendingScript = nil; run(script) }
+        }
+
+        /// Runs a jump now, or once the page has loaded.
+        func scroll(_ script: String) {
+            if view?.isLoading == true { pendingScript = script } else { run(script) }
+        }
+
+        func jump(toSection number: Int) {
+            scroll("var e = document.getElementById('section-\(number)'); if (e) { e.scrollIntoView() }")
+        }
         var handled: UUID?
         /// Where the page was scrolled before each jump, for Back.
         var history = [Double]()
         weak var view: WKWebView?
+        var study: ((String, Int?) -> Void)?
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
             guard let url = action.request.url, url.scheme == "about" else { return decisionHandler(.cancel) }
@@ -79,15 +107,47 @@ struct HTMLPreview: NSViewRepresentable {
         }
 
         func jump(to index: Int) {
+            let script = "var e = document.getElementById('verse-\(index)'); if (e) { e.scrollIntoView(); e.style.outline = '2px solid #9bbbaa'; setTimeout(function () { e.style.outline = '' }, 1500) }"
+            guard view?.isLoading != true else { pendingScript = script; return }
             run("window.scrollY") { [weak self] y in
                 self?.history.append((y as? Double) ?? 0)
-                self?.run("var e = document.getElementById('verse-\(index)'); if (e) { e.scrollIntoView(); e.style.outline = '2px solid #9bbbaa'; setTimeout(function () { e.style.outline = '' }, 1500) }")
+                self?.run(script)
             }
         }
 
         func back() {
             guard let y = history.popLast() else { return NSSound.beep() }
             run("window.scrollTo(0, \(y))")
+        }
+
+        /// A click (not a drag) on a word of the text, outside links, count numbers and references, studies it.
+        @objc func clicked(_ gesture: NSClickGestureRecognizer) {
+            guard let view, study != nil || openVerse != nil else { return }
+            let point = gesture.location(in: view)
+            // The page's coordinates are the view's, flipped when the view isn't, and scaled by the zoom.
+            let y = view.isFlipped ? point.y : view.bounds.height - point.y
+            let x = point.x / view.pageZoom, top = y / view.pageZoom
+            run("""
+            (function (x, y) {
+                var r = document.caretRangeFromPoint(x, y); if (!r) return null;
+                var node = r.startContainer; if (node.nodeType !== 3) return null;
+                var reference = node.parentElement.closest('[data-verse]');
+                if (reference) return ['', parseInt(reference.getAttribute('data-verse'))];
+                if (node.parentElement.closest('a, sub, sup')) return null;
+                var t = node.textContent, s = r.startOffset, e = r.startOffset, part = /[\\p{L}\\p{M}\\p{N}'’]/u;
+                while (s > 0 && part.test(t[s - 1])) s--;
+                while (e < t.length && part.test(t[e])) e++;
+                if (s === e) return null;
+                var p = node.parentElement.closest('p[id^="verse-"]');
+                return [t.slice(s, e), p ? parseInt(p.id.slice(6)) : -1];
+            })(\(x), \(top))
+            """) { [weak self] result in
+                guard let pair = result as? [Any], let word = pair.first as? String else { return }
+                let verse = (pair.last as? NSNumber)?.intValue ?? -1
+                // A reference in a word index: open its verse.
+                if word.isEmpty { if verse >= 0 { self?.openVerse?(verse) }; return }
+                self?.study?(word, verse >= 0 ? verse : nil)
+            }
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -98,17 +158,24 @@ struct HTMLPreview: NSViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         context.coordinator.view = view
+        let click = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.clicked(_:)))
+        // Selecting text and clicking links work as before; the recognizer only watches.
+        click.delaysPrimaryMouseButtonEvents = false
+        view.addGestureRecognizer(click)
         context.coordinator.handled = request?.id
         return view
     }
     func updateNSView(_ view: WKWebView, context: Context) {
         let coordinator = context.coordinator
+        coordinator.study = study
+        coordinator.openVerse = openVerse
         if view.pageZoom != zoom { view.pageZoom = zoom }
         if coordinator.html != html { coordinator.html = html; coordinator.history = []; view.loadHTMLString(html, baseURL: nil) }
         guard let request, request.id != coordinator.handled else { return }
         coordinator.handled = request.id
         switch request.action {
         case .verse(let index): coordinator.jump(to: index)
+        case .section(let number): coordinator.jump(toSection: number)
         case .back: coordinator.back()
         case .find(let text, let backwards):
             let configuration = WKFindConfiguration()
@@ -127,21 +194,46 @@ struct PDFPreview: NSViewRepresentable {
     var anchors = [Int: PDFAnchor]()
     var request: PreviewRequest? = nil
     var report: (String) -> Void = { _ in }
+    /// Called with a word clicked in the pages and the verse it's in (when known).
+    var study: ((String, Int?) -> Void)? = nil
 
-    class Coordinator {
+    @MainActor class Coordinator: NSObject {
         var data: Data?
         var handled: UUID?
         var matches = [PDFSelection](), matchIndex = -1, matchQuery = ""
+        var anchors = [Int: PDFAnchor]()
+        var study: ((String, Int?) -> Void)?
+
+        /// A click (not a drag) on a word, outside links, studies it.
+        @objc func clicked(_ gesture: NSClickGestureRecognizer) {
+            guard let study, let view = gesture.view as? PDFView, let document = view.document else { return }
+            let point = gesture.location(in: view)
+            guard let page = view.page(for: point, nearest: false) else { return }
+            let onPage = view.convert(point, to: page)
+            guard page.annotation(at: onPage) == nil,
+                  let word = page.selectionForWord(at: onPage)?.string?.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)),
+                  !word.isEmpty else { return }
+            // The verse is the last one starting before the click: on an earlier page, or higher on this one.
+            let number = document.index(for: page)
+            let verse = anchors.filter { $0.value.page < number || ($0.value.page == number && $0.value.point.y >= onPage.y) }
+                .max { ($0.value.page, -$0.value.point.y) < ($1.value.page, -$1.value.point.y) }?.key
+            study(word, verse)
+        }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
         context.coordinator.handled = request?.id
+        let click = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.clicked(_:)))
+        click.delaysPrimaryMouseButtonEvents = false
+        view.addGestureRecognizer(click)
         return view
     }
     func updateNSView(_ view: PDFView, context: Context) {
         let coordinator = context.coordinator
+        coordinator.anchors = anchors
+        coordinator.study = study
         if coordinator.data != data {
             coordinator.data = data
             coordinator.matches = []
@@ -158,6 +250,9 @@ struct PDFPreview: NSViewRepresentable {
             // PDFView keeps its own history of jumps (and of clicked links), which Back returns through.
             guard let anchor = anchors[index], let page = document.page(at: anchor.page) else { return NSSound.beep() }
             view.go(to: PDFDestination(page: page, at: anchor.point))
+        case .section:
+            // The PDF index has no letter anchors; the bar's letters are for the HTML and RTF previews.
+            NSSound.beep()
         case .back:
             if view.canGoBack { view.goBack(nil) } else { NSSound.beep() }
         case .find(let text, let backwards):
@@ -182,6 +277,43 @@ struct RichPreview: NSViewRepresentable {
     var zoom = 1.0
     var request: PreviewRequest? = nil
     var report: (String) -> Void = { _ in }
+    /// Called with a word clicked in the text and the verse it's in (when it's in one).
+    var study: ((String, Int?) -> Void)? = nil
+    /// Called with the verse of a clicked reference in a word index (which has no verses of its own to go to).
+    var openVerse: ((Int) -> Void)? = nil
+
+    /// The preview's text view: a plain click on a word (not a link, count number or reference) studies it.
+    final class StudyTextView: NSTextView {
+        var study: ((String, Int?) -> Void)?
+
+        override func mouseDown(with event: NSEvent) {
+            super.mouseDown(with: event)
+            // A drag selects text and a double-click selects a word, as usual; only a plain click studies.
+            guard let study, event.clickCount == 1, selectedRange().length == 0,
+                  let storage = textStorage, let layout = layoutManager, let container = textContainer else { return }
+            var point = convert(event.locationInWindow, from: nil)
+            point.x -= textContainerOrigin.x
+            point.y -= textContainerOrigin.y
+            let glyph = layout.glyphIndex(for: point, in: container)
+            guard layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(point) else { return }
+            let index = layout.characterIndexForGlyph(at: glyph)
+            guard index < storage.length, storage.attribute(.link, at: index, effectiveRange: nil) == nil,
+                  (storage.attribute(.baselineOffset, at: index, effectiveRange: nil) as? NSNumber)?.doubleValue ?? 0 == 0 else { return }
+            let string = storage.string as NSString
+            let part = CharacterSet.letters.union(.nonBaseCharacters).union(.decimalDigits).union(CharacterSet(charactersIn: "'’"))
+            func isPart(_ i: Int) -> Bool { UnicodeScalar(string.character(at: i)).map(part.contains) ?? false }
+            guard isPart(index) else { return }
+            var start = index, end = index + 1
+            while start > 0 && isPart(start - 1) { start -= 1 }
+            while end < string.length && isPart(end) { end += 1 }
+            // The verse is the last heading before the word.
+            var verse: Int?
+            storage.enumerateAttribute(.verseAnchor, in: NSRange(location: 0, length: start), options: .reverse) { value, _, stop in
+                if let value = value as? Int { verse = value; stop.pointee = true }
+            }
+            study(string.substring(with: NSRange(location: start, length: end - start)), verse)
+        }
+    }
 
     /// The last text shown, so unrelated re-renders that pass the very same object skip the
     /// attribute-by-attribute comparison of the whole document; and the jumps and matches in it.
@@ -191,19 +323,20 @@ struct RichPreview: NSViewRepresentable {
         /// Where the text was scrolled before each jump, for Back.
         var history = [NSPoint]()
         var matches = [NSRange](), matchIndex = -1, matchQuery = ""
+        var openVerse: ((Int) -> Void)?
 
-        /// A clicked "verse:N" link jumps to that verse.
+        /// A clicked "verse:N" link jumps to that verse (in a word index, opens it among the verses).
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             guard let url = link as? URL, url.scheme == "verse", let index = Int(url.absoluteString.dropFirst("verse:".count)) else { return false }
-            jump(to: index, in: textView)
+            if let openVerse { openVerse(index) } else { jump(to: index, in: textView) }
             return true
         }
 
-        func jump(to index: Int, in textView: NSTextView) {
+        func jump(to index: Int, in textView: NSTextView, anchor: NSAttributedString.Key = .verseAnchor) {
             guard let storage = textView.textStorage, let layout = textView.layoutManager, let container = textView.textContainer,
                   let clip = textView.enclosingScrollView?.contentView else { return }
             var target: NSRange?
-            storage.enumerateAttribute(.verseAnchor, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            storage.enumerateAttribute(anchor, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
                 if value as? Int == index { target = range; stop.pointee = true }
             }
             guard let target else { return NSSound.beep() }
@@ -246,7 +379,7 @@ struct RichPreview: NSViewRepresentable {
         scroll.appearance = NSAppearance(named: .aqua)
         scroll.drawsBackground = true
         scroll.backgroundColor = .white
-        let view = NSTextView()
+        let view = StudyTextView()
         view.drawsBackground = true
         view.backgroundColor = .white
         view.isEditable = false
@@ -263,6 +396,8 @@ struct RichPreview: NSViewRepresentable {
     }
     func updateNSView(_ view: NSScrollView, context: Context) {
         let coordinator = context.coordinator
+        (view.documentView as? StudyTextView)?.study = study
+        coordinator.openVerse = openVerse
         if view.magnification != zoom { view.magnification = zoom }
         // Skip the costly re-layout when unrelated model changes re-render this view: first by identity
         // (cheap), then by content (the Anki card preview builds equal but new strings each time).
@@ -278,6 +413,7 @@ struct RichPreview: NSViewRepresentable {
         coordinator.handled = request.id
         switch request.action {
         case .verse(let index): coordinator.jump(to: index, in: textView)
+        case .section(let number): coordinator.jump(to: number, in: textView, anchor: .sectionAnchor)
         case .back: coordinator.back(in: textView)
         case .find(let text, let backwards): report(coordinator.find(text, backwards: backwards, in: textView))
         }

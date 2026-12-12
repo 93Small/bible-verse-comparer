@@ -175,6 +175,7 @@ struct BuiltInWordListTests {
         #expect(try contains("Proper Nouns", "moses") && contains("Proper Nouns", "jerusalem"))
         #expect(try contains("Nouns", "abomination") && !contains("Nouns", "abideth"))
         #expect(try contains("Verbs", "abideth"))
+        #expect(try contains("Body Parts", "hand") && contains("Body Parts", "heart") && contains("Body Parts", "eyes"))
     }
 
     @Test func builtInListsArePreloadedOnceAndCanBeRestored() async throws {

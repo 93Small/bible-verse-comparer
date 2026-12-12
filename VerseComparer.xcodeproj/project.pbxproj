@@ -18,6 +18,7 @@
 		B013FA9030AA499100B0C4AE /* PreviewViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B013FA8F30AA499100B0C4AE /* PreviewViews.swift */; };
 		B013FA9230AA499100B0C4AE /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B013FA9130AA499100B0C4AE /* SettingsViews.swift */; };
 		B013FA9B30AA560800B0C4AE /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = B013FA9A30AA55EF00B0C4AE /* LICENSE */; };
+		B017B67830CC126D00BC353B /* HelpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B017B67730CC126D00BC353B /* HelpView.swift */; };
 		B0789CF430B2270F00A2A2E5 /* Concordance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0789CF330B2270F00A2A2E5 /* Concordance.swift */; };
 		B0BE26E330C8190A000D39F6 /* SettingsInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */; };
 		B0BE26E530C8190B000D39F6 /* OutputSettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */; };
@@ -53,10 +54,11 @@
 		B013FA8F30AA499100B0C4AE /* PreviewViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewViews.swift; sourceTree = "<group>"; };
 		B013FA9130AA499100B0C4AE /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
 		B013FA9A30AA55EF00B0C4AE /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
+		B017B67730CC126D00BC353B /* HelpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpView.swift; sourceTree = "<group>"; };
 		B0789CF330B2270F00A2A2E5 /* Concordance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Concordance.swift; sourceTree = "<group>"; };
 		B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsInspector.swift; sourceTree = "<group>"; };
 		B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSettingsTab.swift; sourceTree = "<group>"; };
-		B0BE26E630C8190B000D39F6 /* MarkingSettingsTab.swift */ = {isa = PBXFileReference; path = MarkingSettingsTab.swift; sourceTree = "<group>"; };
+		B0BE26E630C8190B000D39F6 /* MarkingSettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkingSettingsTab.swift; sourceTree = "<group>"; };
 		B0E0126D30A69484001E771E /* VerseComparer.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = VerseComparer.entitlements; sourceTree = "<group>"; };
 		B0E0126E30A69CF9001E771E /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		B0E0127030A69D01001E771E /* Previews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Previews.swift; sourceTree = "<group>"; };
@@ -119,6 +121,7 @@
 				B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */,
 				B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */,
 				B0BE26E630C8190B000D39F6 /* MarkingSettingsTab.swift */,
+				B017B67730CC126D00BC353B /* HelpView.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -262,6 +265,7 @@
 				B0789CF430B2270F00A2A2E5 /* Concordance.swift in Sources */,
 				B0E0127530A69D19001E771E /* VerseComparerApp.swift in Sources */,
 				B013FA8E30AA499000B0C4AE /* VerseListViews.swift in Sources */,
+				B017B67830CC126D00BC353B /* HelpView.swift in Sources */,
 				B0E0127130A69D01001E771E /* Previews.swift in Sources */,
 				B0BE26E330C8190A000D39F6 /* SettingsInspector.swift in Sources */,
 			);
@@ -375,16 +379,27 @@
 				CODE_SIGN_ENTITLEMENTS = VerseComparer.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 2;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_ENHANCED_SECURITY = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = NO;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
+				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PRINTING = YES;
+				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				EXECUTABLE_NAME = VerseComparer;
 				INFOPLIST_FILE = Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				MARKETING_VERSION = 1.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lsqlite3",
@@ -405,16 +420,27 @@
 				CODE_SIGN_ENTITLEMENTS = VerseComparer.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 2;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_ENHANCED_SECURITY = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = NO;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
+				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PRINTING = YES;
+				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				EXECUTABLE_NAME = VerseComparer;
 				INFOPLIST_FILE = Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				MARKETING_VERSION = 1.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lsqlite3",

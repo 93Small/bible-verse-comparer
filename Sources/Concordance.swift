@@ -18,8 +18,18 @@ struct Concordance: Sendable {
         let verses: [Occurrence]
     }
 
-    let entries: [Entry]
+    private(set) var entries: [Entry]
     let verseCount: Int
+    /// The filter the entries were narrowed by, if any (for the summary).
+    private(set) var filter = ""
+
+    /// Keeps only the entries containing `text`, ignoring case and accents; blank keeps them all.
+    mutating func filter(_ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        filter = text
+        entries = entries.filter { $0.word.range(of: text, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
     /// Whether the entries are phrases (the comparison counted phrases) rather than single words.
     let phrases: Bool
     var totalWords: Int { entries.reduce(0) { $0 + $1.count } }
@@ -132,6 +142,10 @@ struct Concordance: Sendable {
     /// "1,234 words · 456 different · 12 verses", or for phrases "30 shared phrases · 64 occurrences · 12 verses"
     var summary: String {
         let verses = verseCount == 1 ? "1 verse" : "\(verseCount.formatted()) verses"
+        if !filter.isEmpty {
+            let what = phrases ? (entries.count == 1 ? "phrase" : "phrases") : (entries.count == 1 ? "word" : "words")
+            return "\(entries.count.formatted()) \(what) containing “\(filter)” · \(verses)"
+        }
         if phrases { return "\(entries.count.formatted()) phrases · \(totalWords.formatted()) occurrences · \(verses)" }
         return "\(totalWords.formatted()) words · \(entries.count.formatted()) different · \(verses)"
     }
@@ -177,7 +191,13 @@ extension Documents {
         let marked = countMarked(Run(text: entry.word, bold: true),
                                  word: !phrases && options.markWords && (1...3).contains(entry.count) ? entry.count : nil,
                                  phrase: phrases && options.markPhrases && Self.coloredPhraseCounts.contains(entry.count) ? entry.count : nil)
-        return [marked, Run(text: " (\(entry.count)): " + concordanceReferences(entry))]
+        var runs = [marked, Run(text: " (\(entry.count)): ")]
+        for (i, occurrence) in entry.verses.enumerated() {
+            if i > 0 { runs.append(Run(text: "; ")) }
+            runs.append(Run(text: reference(occurrence.verse), target: occurrence.verse))
+            if occurrence.times > 1 { runs.append(Run(text: " (×\(occurrence.times))")) }
+        }
+        return runs
     }
 
     func concordanceHTML() -> Data {
@@ -187,7 +207,7 @@ extension Documents {
         body += "<nav>" + sections.indices.map { "<a href=\"#section-\($0)\">\(escapeHTML(sections[$0].title))</a>" }.joined(separator: " ") + "</nav>\n"
         for (i, section) in sections.enumerated() {
             body += "<h2 id=\"section-\(i)\">\(escapeHTML(section.title))</h2>\n"
-            for entry in section.entries where !Task.isCancelled { body += "<p>\(htmlRuns(concordanceRuns(entry), links: false))</p>\n" }
+            for entry in section.entries where !Task.isCancelled { body += "<p>\(htmlRuns(concordanceRuns(entry), links: false, verseData: true))</p>\n" }
         }
         return Data("""
         <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>\(concordance.title)</title><style>
@@ -199,24 +219,27 @@ extension Documents {
     /// Styled text for the RTF preview and export (and the HTML preview's styled-text mode, at the HTML
     /// size): title, summary, letter headings, and entries with a hanging indent so long reference
     /// lists wrap under the word.
-    func concordanceAttributed(size: Double? = nil) -> NSAttributedString {
+    /// With `links`, each reference links to its verse ("verse:N") and each letter heading is marked
+    /// with its section's number, for the on-screen preview; the RTF export has neither.
+    func concordanceAttributed(size: Double? = nil, links: Bool = false) -> NSAttributedString {
         let concordance = concordance()
         let size = size ?? options.rtfSize
         let output = NSMutableAttributedString()
-        func append(_ runs: [Run], size: Double, spacingBefore: Double = 0, spacingAfter: Double, hangingIndent: Bool = false) {
+        func append(_ runs: [Run], size: Double, spacingBefore: Double = 0, spacingAfter: Double, hangingIndent: Bool = false, section: Int? = nil) {
             let paragraph = NSMutableParagraphStyle()
             paragraph.paragraphSpacingBefore = spacingBefore
             paragraph.paragraphSpacing = spacingAfter
             if hangingIndent { paragraph.headIndent = size * 1.5 }
-            let text = NSMutableAttributedString(attributedString: attributed(runs, size: size))
+            let text = NSMutableAttributedString(attributedString: attributed(runs, size: size, links: links))
+            if let section, links { text.addAttribute(.sectionAnchor, value: section, range: NSRange(location: 0, length: text.length)) }
             text.append(NSAttributedString(string: "\n"))
             text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
             output.append(text)
         }
         append([Run(text: concordance.title, bold: true)], size: size * 1.8, spacingAfter: size * 0.2)
         append([Run(text: concordance.summary, color: .darkGray)], size: size, spacingAfter: size * 0.6)
-        for section in concordance.sections where !Task.isCancelled {
-            append([Run(text: section.title, bold: true)], size: size * 1.4, spacingBefore: size * 0.6, spacingAfter: size * 0.3)
+        for (number, section) in concordance.sections.enumerated() where !Task.isCancelled {
+            append([Run(text: section.title, bold: true)], size: size * 1.4, spacingBefore: size * 0.6, spacingAfter: size * 0.3, section: number)
             for entry in section.entries {
                 append(concordanceRuns(entry), size: size, spacingAfter: size * 0.25, hangingIndent: true)
             }

@@ -6,6 +6,8 @@ import AppKit
 /// View menu, like other Mac apps.
 struct ContentView: View {
     @State private var model = AppModel(preloadsWordLists: true, comparesAtLaunch: true)
+    /// The window's undo manager, which settings changes are recorded with (Edit → Undo).
+    @Environment(\.undoManager) private var undoManager
     @AppStorage(AppModel.Key.versesShown) private var versesShown = true
     @AppStorage(AppModel.Key.settingsShown) private var settingsShown = true
     /// Whether the preview is too narrow for the toolbar's labels, so Export shows only its icon.
@@ -40,6 +42,8 @@ struct ContentView: View {
         .frame(minWidth: 900, minHeight: 600)
         .focusedSceneValue(\.appModel, model)
         .sheet(isPresented: $model.showingGoToVerse) { GoToVerseSheet(model: model) }
+        .onAppear { model.undoManager = undoManager }
+        .onChange(of: undoManager) { model.undoManager = undoManager }
         .onChange(of: settingsShown) { panelChanged(.settings) }
         .onChange(of: versesShown) { panelChanged(.verses) }
     }
@@ -90,13 +94,15 @@ struct MainToolbar: ToolbarContent {
     var body: some ToolbarContent {
         // What's being made, in the middle of the toolbar: "Verses · HTML".
         ToolbarItemGroup(placement: .principal) {
-            Picker("Contents", selection: $model.content) {
-                ForEach(ExportContent.allCases) { Text($0.rawValue).tag($0) }
+            Picker("Export Content", selection: $model.content) {
+                ForEach(ExportContent.allCases) { Label($0.shortName, systemImage: $0.systemImage).tag($0) }
             }
             .pickerStyle(.menu)
+            // Toolbars show only icons by default; the chosen output keeps its name too.
+            .labelStyle(.titleAndIcon)
             .fixedSize()
             .help("Verses: the compared verses, marked. Flash cards: a card per verse (or per word or phrase), as a PDF or an Anki deck. Word index (concordance): every word, or every shared phrase, with its count and where it occurs.")
-            Picker("Format", selection: $model.format) {
+            Picker("File Format", selection: $model.format) {
                 ForEach(model.content.formats) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -104,6 +110,10 @@ struct MainToolbar: ToolbarContent {
             .help("The file type to preview and export.")
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            Button { model.print() } label: { Label("Print…", systemImage: "printer") }
+                .labelStyle(.iconOnly)
+                .disabled(!model.ready || model.busy)
+                .help(model.ready ? "Print what's shown, laid out as its PDF (⌘P)" : "Compare the verse list first")
             exportButton
                 .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
                 .disabled(!model.ready)

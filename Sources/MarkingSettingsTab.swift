@@ -6,16 +6,18 @@ extension SettingsInspector {
     /// What's marked in the verses and how.
     @ViewBuilder var markingTab: some View {
         if !verses {
-            Label("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Output tab.",
+            Label("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Export tab.",
                   systemImage: "info.circle")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
         }
+        MarkingStylePicker(model: model)
+        Divider()
         // The master color switch: off gives black-and-white output with every style kept.
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                SectionTitle(title: "Use colors")
+                SectionTitle(title: "Use colors", symbol: "paintpalette")
                 Spacer()
                 Toggle("Use colors", isOn: $model.options.useColors.animation(.easeInOut(duration: 0.15)))
                     .toggleStyle(.switch)
@@ -31,14 +33,14 @@ extension SettingsInspector {
             }
         }
         Divider()
-        SwitchSection("Rare Word Count", isOn: $model.options.markWords,
+        SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords,
                       help: "Color and style each word by how many times it occurs in the list.") { wordsSection }
         Divider()
-        SwitchSection("Shared phrases", isOn: $model.markPhrases,
+        SwitchSection("Shared phrases", symbol: "text.quote", isOn: $model.markPhrases,
                       help: "Find the longest runs of words each verse shares with others, and mark them (highlighted by default), alongside or instead of words.") { phrasesSection }
         if verses {
             Divider()
-            SettingsSection("Words that set each verse apart", isExpanded: $uniqueOpen) {
+            SettingsSection("Unique verse sections", isExpanded: $uniqueOpen) {
                 VStack(alignment: .leading, spacing: 10) {
                     UniqueMarkingControls(title: "beginnings", name: "Opening words", marking: $model.options.uniqueBeginning, markerPlacement: "after",
                                           colorsOn: model.options.useColors)
@@ -49,7 +51,7 @@ extension SettingsInspector {
         }
         if verses {
             Divider()
-            SettingsSection("Advanced: Priorities", summary: prioritySummary, isExpanded: $prioritiesOpen) {
+            SettingsSection("Marking priority", summary: prioritySummary, symbol: "list.number", isExpanded: $prioritiesOpen) {
                 PriorityOrderEditor(options: $model.options)
             }
         }
@@ -126,7 +128,7 @@ extension SettingsInspector {
             if colorsOn {
                 HStack {
                     Text("Color")
-                    Picker("Color the", selection: colorStyle) {
+                    Picker("Color style", selection: colorStyle) {
                         ForEach(ColorStyle.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
@@ -155,17 +157,19 @@ extension SettingsInspector {
     /// One line of extras for a group: small count numbers and, for verses, the other verses sharing each
     /// word or phrase; the ⋯ button holds the reference choices.
     func countOptions(counted: String, markers: Binding<Bool>, references: Binding<Bool>, onlyColored: Binding<Bool>) -> some View {
-        HStack(spacing: 10) {
-            Toggle("Count numbers ¹²³", isOn: markers)
+        // A line each, so the narrow panel never cuts them off.
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: markers) { Label("Occurrence numbers ¹²³", systemImage: "textformat.superscript") }
                 .help("Adds a small number after each counted \(counted.dropLast()) saying how many times it's used, for color-blind readers and black-and-white printing, with a key at the top of HTML, RTF and PDF exports.")
             if verses {
-                Toggle("List other verses", isOn: references)
-                    .help("After each counted \(counted.dropLast()), lists the other compared verses that contain it, like [John 3:16].")
-                ReferenceOptionsButton(model: model, counted: counted, onlyColored: onlyColored)
-                    .disabled(!references.wrappedValue)
+                HStack(spacing: 6) {
+                    Toggle(isOn: references) { Label("Show cross-references", systemImage: "textformat.subscript") }
+                        .help("After each counted \(counted.dropLast()), lists the other compared verses that contain it, like [John 3:16].")
+                    ReferenceOptionsButton(model: model, counted: counted, onlyColored: onlyColored)
+                        .disabled(!references.wrappedValue)
+                }
             }
         }
-        .fixedSize()
     }
 
     /// One opacity for every highlight, or a checkbox to give each its own slider in its row.
@@ -224,7 +228,7 @@ extension SettingsInspector {
                 .help("Italicize the \(counted) \(title.lowercased())")
                 .accessibilityLabel("Italic \(counted) \(title.lowercased())")
             Toggle(isOn: style.underline) { Image(systemName: "underline") }
-                .help("Underline the \(counted) \(title.lowercased()) (\(counted == "words" ? "double" : "thick"); the single underline marks unique beginnings and endings)")
+                .help("Underline the \(counted) \(title.lowercased()) (\(counted == "words" ? "double" : "thick"); the single underline marks opening and closing words)")
                 .accessibilityLabel("Underline \(counted) \(title.lowercased())")
         }
         .toggleStyle(.button)
@@ -244,5 +248,56 @@ extension SettingsInspector {
                 .accessibilityLabel("Color for \(counted) \(title.lowercased())")
         }
         .help("Uncheck to leave \(counted) \(title.lowercased()) uncolored.")
+    }
+}
+
+/// The Style menu at the top of the Marking tab: the built-in and saved marking styles (the one in use
+/// checked), saving the current marking as a style, and deleting saved ones.
+struct MarkingStylePicker: View {
+    @Bindable var model: AppModel
+    @State private var naming = false
+    @State private var name = ""
+
+    var body: some View {
+        let current = model.currentMarkingStyle
+        HStack {
+            Label("Style", systemImage: "wand.and.stars")
+            Menu(current?.name ?? "Custom") {
+                Section("Built in") {
+                    ForEach(MarkingStyle.builtIn) { style in item(style, current: current) }
+                }
+                if !model.markingStyles.isEmpty {
+                    Section("Saved") {
+                        ForEach(model.markingStyles) { style in item(style, current: current) }
+                    }
+                }
+                Divider()
+                Button("Save Current Marking as a Style…") {
+                    name = current.map { MarkingStyle.builtIn.contains($0) ? "" : $0.name } ?? ""
+                    naming = true
+                }
+                if !model.markingStyles.isEmpty {
+                    Menu("Delete Style") {
+                        ForEach(model.markingStyles) { style in
+                            Button(style.name) { model.deleteMarkingStyle(style.id) }
+                        }
+                    }
+                }
+            }
+            .fixedSize()
+            .help("Switch between ways of marking the verses at once: colors, styles, count numbers, other verses, and opening and closing words. Edit → Undo goes back.")
+        }
+        .alert("Save marking style", isPresented: $naming) {
+            TextField("Name", text: $name)
+            Button("Save") { model.saveMarkingStyle(named: name) }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Saves the colors, styles, count numbers, other-verse and opening/closing word settings under a name, to use again from this menu. A style with the same name is replaced.")
+        }
+    }
+
+    private func item(_ style: MarkingStyle, current: MarkingStyle?) -> some View {
+        Toggle(style.name, isOn: Binding(get: { current?.id == style.id }, set: { _ in model.applyMarkingStyle(style) }))
     }
 }

@@ -1,6 +1,27 @@
 import AppKit
 import Observation
+import os
+import PDFKit
 import UniformTypeIdentifiers
+
+/// Intervals shown in Instruments' Points of Interest track. Keeping the wrapper here makes the
+/// production paths measurable without changing their results or maintaining a separate profiler build.
+private enum PerformanceTrace {
+    static let signposter = OSSignposter(
+        subsystem: Bundle.main.bundleIdentifier ?? "BibleVerseComparer",
+        category: "Performance"
+    )
+
+    static func measure<Value>(_ name: StaticString, _ work: () throws -> Value) rethrows -> Value {
+        let state = signposter.beginInterval(name)
+        defer { signposter.endInterval(name, state) }
+        return try work()
+    }
+
+    static func event(_ name: StaticString) {
+        signposter.emitEvent(name)
+    }
+}
 
 enum ExportKind: String, CaseIterable, Identifiable {
     case html = "HTML", pdf = "PDF", rtf = "RTF", anki = "Anki deck", csv = "CSV"
@@ -14,6 +35,16 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// "Concordance" explained for those who don't know the word.
     case verses = "Verses", flashcards = "Flash cards", concordance = "Word index (concordance)"
     var id: String { rawValue }
+    /// The name in the toolbar, where room is short ("Word index"); menus and help use the full name.
+    var shortName: String { self == .concordance ? "Word index" : rawValue }
+    /// The symbol for this kind of output, wherever it's chosen (toolbar, Output menu, Help).
+    var systemImage: String {
+        switch self {
+        case .verses: "book.pages"
+        case .flashcards: "rectangle.on.rectangle.angled"
+        case .concordance: "character.book.closed"
+        }
+    }
     /// The formats each kind of content can be saved as.
     var formats: [ExportKind] {
         switch self {
@@ -38,10 +69,12 @@ enum ExportContent: String, CaseIterable, Identifiable {
         /// Whether each settings section is expanded, by section name.
         static func section(_ name: String) -> String { "settingsSection." + name }
         /// The word lists, saved apart from the other settings so a settings change doesn't rewrite them
-        /// (they're nearly all of the saved size). Not reset by Restore Default Settings.
+        /// (they're nearly all of the saved size). Not reset by Reset All Settings.
         static let wordLists = "wordLists"
-        /// Verse list files opened or saved lately (File → Open Recent List). Not reset by Restore Default Settings.
+        /// Verse list files opened or saved lately (File → Open Recent Verse List). Not reset by Reset All Settings.
         static let recentLists = "recentVerseLists"
+        /// Marking styles the user saved. Not reset by Reset All Settings.
+        static let markingStyles = "markingStyles"
         static let sectionNames = ["tab", "export", "format", "flashcards", "pageDesign", "marking", "verseLabels", "unique", "priorities", "wordLists", "references", "verseOptions"]
         static let autoCompare = "autoCompare"
         static let markPhrases = "markPhrases", longestPhraseMinimum = "longestPhraseMinimum"
@@ -53,7 +86,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         static let limitVerses = "limitVerses", verseLimit = "verseLimit", limitComparesWholeList = "limitComparesWholeList"
         /// Security-scoped bookmark to the Bible folder the user chose, reopened at launch.
         static let bibleBookmark = "bibleFolderBookmark"
-        /// Everything Restore Default Settings resets. The verse list is the user's content, so it is kept.
+        /// Everything Reset All Settings resets. The verse list is the user's content, so it is kept.
         static let resettable = [options, format, filename, content, versesShown, settingsShown, htmlPreviewMode, previewZoom, bibleBookmark, limitVerses, verseLimit, limitComparesWholeList, autoCompare, markPhrases, longestPhraseMinimum]
             + sectionNames.map(section)
     }
@@ -75,6 +108,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         autoCompare = false
         markPhrases = false
         longestPhraseMinimum = ComparisonUnit.phraseLengths.lowerBound
+        undoManager?.setActionName("Reset All Settings")
         for key in Key.resettable { defaults.removeObject(forKey: key) }
         backgroundStore.removeUnused(keeping: [])
         if let bundledFolder, bibleFolder?.standardizedFileURL != bundledFolder.standardizedFileURL {
@@ -84,8 +118,47 @@ enum ExportContent: String, CaseIterable, Identifiable {
         }
     }
 
+    // MARK: Undoing settings changes
+
+    /// The window's undo manager (set by ContentView), which Edit → Undo and Redo use.
+    @ObservationIgnored weak var undoManager: UndoManager?
+    /// Set while a quick run of changes (a slider drag, several clicks) is under way: the run is one undo step.
+    @ObservationIgnored private var undoRunTask: Task<Void, Never>?
+    /// Set while Undo or Redo puts settings back, so that isn't recorded as a new change.
+    @ObservationIgnored private var restoringUndo = false
+
+    /// Records a change to the settings for Undo: the first change of a run registers putting back the
+    /// settings from before it; changes within the next moment join that step.
+    private func recordUndo(from old: Options) {
+        guard !restoringUndo, let undoManager, old != options else { return }
+        if undoRunTask == nil {
+            registerRestore(old, on: undoManager)
+            undoManager.setActionName("Change Settings")
+        }
+        undoRunTask?.cancel()
+        undoRunTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { self?.undoRunTask = nil }
+        }
+    }
+
+    /// Registers putting `state` back, whose own undo (that is, redo) returns to the settings of that moment.
+    private func registerRestore(_ state: Options, on undoManager: UndoManager) {
+        undoManager.registerUndo(withTarget: self) { model in
+            let current = model.options
+            model.undoRunTask?.cancel()
+            model.undoRunTask = nil
+            model.restoringUndo = true
+            model.options = state
+            // What's marked is also kept outside the options; keep the two in step.
+            if model.markPhrases != state.markPhrases { model.markPhrases = state.markPhrases }
+            model.restoringUndo = false
+            model.registerRestore(current, on: undoManager)
+        }
+    }
+
     var input: String { didSet { schedulePersistence(); inputChanged() } }
-    var options: Options { didSet { schedulePersistence(); refresh(); compareSettingsChanged() } }
+    var options: Options { didSet { recordUndo(from: oldValue); schedulePersistence(); refresh(); compareSettingsChanged() } }
     var format: ExportKind { didSet { defaults.set(format.rawValue, forKey: Key.format); refresh(immediately: true) } }
     /// Switching content keeps the format when the new content offers it, otherwise falls back to the
     /// content's first format (e.g. CSV → verses gives HTML, HTML → flash cards gives PDF).
@@ -167,17 +240,20 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// window's subtitle shows it, so the status bar only appears for anything else (work, errors, notices).
     private(set) var routineStatus = ""
     var showsStatusBar: Bool { busy || !error.isEmpty || status != routineStatus }
-    /// The window's subtitle: the compared references and what the comparison found, or the Bible's summary.
+    /// The window's subtitle: the compared list's name (its file, else the title page's title, else how many
+    /// references it has) and what the comparison found; before comparing, the Bible's summary.
     var windowSubtitle: String {
         guard comparison != nil, !comparedInput.isEmpty else { return routineStatus }
-        return Self.referenceSummary(comparedInput) + " · " + routineStatus
+        let title = options.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let count = Self.referenceCount(comparedInput)
+        let name = listFile?.deletingPathExtension().lastPathComponent
+            ?? (options.titlePage && !title.isEmpty ? title : "\(count) \(count == 1 ? "reference" : "references")")
+        return name + " · " + routineStatus
     }
-    /// The first few references of a list, for the subtitle: "Ps 23, Jn 3:16, Rom 5:8 +2 more".
-    nonisolated static func referenceSummary(_ input: String, shown: Int = 3) -> String {
-        let references = input.components(separatedBy: .newlines).flatMap { $0.components(separatedBy: ";") }
-            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let more = references.count > shown ? " +\(references.count - shown) more" : ""
-        return references.prefix(shown).joined(separator: ", ") + more
+    /// How many references a list has (one per line, or several separated by ";").
+    nonisolated static func referenceCount(_ input: String) -> Int {
+        input.components(separatedBy: .newlines).flatMap { $0.components(separatedBy: ";") }
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
     }
     var error = ""
     var warnings = [String]()
@@ -190,13 +266,19 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// The HTML preview's content as styled text, for the "Styled text" HTML preview mode, which works
     /// without WebKit (and so without the network permission WebKit needs in the sandbox).
     var htmlStyled = NSAttributedString(string: "")
-    var comparison: Comparison?
+    var comparison: Comparison? { didSet { studiedWord = nil } }
     var comparedInput = ""
     /// The limit the current comparison was made with; a different active limit means it's out of date.
     var comparedLimit: VerseLimit?
     /// What the current comparison counted; a different choice means it's out of date.
     var comparedUnit = ComparisonUnit.words
     var cardIndex = 0
+    /// A reference from the compared list for the key's example (the second verse, as the one a first
+    /// verse's words would point to), written the way the preview writes references.
+    var sampleReference: String? {
+        guard let verses = comparison?.verses, let verse = (verses.count > 1 ? verses[1] : verses.first)?.verse else { return nil }
+        return options.reference(for: verse)
+    }
 
     // MARK: Moving around the preview
 
@@ -209,6 +291,32 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// Bumped by Find… so the find bar takes the keyboard focus again even when it's already open.
     var findFocusRequests = 0
     var showingGoToVerse = false
+    /// The word last clicked in the preview, shown in the study bar until it's closed.
+    var studiedWord: WordStudy?
+    /// The word index's letter sections ("A", "B", …), for the index bar.
+    var indexSections = [String]()
+    /// A verse to go to once the verses are shown (after a reference in the word index is clicked).
+    @ObservationIgnored private var pendingVerseJump: Int?
+
+    /// From the word index: shows the verses and goes to `index` once they're in the preview (Back returns
+    /// within the verses; the Output menu or toolbar goes back to the index).
+    func openVerseFromIndex(_ index: Int) {
+        guard comparison?.shown.contains(index) == true else { return NSSound.beep() }
+        pendingVerseJump = index
+        if format == .csv { format = .html }
+        content = .verses
+        // Already rendered (and cached): the preview is there at once.
+        refresh(immediately: true)
+    }
+
+    /// Scrolls the word index to a letter's section.
+    func goToIndexSection(_ number: Int) {
+        guard content == .concordance else { return }
+        previewRequest = PreviewRequest(action: .section(number))
+    }
+
+    /// Whether the shown word index can be moved around by clicking (its HTML and RTF previews can; a PDF and CSV can't).
+    var indexIsClickable: Bool { content == .concordance && (format == .html || format == .rtf) }
 
     /// Whether the preview shows verses that can be jumped to (not a word index).
     var canGoToVerse: Bool { comparison != nil && showsComparison && content.showsVerses }
@@ -219,8 +327,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         guard let comparison else { return [] }
         return comparison.shown.map { index in
             let verse = comparison.verses[index].verse
-            let book = options.singularPsalm && verse.book == "Psalms" ? "Psalm" : verse.book
-            return (index, "\(book) \(verse.chapter):\(verse.number)")
+            return (index, options.reference(for: verse))
         }
     }
 
@@ -294,9 +401,13 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var bibleFolder: URL?
     @ObservationIgnored private let bundledFolder = Bundle.main.resourceURL?.appendingPathComponent("Bible Books")
     /// The bundled KJV never changes, so it's read once per launch and shared: going back to it after a
-    /// chosen folder (or Restore Default Settings) is instant, and the tests' many models load it once.
+    /// chosen folder (or Reset All Settings) is instant, and the tests' many models load it once.
     private static let bundledBible = Bundle.main.resourceURL.map { resources in
-        Task.detached(priority: .userInitiated) { Result { try Bible(folder: resources.appendingPathComponent("Bible Books")) } }
+        Task.detached(priority: .userInitiated) {
+            PerformanceTrace.measure("Bible Load") {
+                Result { try Bible(folder: resources.appendingPathComponent("Bible Books")) }
+            }
+        }
     }
 
     /// Short label for the loaded Bible folder: "KJV (built in)" for the bundled one, otherwise its path
@@ -328,7 +439,40 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// the last comparison on screen (settings still update it) until the list is compared again.
     /// The verse list as checked while typing (before comparing): how many references and verses it
     /// selects, and any lines that can't be read. Nil until the Bible has loaded.
-    struct ListCheck: Equatable { let references: Int; let verses: Int; let duplicates: Int; let errors: [String] }
+    struct ListCheck: Equatable {
+        let references: Int; let verses: Int; let duplicates: Int; let errors: [String]
+        /// The list this check is of, so notes are only shown while they still match the text.
+        var source = ""
+        /// What each line selects, by line number (from 0); blank lines have none.
+        var lines = [Int: LineNote]()
+    }
+    /// One line's result, shown at its end in the verse list: "4 verses", "already listed", or a problem.
+    struct LineNote: Equatable, Sendable {
+        let text: String
+        let problem: Bool
+    }
+
+    /// Each line's note: how many verses it adds (or that they're all listed earlier), or why it can't be read.
+    nonisolated static func lineNotes(_ input: String, in bible: Bible) -> [Int: LineNote] {
+        var notes = [Int: LineNote](), seen = Set<String>()
+        for (number, line) in input.components(separatedBy: .newlines).enumerated() {
+            guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            let selection = bible.select(line)
+            if !selection.errors.isEmpty {
+                // The message without its "Line 1:" (it's about this line).
+                let message = selection.errors[0].replacingOccurrences(of: #"^Line \d+: "#, with: "", options: .regularExpression)
+                notes[number] = LineNote(text: "⚠︎ " + message, problem: true)
+                continue
+            }
+            let added = selection.verses.filter { seen.insert($0.reference).inserted }.count
+            let total = selection.verses.count
+            let text = added == 0 ? "already listed"
+                : added < total ? "\(added) new of \(total)"
+                : added == 1 ? "1 verse" : "\(added) verses"
+            notes[number] = LineNote(text: text, problem: false)
+        }
+        return notes
+    }
     private(set) var listCheck: ListCheck?
     @ObservationIgnored private var listCheckTask: Task<Void, Never>?
 
@@ -340,9 +484,10 @@ enum ExportContent: String, CaseIterable, Identifiable {
         listCheckTask = Task { @MainActor in
             await Self.pause(300)
             guard !Task.isCancelled else { return }
-            let selection = await Task.detached(priority: .utility) { bible.select(source) }.value
+            let (selection, notes) = await Task.detached(priority: .utility) { (bible.select(source), Self.lineNotes(source, in: bible)) }.value
             guard !Task.isCancelled, input == source else { return }
-            let check = ListCheck(references: selection.references, verses: selection.verses.count, duplicates: selection.duplicates, errors: selection.errors)
+            let check = ListCheck(references: selection.references, verses: selection.verses.count, duplicates: selection.duplicates, errors: selection.errors,
+                                  source: source, lines: notes)
             if listCheck != check { listCheck = check }
         }
     }
@@ -398,6 +543,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         longestPhraseMinimum = ComparisonUnit.phraseLengths.contains(savedMinimum) ? savedMinimum : ComparisonUnit.phraseLengths.lowerBound
         options.markPhrases = markPhrases
         recentLists = defaults.data(forKey: Key.recentLists).flatMap { try? JSONDecoder().decode([RecentList].self, from: $0) } ?? []
+        markingStyles = defaults.data(forKey: Key.markingStyles).flatMap { try? JSONDecoder().decode([MarkingStyle].self, from: $0) } ?? []
         if preloadsWordLists && !defaults.bool(forKey: Key.builtInWordListsAdded) {
             addBuiltInWordLists()
             defaults.set(true, forKey: Key.builtInWordListsAdded)
@@ -445,9 +591,11 @@ enum ExportContent: String, CaseIterable, Identifiable {
         var id: String { path }
     }
     private(set) var recentLists = [RecentList]()
+    /// Marking styles the user saved, in the order saved (the built-in ones are MarkingStyle.builtIn).
+    var markingStyles = [MarkingStyle]()
     static let recentListLimit = 8
 
-    /// File → Open List…: a text file of references replaces the verse list, which is then compared.
+    /// File → Open Verse List…: a text file of references replaces the verse list, which is then compared.
     func openList() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.plainText]
@@ -488,12 +636,12 @@ enum ExportContent: String, CaseIterable, Identifiable {
         saveRecentLists()
     }
 
-    /// File → Save List: writes the verse list to the file it came from, or asks where the first time.
+    /// File → Save Verse List: writes the verse list to the file it came from, or asks where the first time.
     func saveList() {
         if let listFile { saveList(to: listFile) } else { saveListAs() }
     }
 
-    /// File → Save List As…: writes the verse list to a new text file.
+    /// File → Save Verse List As…: writes the verse list to a new text file.
     func saveListAs() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
@@ -598,7 +746,9 @@ enum ExportContent: String, CaseIterable, Identifiable {
             let result = if folder.standardizedFileURL == bundledFolder?.standardizedFileURL, let shared = Self.bundledBible {
                 await shared.value
             } else {
-                await Task.detached(priority: .userInitiated) { Result { try Bible(folder: folder) } }.value
+                await Task.detached(priority: .userInitiated) {
+                    PerformanceTrace.measure("Bible Load") { Result { try Bible(folder: folder) } }
+                }.value
             }
             if accessing { folder.stopAccessingSecurityScopedResource() }
             guard !Task.isCancelled else { return }
@@ -785,17 +935,24 @@ enum ExportContent: String, CaseIterable, Identifiable {
         let recent = recentComparisons
         operation = Task {
             let (selection, result) = await Task.detached(priority: .userInitiated) { () -> (Bible.Selection, Comparison?) in
-                let key = RecentComparisons.Key(bible: ObjectIdentifier(bible), source: source, limit: limit, unit: unit)
-                if let saved = recent.comparison(for: key) { return saved }
-                let selection = bible.select(source)
-                guard selection.errors.isEmpty, !selection.verses.isEmpty else { return (selection, nil) }
-                let comparison = switch limit {
-                case nil: Comparison(selection.verses, unit: unit)
-                case let limit? where limit.comparesWholeList: Comparison(selection.verses, outputLimit: limit.count, unit: unit)
-                case let limit?: Comparison(Array(selection.verses.prefix(limit.count)), unit: unit)
+                PerformanceTrace.measure("Verse Comparison") {
+                    let key = RecentComparisons.Key(bible: ObjectIdentifier(bible), source: source, limit: limit, unit: unit)
+                    if let saved = recent.comparison(for: key) {
+                        PerformanceTrace.event("Comparison Cache Hit")
+                        return saved
+                    }
+                    let selection = PerformanceTrace.measure("Verse Selection") { bible.select(source) }
+                    guard selection.errors.isEmpty, !selection.verses.isEmpty else { return (selection, nil) }
+                    let comparison = PerformanceTrace.measure("Comparison Build") {
+                        switch limit {
+                        case nil: Comparison(selection.verses, unit: unit)
+                        case let limit? where limit.comparesWholeList: Comparison(selection.verses, outputLimit: limit.count, unit: unit)
+                        case let limit?: Comparison(Array(selection.verses.prefix(limit.count)), unit: unit)
+                        }
+                    }
+                    recent.save(selection, comparison, for: key)
+                    return (selection, comparison)
                 }
-                recent.save(selection, comparison, for: key)
-                return (selection, comparison)
             }.value
             guard !Task.isCancelled else { return }
             busy = false
@@ -818,7 +975,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
             cardIndex = 0
             let total = selection.verses.count, shown = result.shown.count
             let summary = switch (shown < total, result.verses.count == total) {
-            case (false, _): "\(total) verses compared"
+            case (false, _): total == 1 ? "1 verse compared" : "\(total) verses compared"
             case (true, true): "First \(shown) of \(total) verses shown · all \(total) compared"
             case (true, false): "First \(shown) of \(total) verses compared"
             }
@@ -899,7 +1056,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
                 let early = await withTaskCancellationHandler { await first.value } onCancel: { first.cancel() }
                 guard !Task.isCancelled else { return }
                 if case .success(let rendered) = early {
-                    show(rendered)
+                    show(rendered, complete: false)
                     previewNote = "Showing the first \(Self.firstDrawVerses) of \(comparison.shown.count) verses while the rest are prepared…"
                 }
             }
@@ -936,6 +1093,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
         let display: Display
         let exportData: Data?
         var overflowing = [String]()
+        /// A word index's letter sections, for the index bar's A–Z.
+        var sections = [String]()
     }
     /// How many verses a long list's quick first draw shows.
     nonisolated static let firstDrawVerses = 40
@@ -943,7 +1102,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var previewNote: String?
 
     private nonisolated static func render(_ comparison: Comparison, _ options: Options, _ slot: Slot, _ store: BackgroundStore, _ cache: MarkingCache, verseLimit: Int? = nil) -> Result<RenderOutput, Error> {
-        Result {
+        PerformanceTrace.measure("Preview Render") { Result {
             var documents = Documents(comparison: comparison, options: options)
             documents.backgroundStore = store
             documents.useMarkingCache(cache)
@@ -958,27 +1117,34 @@ enum ExportContent: String, CaseIterable, Identifiable {
                 return RenderOutput(display: .rich(documents.preview()), exportData: nil)
             case (.concordance, .pdf):
                 let data = try documents.concordancePDF()
-                return RenderOutput(display: .pdf(data), exportData: data)
+                return RenderOutput(display: .pdf(data), exportData: data, sections: documents.concordance().sections.map(\.title))
             case (.concordance, .rtf):
-                return RenderOutput(display: .rich(documents.concordanceAttributed()), exportData: nil)
+                return RenderOutput(display: .rich(documents.concordanceAttributed(links: true)), exportData: nil, sections: documents.concordance().sections.map(\.title))
             case (.concordance, .csv):
                 let data = documents.concordanceCSV()
                 return RenderOutput(display: .rich(Documents.plainTextPreview(data)), exportData: data)
             case (.concordance, _):
                 let data = documents.concordanceHTML()
-                let styled = documents.concordanceAttributed(size: options.htmlSize)
-                return RenderOutput(display: .html(String(decoding: data, as: UTF8.self), styled: styled), exportData: data)
+                let styled = documents.concordanceAttributed(size: options.htmlSize, links: true)
+                return RenderOutput(display: .html(String(decoding: data, as: UTF8.self), styled: styled), exportData: data, sections: documents.concordance().sections.map(\.title))
             case (.verses, _):
                 let data = documents.html()
                 let styled = documents.preview(size: options.htmlSize)
                 return RenderOutput(display: .html(String(decoding: data, as: UTF8.self), styled: styled), exportData: data)
             }
-        }
+        } }
     }
 
     /// Puts a preview on screen. The verses and the concordance share the preview views, so a cached
     /// preview is re-applied when switching back; unchanged values are skipped so views don't reload.
-    private func show(_ output: RenderOutput) {
+    private func show(_ output: RenderOutput, complete: Bool = true) {
+        defer {
+            if content == .concordance, indexSections != output.sections { indexSections = output.sections }
+            if complete, content.showsVerses, let verse = pendingVerseJump {
+                pendingVerseJump = nil
+                previewRequest = PreviewRequest(action: .verse(verse))
+            }
+        }
         switch output.display {
         case .html(let page, let styled):
             if html != page { html = page }
@@ -1104,7 +1270,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         status = "Creating \(selected.rawValue)…"
         exportTask = Task {
             let result = await Task.detached(priority: .userInitiated) {
-                Result { () throws -> [String] in
+                PerformanceTrace.measure("Export") { Result { () throws -> [String] in
                     let data: Data
                     var overflow = [String]()
                     if let cachedData {
@@ -1129,7 +1295,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
                     }
                     try data.write(to: url, options: .atomic)
                     return overflow
-                }
+                } }
             }.value
             busy = false
             switch result {
@@ -1139,6 +1305,145 @@ enum ExportContent: String, CaseIterable, Identifiable {
             case .failure(let error):
                 self.error = error.localizedDescription
                 status = "Export failed. Adjust settings and retry."
+            }
+        }
+    }
+}
+
+/// A word clicked in the preview: how many times the compared list uses it, and the verses it's in.
+struct WordStudy: Identifiable {
+    let id = UUID()
+    /// The word as clicked ("LORD"), and its comparison key ("lord").
+    let word: String, key: String
+    let count: Int
+    /// The verses containing it, in list order, named as the preview names them.
+    let verses: [(index: Int, reference: String)]
+    /// The verse the word was clicked in, when known.
+    let clickedIn: Int?
+}
+
+extension AppModel {
+    // MARK: Examples
+
+    /// Example lists by topic, to see what comparing does in one click (the same as the web version's).
+    static let examples: [(title: String, list: String)] = [
+        ("God’s love", "John 3:16\n1 John 4:9-10\nRomans 5:8\nEphesians 2:4-5"),
+        ("Creation", "Genesis 1:1\nJohn 1:1-3\nColossians 1:16-17\nHebrews 11:3\nPs 33:6"),
+        ("The Good Shepherd", "Ps 23\nJohn 10:11-16\nEzekiel 34:11-16\n1 Peter 2:25\nHebrews 13:20"),
+        ("Faith", "Hebrews 11:1-6\nRomans 10:17\nEphesians 2:8-9\nJames 2:17-18"),
+    ]
+
+    /// The book names a partly typed name in the verse list could be completed to (Tab completion).
+    func bookCompletions(_ typed: String) -> [String] { bible?.completions(for: typed) ?? [] }
+
+    /// Puts an example in the verse list and compares it. Edit → Undo puts back the list that was there.
+    func useExample(_ list: String) {
+        replaceList(with: list, actionName: "Use Example")
+    }
+
+    /// Replaces the verse list and compares it, undoably (and redoably).
+    private func replaceList(with list: String, actionName: String) {
+        let previous = input
+        input = list
+        compare()
+        guard previous != list else { return }
+        undoManager?.registerUndo(withTarget: self) { model in model.replaceList(with: previous, actionName: actionName) }
+        undoManager?.setActionName(actionName)
+    }
+
+    // MARK: Marking styles
+
+    /// The style the current marking matches, built-in or saved, if any.
+    var currentMarkingStyle: MarkingStyle? {
+        (MarkingStyle.builtIn + markingStyles).first { options.marksLike($0.options) }
+    }
+
+    /// Marks the verses as `style` does; Edit → Undo goes back.
+    func applyMarkingStyle(_ style: MarkingStyle) {
+        options = options.withMarking(from: style.options)
+        undoManager?.setActionName("Use Style “\(style.name)”")
+    }
+
+    /// Saves the current marking as a style named `name`, replacing a saved style of that name.
+    func saveMarkingStyle(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let style = MarkingStyle(name: name, options: options)
+        if let index = markingStyles.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            markingStyles[index] = MarkingStyle(id: markingStyles[index].id, name: name, options: options)
+        } else {
+            markingStyles.append(style)
+        }
+        saveMarkingStyles()
+    }
+
+    func deleteMarkingStyle(_ id: MarkingStyle.ID) {
+        markingStyles.removeAll { $0.id == id }
+        saveMarkingStyles()
+    }
+
+    private func saveMarkingStyles() {
+        if let data = try? JSONEncoder().encode(markingStyles) { defaults.set(data, forKey: Key.markingStyles) }
+    }
+
+    /// Shows what the compared list says about a word clicked in the preview. Clicks on anything that
+    /// isn't a word of the verses (a reference, a number, the key) are ignored.
+    func study(_ word: String, inVerse verse: Int? = nil) {
+        guard let comparison, let key = Comparison.keys(in: word).first, let count = comparison.counts[key] else { return }
+        let names = Dictionary(uniqueKeysWithValues: shownVerses.map { ($0.index, $0.reference) })
+        let verses = (comparison.references[key] ?? []).map { index in
+            (index, names[index] ?? { let v = comparison.verses[index].verse; return "\(v.book) \(v.chapter):\(v.number)" }())
+        }
+        studiedWord = WordStudy(word: word, key: key, count: count, verses: verses, clickedIn: verse)
+    }
+
+    /// Finds the studied word through the preview, one match at a time (⌘G for the next).
+    func findStudiedWord() {
+        guard let studiedWord else { return }
+        findText = studiedWord.word
+        findShown = true
+        findNext()
+    }
+
+    /// Prints what's shown (the verses, flash cards or word index) as its PDF export would look, with the
+    /// system print dialog, whose PDF menu also saves or previews it. Flash cards print one per page.
+    func print() {
+        guard let comparison, validOptions() else { return }
+        let selectedContent = content, options = options, store = backgroundStore, cache = markingCache
+        // The PDF made for the preview, when it's current, is printed as it is.
+        let key = RenderKey(comparison: comparisonID, options: options, slot: Slot(content: selectedContent, format: .pdf))
+        let cached = cachedPreviews[key.slot].flatMap { $0.key == key ? $0.output.exportData : nil }
+        busy = true
+        error = ""
+        status = "Preparing to print…"
+        exportTask = Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { () throws -> Data in
+                    if let cached { return cached }
+                    var documents = Documents(comparison: comparison, options: options)
+                    documents.backgroundStore = store
+                    documents.useMarkingCache(cache)
+                    if selectedContent == .verses { documents.prepareMarking() }
+                    return selectedContent == .concordance ? try documents.concordancePDF() : try documents.pdf().data
+                }
+            }.value
+            busy = false
+            status = ""
+            switch result {
+            case .success(let data):
+                guard let document = PDFDocument(data: data) else { error = "The pages couldn't be prepared for printing."; return }
+                let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+                info.jobDisposition = .spool
+                // The pages are already laid out at their size; printing fits them to the paper.
+                guard let operation = document.printOperation(for: info, scalingMode: .pageScaleToFit, autoRotate: true) else { return }
+                operation.jobTitle = filename.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultFilename : filename
+                if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+                    operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+                } else {
+                    operation.run()
+                }
+            case .failure(let failure):
+                error = failure.localizedDescription
             }
         }
     }

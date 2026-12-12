@@ -674,7 +674,8 @@ struct AutoCompareTests {
 
         model.input = "Ps 23"
         await model.finishListCheck()
-        #expect(model.listCheck == AppModel.ListCheck(references: 1, verses: 6, duplicates: 0, errors: []))
+        #expect(model.listCheck == AppModel.ListCheck(references: 1, verses: 6, duplicates: 0, errors: [],
+                                                      source: "Ps 23", lines: [0: AppModel.LineNote(text: "6 verses", problem: false)]))
     }
 
     @Test func comparesByItselfOnceTurnedOn() async throws {
@@ -842,8 +843,8 @@ struct StatusWordingTests {
 /// Settings renamed for clarity show their new names, and saved choices keep working.
 struct RenamedLabelTests {
     @Test func renamedLabelsShowAndSave() throws {
-        #expect(MarkingSource.words.title == "Rare Word Count")
-        #expect(PriorityItem.wordsOnce.title == "Rare Word Count · once")
+        #expect(MarkingSource.words.title == "Word frequency")
+        #expect(PriorityItem.wordsOnce.title == "Word frequency · once")
         #expect(HTMLPreviewMode.styledText.title == "Quick text")
         var options = Options()
         options.priorityOrder = [.words, .phrases]
@@ -855,9 +856,23 @@ struct RenamedLabelTests {
 /// The window's subtitle carries the usual summary, so the status bar only shows for anything else.
 @MainActor
 struct WindowStatusTests {
-    @Test func referenceSummaryShowsTheFirstFew() {
-        #expect(AppModel.referenceSummary("Ps 23\nJn 3:16") == "Ps 23, Jn 3:16")
-        #expect(AppModel.referenceSummary("Ps 23; Jn 3:16\n\nRom 5:8\n1 Cor 13\nGen 1:1") == "Ps 23, Jn 3:16, Rom 5:8 +2 more")
+    @Test func referencesAreCounted() {
+        #expect(AppModel.referenceCount("Ps 23\nJn 3:16") == 2)
+        #expect(AppModel.referenceCount("Ps 23; Jn 3:16\n\nRom 5:8\n1 Cor 13\nGen 1:1") == 5)
+    }
+
+    @Test func subtitleNamesTheTitleWhenThereIsOne() async throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults)
+        await model.finishPendingWork()
+        model.input = "Ps 23:1"
+        model.options.titlePage = true
+        model.options.title = "Shepherd"
+        model.compare()
+        await model.finishPendingWork()
+        #expect(model.windowSubtitle == "Shepherd · 1 verse compared")
     }
 
     @Test func subtitleAndStatusBar() async throws {
@@ -870,7 +885,7 @@ struct WindowStatusTests {
         model.input = "Jn 3:16\nRom 5:8"
         model.compare()
         await model.finishPendingWork()
-        #expect(model.windowSubtitle == "Jn 3:16, Rom 5:8 · 2 verses compared")
+        #expect(model.windowSubtitle == "2 references · 2 verses compared")
         #expect(!model.showsStatusBar)
         model.restoreDefaults()
         #expect(model.showsStatusBar, "notices such as “Settings restored” still show in the bar")
@@ -951,5 +966,135 @@ struct VerseListFileTests {
         try Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x00]).write(to: picture)
         model.openList(at: picture)
         #expect(model.input == before && model.error.contains("photo.png") && model.recentLists.isEmpty)
+    }
+}
+
+@Suite("Undoing settings changes")
+@MainActor
+struct SettingsUndoTests {
+    private func model() -> (AppModel, UndoManager) {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        forgetDefaults(name)
+        let model = AppModel(defaults: UserDefaults(suiteName: name)!, bibleFolder: nil)
+        let undo = UndoManager()
+        // One group per change, as each click in the window would be.
+        undo.groupsByEvent = false
+        model.undoManager = undo
+        return (model, undo)
+    }
+
+    @Test func aChangeCanBeUndoneAndRedone() {
+        let (model, undo) = model()
+        undo.beginUndoGrouping()
+        model.options.countMarkers = true
+        undo.endUndoGrouping()
+        #expect(undo.canUndo && undo.undoActionName == "Change Settings")
+        undo.undo()
+        #expect(!model.options.countMarkers)
+        #expect(undo.canRedo)
+        undo.redo()
+        #expect(model.options.countMarkers)
+    }
+
+    @Test func quickChangesAreOneStep() {
+        let (model, undo) = model()
+        undo.beginUndoGrouping()
+        // Like a slider being dragged.
+        for opacity in stride(from: 0.9, through: 0.3, by: -0.1) { model.options.highlightOpacity = opacity }
+        undo.endUndoGrouping()
+        undo.undo()
+        #expect(model.options.highlightOpacity == 1)
+        #expect(!undo.canUndo)
+    }
+
+    @Test func markingPhrasesIsUndoneToo() {
+        let (model, undo) = model()
+        undo.beginUndoGrouping()
+        model.markPhrases = true
+        undo.endUndoGrouping()
+        #expect(model.options.markPhrases)
+        undo.undo()
+        #expect(!model.markPhrases && !model.options.markPhrases)
+    }
+}
+
+@Suite("Marking styles")
+@MainActor
+struct MarkingStyleTests {
+    private func model() -> AppModel {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        forgetDefaults(name)
+        return AppModel(defaults: UserDefaults(suiteName: name)!, bibleFolder: nil)
+    }
+
+    @Test func defaultsAreTheStandardStyle() {
+        #expect(model().currentMarkingStyle?.name == "Standard")
+    }
+
+    @Test func applyingAStyleChangesOnlyTheMarking() {
+        let model = model()
+        model.options.pdfSize = 17
+        let print = MarkingStyle.builtIn.first { $0.name.hasPrefix("Black and white") }!
+        model.applyMarkingStyle(print)
+        #expect(!model.options.useColors && model.options.countMarkers)
+        #expect(model.options.pdfSize == 17, "output settings aren't part of a style")
+        #expect(model.currentMarkingStyle?.id == print.id)
+        model.options.countMarkers = false
+        #expect(model.currentMarkingStyle == nil, "a changed marking is custom")
+    }
+
+    @Test func savedStylesSurviveRelaunchAndCanBeDeleted() async {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        forgetDefaults(name)
+        let first = AppModel(defaults: UserDefaults(suiteName: name)!, bibleFolder: nil)
+        first.options.colorStyle = .highlight
+        first.options.styleTwice.bold = true
+        first.saveMarkingStyle(named: "Quiz night")
+        #expect(first.currentMarkingStyle?.name == "Quiz night")
+        let second = AppModel(defaults: UserDefaults(suiteName: name)!, bibleFolder: nil)
+        #expect(second.markingStyles.count == 1)
+        let saved: MarkingStyle = second.markingStyles[0]
+        #expect(saved.name == "Quiz night")
+        second.applyMarkingStyle(saved)
+        #expect(second.options.colorStyle == .highlight && second.options.styleTwice.bold)
+        second.deleteMarkingStyle(saved.id)
+        #expect(second.markingStyles.isEmpty)
+    }
+
+    @Test func aStyleDoesNotSwitchPhraseMarking() {
+        let model = model()
+        model.markPhrases = true
+        model.applyMarkingStyle(MarkingStyle.builtIn[0])
+        #expect(model.options.markPhrases && model.markPhrases)
+    }
+}
+
+@Suite("Example lists")
+@MainActor
+struct ExampleListTests {
+    @Test func anExampleReplacesTheListUndoably() {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        forgetDefaults(name)
+        let model = AppModel(defaults: UserDefaults(suiteName: name)!, bibleFolder: nil)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        model.undoManager = undo
+        model.input = "Ps 117"
+        undo.beginUndoGrouping()
+        model.useExample(AppModel.examples[1].list)
+        undo.endUndoGrouping()
+        #expect(model.input.hasPrefix("Genesis 1:1"))
+        undo.undo()
+        #expect(model.input == "Ps 117")
+        undo.redo()
+        #expect(model.input.hasPrefix("Genesis 1:1"))
+    }
+
+    @Test func everyExampleReadsWithoutErrors() {
+        for example in AppModel.examples {
+            let selection = bundledBible.select(example.list)
+            #expect(selection.errors.isEmpty, "\(example.title)")
+            #expect(selection.verses.count >= 4, "\(example.title)")
+        }
     }
 }

@@ -32,6 +32,17 @@ struct VerseListPane: View {
         return 6 * NSLayoutManager().defaultLineHeight(for: font) + 10
     }()
 
+    private var comparisonIsCurrent: Bool {
+        model.comparison != nil && model.input == model.comparedInput
+    }
+
+    private var compareLabel: (title: String, symbol: String) {
+        if model.busy { return ("Comparing…", "arrow.triangle.2.circlepath") }
+        if comparisonIsCurrent { return ("Up to Date", "checkmark.circle") }
+        if model.comparison != nil { return ("Compare Again", "arrow.clockwise") }
+        return ("Compare Verses", "arrow.left.arrow.right")
+    }
+
     private func content(fillsHeight: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -44,7 +55,8 @@ struct VerseListPane: View {
                     .popover(isPresented: $showingHelp, arrowEdge: .trailing) { ReferenceHelp() }
             }
             Text("One reference or range per line. Your order is kept.").font(.caption).foregroundStyle(.secondary)
-            VerseListEditor(text: $model.input)
+            VerseListEditor(text: $model.input, bookCompletions: model.bookCompletions,
+                                lineNotes: model.listCheck.flatMap { $0.source == model.input ? $0.lines : nil } ?? [:])
                 .frame(minHeight: Self.minimumEditorHeight, maxHeight: fillsHeight ? .infinity : Self.minimumEditorHeight)
                 .help("Type references, or drop text files of references here.")
                 .overlay(alignment: .topLeading) {
@@ -60,15 +72,15 @@ struct VerseListPane: View {
             ListCheckView(model: model)
             VStack(alignment: .leading, spacing: 4) {
                 Button(action: model.compare) {
-                    Text("Compare Verses").frame(maxWidth: .infinity)
+                    Label(compareLabel.title, systemImage: compareLabel.symbol).frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)
                 .help("Compare the verse list (⌘↩)")
-                .disabled(model.busy)
+                .disabled(model.busy || comparisonIsCurrent)
                 if model.comparison != nil && model.input != model.comparedInput {
                     Button(action: model.restoreComparedList) {
-                        Label("Go Back to Compared List", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
+                        Label("Restore Compared List", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
                     }
                     .disabled(!model.canRestoreComparedList)
                     .help("Put back the verse list as it was last compared, discarding your edits since.")
@@ -84,7 +96,7 @@ struct VerseListPane: View {
                 .padding(.top, 4)
             } label: {
                 HStack(spacing: 6) {
-                    Text("Options")
+                    Label("Options", systemImage: "slider.horizontal.3")
                     if !optionsOpen, let summary = optionsSummary {
                         Text(summary).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -111,6 +123,8 @@ struct VerseListPane: View {
 
 /// The reference forms the verse list understands.
 struct ReferenceHelp: View {
+    @Environment(\.openWindow) private var openWindow
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Writing references").font(.headline)
@@ -120,11 +134,15 @@ struct ReferenceHelp: View {
                 row("John 3:16–4:2", "a range across chapters")
                 row("Ps 23", "a whole chapter")
                 row("Jn, 1 Cor, II Kings", "abbreviations and Roman numerals")
+                row("Jo ⇥", "Tab completes a book name, or lists the books it could be")
                 row("Rom 5:8; Rom 8:1", "several on one line, with “;”")
             }
             Text("Each line is compared in the order written; repeated verses are counted once.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Button("More in Bible Verse Comparer Help…") { openWindow(id: "help") }
+                .buttonStyle(.link)
+                .font(.caption)
         }
         .padding()
         .frame(width: 330)
@@ -148,7 +166,7 @@ struct VerseLimitControls: View {
         VStack(alignment: .leading, spacing: 4) {
             if model.limitVerses {
                 HStack {
-                    Toggle("Only the first", isOn: $model.limitVerses)
+                    Toggle("Use first", isOn: $model.limitVerses)
                     TextField("Verses", value: $model.verseLimit, format: .number)
                         .frame(width: 60)
                         .accessibilityLabel("Number of verses")
@@ -158,11 +176,11 @@ struct VerseLimitControls: View {
                     .accessibilityLabel("Number of verses")
                     .accessibilityValue("\(model.verseLimit)")
                     .padding(.leading, 20)
-                Toggle("Count all verses, show only the first \(model.verseLimit)", isOn: $model.limitComparesWholeList)
+                Toggle("Compare all verses but export only the first \(model.verseLimit)", isOn: $model.limitComparesWholeList)
                     .padding(.leading, 20)
                     .help("On: every verse in the list is compared, so word colors and cross-references count all of them, but only the first verses are shown and exported. References to verses past the limit appear without links. Off: only the first verses are compared.")
             } else {
-                Toggle("Only use the first verses of the list", isOn: $model.limitVerses)
+                Toggle("Limit number of verses", isOn: $model.limitVerses)
             }
         }
         .help("Compare only the first verses of the list, in your order, after duplicates are removed. Changing the number re-compares the list.")
@@ -225,17 +243,103 @@ struct ListCheckView: View {
 /// their references where they're dropped (undoable, like typing). Other drops (selected text) work as usual.
 struct VerseListEditor: NSViewRepresentable {
     @Binding var text: String
+    /// The book names a partly typed name could become, for Tab completion (none until the Bible loads).
+    var bookCompletions: (String) -> [String] = { _ in [] }
+    /// Each line's result, drawn at the line's end (empty while the check is out of date).
+    var lineNotes = [Int: AppModel.LineNote]()
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
+        var bookCompletions: (String) -> [String] = { _ in [] }
         init(text: Binding<String>) { self.text = text }
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
             text.wrappedValue = view.string
         }
+
+        /// Tab after a partly typed book name completes it: at once when only one book fits, otherwise
+        /// from a list of the books that do. Elsewhere Tab works as usual.
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertTab(_:)), textView.selectedRange().length == 0,
+                  let range = (textView as? TextView)?.bookNameRange() else { return false }
+            let names = bookCompletions((textView.string as NSString).substring(with: range))
+            if names.count == 1 {
+                let completed = names[0] + " "
+                if textView.shouldChangeText(in: range, replacementString: completed) {
+                    textView.replaceCharacters(in: range, with: completed)
+                    textView.didChangeText()
+                }
+                return true
+            }
+            if names.count > 1 {
+                textView.complete(nil)
+                return true
+            }
+            return false
+        }
+
+        /// The choices in the completion list (Tab, or Esc / ⌥Esc, after part of a book name).
+        func textView(_ textView: NSTextView, completions words: [String], forPartialWordRange charRange: NSRange, indexOfSelectedItem index: UnsafeMutablePointer<Int>?) -> [String] {
+            guard (textView as? TextView)?.bookNameRange() == charRange else { return words }
+            index?.pointee = 0
+            return bookCompletions((textView.string as NSString).substring(with: charRange))
+        }
     }
 
     final class TextView: NSTextView {
+        var lineNotes = [Int: AppModel.LineNote]() {
+            didSet { if lineNotes != oldValue { needsDisplay = true } }
+        }
+
+        /// Draws each line's note at the right edge of its last line, in small type: gray for a count,
+        /// red for a problem. A note that would run into the line's text is left out (the list below has it).
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            guard !lineNotes.isEmpty, let layout = layoutManager, let container = textContainer else { return }
+            let text = string as NSString
+            let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+            let right = bounds.width - textContainerOrigin.x - container.lineFragmentPadding - 2
+            var number = 0
+            text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byParagraphs, .substringNotRequired]) { _, range, _, _ in
+                defer { number += 1 }
+                guard let note = self.lineNotes[number], range.length > 0 else { return }
+                let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                guard glyphs.length > 0 else { return }
+                var effective = NSRange()
+                let used = layout.lineFragmentUsedRect(forGlyphAt: NSMaxRange(glyphs) - 1, effectiveRange: &effective)
+                let label = NSAttributedString(string: note.text, attributes: [.font: font, .foregroundColor: note.problem ? NSColor.systemRed : NSColor.tertiaryLabelColor])
+                let size = label.size()
+                let x = right - size.width
+                guard x > used.maxX + self.textContainerOrigin.x + 12 else { return }
+                let y = used.minY + self.textContainerOrigin.y + (used.height - size.height) / 2
+                guard NSRect(x: x, y: y, width: size.width, height: size.height).intersects(dirtyRect) else { return }
+                label.draw(at: NSPoint(x: x, y: y))
+            }
+        }
+
+        /// The partly typed book name just before the insertion point: from the start of the reference
+        /// (its line, or after a ";", past any bullet or numbering) when nothing but a name has been typed,
+        /// such as "Jo", "1 Co" or "Song of S". Nil once a chapter number follows, or elsewhere.
+        func bookNameRange() -> NSRange? {
+            let text = string as NSString, cursor = selectedRange().location
+            guard cursor <= text.length else { return nil }
+            // Only at the end of a word.
+            if cursor < text.length, let next = UnicodeScalar(text.character(at: cursor)), CharacterSet.letters.contains(next) { return nil }
+            var start = cursor
+            while start > 0 {
+                let character = text.character(at: start - 1)
+                if character == 10 || character == 13 || character == 59 { break } // newline, return, ";"
+                start -= 1
+            }
+            let segment = text.substring(with: NSRange(location: start, length: cursor - start))
+            guard let match = segment.firstMatch(of: /^\s*(?:[-•*]\s+|\d+[.)]\s+)?(?<name>(?:[1-3]\s*)?[A-Za-z][A-Za-z ]*)$/) else { return nil }
+            let name = match.output.name
+            let offset = segment.utf16.distance(from: segment.startIndex, to: name.startIndex)
+            return NSRange(location: start + offset, length: name.utf16.count)
+        }
+
+        override var rangeForUserCompletion: NSRange { bookNameRange() ?? super.rangeForUserCompletion }
+
         override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
             let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
             guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !urls.isEmpty else {
@@ -284,7 +388,9 @@ struct VerseListEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.text = $text
-        // Only outside changes (Go Back to Compared List, a saved list) are written back, so typing keeps its place.
+        context.coordinator.bookCompletions = bookCompletions
+        (scroll.documentView as? TextView)?.lineNotes = lineNotes
+        // Only outside changes (Restore Compared List, a saved list) are written back, so typing keeps its place.
         guard let view = scroll.documentView as? NSTextView, view.string != text else { return }
         view.string = text
     }

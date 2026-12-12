@@ -4,6 +4,8 @@ import AppKit
 struct SectionTitle: View {
     let title: String
     var expanded: Bool?
+    /// A symbol before the title, the same one the idea has elsewhere in the app.
+    var symbol: String? = nil
 
     var body: some View {
         HStack(spacing: 6) {
@@ -12,6 +14,9 @@ struct SectionTitle: View {
                 .rotationEffect(.degrees(expanded == true ? 90 : 0))
                 .frame(width: 18, height: 18)
                 .opacity(expanded == nil ? 0 : 1)
+            if let symbol {
+                Image(systemName: symbol).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
             Text(title).font(.system(size: 13, weight: .semibold))
         }
         .padding(.vertical, 2)
@@ -21,12 +26,15 @@ struct SectionTitle: View {
 struct SettingsSection<Content: View>: View {
     let title: String
     let summary: String?
+    var symbol: String?
     @Binding var isExpanded: Bool
     @ViewBuilder let content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(_ title: String, summary: String? = nil, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+    init(_ title: String, summary: String? = nil, symbol: String? = nil, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
         self.title = title
         self.summary = summary
+        self.symbol = symbol
         _isExpanded = isExpanded
         self.content = content()
     }
@@ -34,9 +42,9 @@ struct SettingsSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) { isExpanded.toggle() }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { isExpanded.toggle() }
             } label: {
-                SectionTitle(title: title, expanded: isExpanded).contentShape(Rectangle())
+                SectionTitle(title: title, expanded: isExpanded, symbol: symbol).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
@@ -51,6 +59,12 @@ struct SettingsSection<Content: View>: View {
                     .padding(.leading, 24)
             }
         }
+        .padding(10)
+        .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 9))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9)
+                .stroke(.separator.opacity(0.45), lineWidth: 1)
+        }
     }
 }
 
@@ -60,10 +74,12 @@ struct SwitchSection<Content: View>: View {
     let title: String
     @Binding var isOn: Bool
     let help: String
+    var symbol: String?
     @ViewBuilder let content: Content
 
-    init(_ title: String, isOn: Binding<Bool>, help: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, symbol: String? = nil, isOn: Binding<Bool>, help: String, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.symbol = symbol
         _isOn = isOn
         self.help = help
         self.content = content()
@@ -73,7 +89,7 @@ struct SwitchSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 // The chevron's space is kept, so the title lines up with the folding sections.
-                SectionTitle(title: title)
+                SectionTitle(title: title, symbol: symbol)
                 Spacer()
                 Toggle(title, isOn: $isOn.animation(.easeInOut(duration: 0.15)))
                     .toggleStyle(.switch)
@@ -83,6 +99,12 @@ struct SwitchSection<Content: View>: View {
                     .help(help)
             }
             if isOn { content.padding(.leading, 24).padding(.top, 2) }
+        }
+        .padding(10)
+        .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 9))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9)
+                .stroke(.separator.opacity(0.45), lineWidth: 1)
         }
     }
 }
@@ -96,12 +118,28 @@ extension AppModel {
 
 /// The settings inspector's tabs.
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case output = "Output", marking = "Marking", lists = "Lists"
+    case output = "Export", marking = "Marking", lists = "Word Lists"
     var id: Self { self }
+
+    var displayName: LocalizedStringResource {
+        switch self {
+        case .output: "Export"
+        case .marking: "Marking"
+        case .lists: "Word Lists"
+        }
+    }
+
+    var settingsMenuLabel: LocalizedStringResource {
+        switch self {
+        case .output: "Export Settings"
+        case .marking: "Marking Settings"
+        case .lists: "Word List Settings"
+        }
+    }
 
     var systemImage: String {
         switch self {
-        case .output: "arrow.up.doc"
+        case .output: "doc.text"
         case .marking: "highlighter"
         case .lists: "list.bullet.rectangle"
         }
@@ -112,6 +150,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 /// their SF Symbols. Drawing each image directly keeps the tabs visual and accessible on every supported OS.
 struct SettingsTabPicker: View {
     @Binding var selection: SettingsTab
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 2) {
@@ -121,7 +160,7 @@ struct SettingsTabPicker: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: tab.systemImage)
-                        Text(tab.rawValue)
+                        Text(tab.displayName)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                     }
@@ -131,17 +170,22 @@ struct SettingsTabPicker: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(selection == tab ? Color.white : Color.primary)
+                .foregroundStyle(selection == tab ? Color.accentColor : Color.primary)
                 .background(
-                    selection == tab ? Color.accentColor : Color.clear,
+                    selection == tab ? Color.accentColor.opacity(0.14) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 5)
                 )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(selection == tab ? Color.accentColor.opacity(0.28) : Color.clear, lineWidth: 1)
+                }
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
-                .help(tab.rawValue)
+                .help(Text(tab.displayName))
             }
         }
         .padding(2)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Settings")
     }
@@ -177,7 +221,7 @@ struct FlashcardSettingsView: View {
             }
 
             if phrases && (model.options.cardFrontContent.showsVerse || model.options.cardBackContent.showsVerse) {
-                Picker("Shared phrases on verse sides", selection: $model.options.flashcardVerseColoring) {
+                Picker("Mark shared phrases on verse sides", selection: $model.options.flashcardVerseColoring) {
                     ForEach(FlashcardVerseColoring.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -189,12 +233,12 @@ struct FlashcardSettingsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("PDF card layout", systemImage: "doc.richtext")
                         .font(.subheadline.weight(.semibold))
-                    Toggle("Center text on the front and back", isOn: $model.options.centerFlashcards)
-                    Picker("Scale text to fit", selection: $model.options.flashcardScaling) {
+                    Toggle("Center text on both sides", isOn: $model.options.centerFlashcards)
+                    Picker("Scale text to fit card", selection: $model.options.flashcardScaling) {
                         ForEach(FlashcardScaling.allCases) { Text($0.rawValue).tag($0) }
                     }
                     if model.options.flashcardScaling != .off {
-                        Toggle("Fill each card (ignore text sizes)", isOn: $model.options.ignoreSizesWhenScaling)
+                        Toggle("Ignore chosen text sizes when scaling", isOn: $model.options.ignoreSizesWhenScaling)
                             .help("Grow or shrink the selected sides to fill the card, instead of only shrinking text that does not fit.")
                     }
                 }
@@ -212,7 +256,7 @@ struct FlashcardSettingsView: View {
 
     private var phraseFrequencyControls: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Create cards for phrases used:")
+            Text("Create cards for phrases appearing:")
             // Seven boxes don't fit the panel's width on one line, so they wrap.
             FlowLayout(horizontalSpacing: 8, verticalSpacing: 4) {
                 ForEach(CardPhraseCounts.choices, id: \.count) { choice in
@@ -241,7 +285,7 @@ struct FlashcardSettingsView: View {
 
     private var wordFrequencyControls: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Create cards for words used:")
+            Text("Create cards for words appearing:")
             HStack(spacing: 8) {
                 ForEach(CardWordCounts.choices, id: \.count) { choice in
                     Toggle("\(choice.count)×", isOn: $model.options.cardWordCounts[dynamicMember: choice.path])
@@ -268,7 +312,7 @@ struct FlashcardSideSettings: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("Content", selection: $content) {
+                Picker("Side content", selection: $content) {
                     ForEach(CardContent.allCases) { Text($0.rawValue).tag($0) }
                 }
                 FontSizeControl(title: "Text size", value: $textSize)
@@ -376,7 +420,7 @@ struct WordListsSection: View {
     private func listMenu(for list: WordList) -> some View {
         let others = model.options.wordLists.filter { $0.id != list.id && $0.sharesColorWith == nil }
         return Menu {
-            Button("Edit Words…") { editing = list.id }
+            Button("Edit Words and Phrases…") { editing = list.id }
             Menu("Color") {
                 if list.sharesColorWith != nil {
                     Button("Use Its Own Color") { model.useOwnColor(list.id) }
@@ -529,7 +573,7 @@ struct PriorityOrderEditor: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Rank each count separately", isOn: $options.splitCountPriorities.animation(.easeInOut(duration: 0.15)))
-                .help("Split Rare Word Count (once, twice, 3 times) and Shared phrases (twice, 3 times, 4 times) into a row each, so, for example, phrases used twice can rank above words used once but below words used 3 times.")
+                .help("Split Word frequency (once, twice, 3 times) and Shared phrases (twice, 3 times, 4 times) into a row each, so, for example, phrases used twice can rank above words used once but below words used 3 times.")
             if options.splitCountPriorities {
                 rows(options.detailedPriority, title: \.title) { options.detailedPriorityOrder = $0 }
                 Button("Restore Default Order") { options.detailedPriorityOrder = MarkingSource.defaultOrder.flatMap(\.items) }
@@ -592,15 +636,20 @@ struct ReferenceOptionsButton: View {
             .accessibilityLabel("Other verses options for \(counted)")
             .popover(isPresented: $showing, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Only for colored \(counted)", isOn: $onlyColored)
+                    Toggle("Only show for colored \(counted)", isOn: $onlyColored)
                         .help("When a count's color box is unchecked, those \(counted) don't list other verses either.")
                     Divider()
-                    Text("For words and phrases").font(.caption).foregroundStyle(.secondary)
-                    Toggle("Mark each as earlier (<) or later (>) in your list", isOn: $model.options.directions)
+                    Text("Shared cross-reference settings").font(.caption).foregroundStyle(.secondary)
+                    Picker("Cross-reference placement", selection: $model.options.referencePlacement) {
+                        ForEach(ReferencePlacement.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .fixedSize()
+                    .help("After each word keeps the other verses next to what they share. At the end of the verse gathers them after the verse, each after its word or phrase, so the verse reads without interruption.")
+                    Toggle("Show earlier (<) or later (>) direction", isOn: $model.options.directions)
                     switch model.format {
-                    case .html: Toggle("Link each to its verse in the document", isOn: $model.options.htmlLinks)
-                    case .pdf: Toggle("Link each to its verse in the document", isOn: $model.options.pdfLinks)
-                    case .rtf: Toggle("Link each to its verse in the document", isOn: $model.options.rtfLinks)
+                    case .html: Toggle("Make cross-references clickable", isOn: $model.options.htmlLinks)
+                    case .pdf: Toggle("Make cross-references clickable", isOn: $model.options.pdfLinks)
+                    case .rtf: Toggle("Make cross-references clickable", isOn: $model.options.rtfLinks)
                     case .anki, .csv: EmptyView()
                     }
                 }
@@ -613,7 +662,7 @@ struct ReferenceOptionsButton: View {
 /// Each name is shown in its own font, so the choice can be seen before it's made.
 struct PDFFontPicker: View {
     @Binding var font: String
-    private let installed = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }.sorted()
+    private let installed = InstalledFontCatalog.families
     private var suggested: [String] { Options.suggestedPDFFonts.filter(installed.contains) }
 
     var body: some View {

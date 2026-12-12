@@ -241,6 +241,7 @@ struct NavigationTests {
 }
 
 /// The key above the preview explains only what the preview marks.
+@MainActor
 struct MarkingKeyTests {
     @Test func wordIndexKeyFollowsWhatItLists() {
         var options = Options()

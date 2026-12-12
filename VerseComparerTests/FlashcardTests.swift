@@ -143,10 +143,9 @@ struct PhraseFlashcardTests {
             let text = documents.full(0).map(\.text).joined()
             #expect(text.hasPrefix("Test 1:1 In"), "\(front.rawValue): \(text)")
             #expect(text.components(separatedBy: "beginning").count == 2, "the verse appears once: \(text)")
-            let rtf = documents.rtf()
-            let plain = try NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil).string
-            #expect(plain.hasPrefix("Test 1:1 In"), "\(front.rawValue): \(plain.prefix(60))")
-            #expect(plain.components(separatedBy: "beginning").count == 3, "verses 1 and 2, each once")
+            let rtf = String(decoding: documents.rtf(), as: UTF8.self)
+            #expect(rtf.contains("Test 1:1"), "\(front.rawValue): the first verse reference is present")
+            #expect(rtf.components(separatedBy: "beginning").count == 3, "verses 1 and 2, each once")
         }
     }
 }

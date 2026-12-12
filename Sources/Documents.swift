@@ -415,8 +415,7 @@ struct Documents {
 
     func reference(_ index: Int) -> String {
         let verse = comparison.verses[index].verse
-        let book = options.singularPsalm && verse.book == "Psalms" ? "Psalm" : verse.book
-        return "\(book) \(verse.chapter):\(verse.number)"
+        return options.reference(for: verse)
     }
 
     /// A verse's heading in the Verses output: its number (when numbered) and bold reference. Always the
@@ -583,7 +582,12 @@ struct Documents {
         let phraseMarks: [PhraseMark]? = !options.markPhrases || comparison.phraseCandidates.isEmpty || countingWords ? nil : comparison.phraseCandidates[index].map { candidates in
             candidates.first { phraseSlot($0.count) != nil } ?? candidates.first ?? .unshared
         }
+        // With references at the end of the verse: each word or phrase's other verses, gathered in order.
+        var gathered = [(label: String, targets: [Int])]()
+        // Where the current run of words sharing a phrase mark began, to name the phrase in gathered references.
+        var phraseStart = 0
         for (i, word) in row.words.enumerated() {
+            if let marks = phraseMarks, i > 0, marks[i - 1] != marks[i] { phraseStart = i }
             var gap = text.substring(with: NSRange(location: previous, length: word.range.location - previous))
             if let marks = markers[i] {
                 while gap.last?.isWhitespace == true { gap.removeLast() }
@@ -620,20 +624,44 @@ struct Documents {
             let phraseReferences = phraseCounted && endsRun && phrase.showReferences
                 && !(phrase.referencesOnlyForColored && mark.flatMap { phraseSlot($0.count) } == nil)
                 ? mark?.others : nil
-            if let other = choose(wordReferences.flatMap { $0.isEmpty ? nil : $0 }, phraseReferences.flatMap { $0.isEmpty ? nil : $0 }, wordItem, phraseItem) {
-                result.append(Run(text: "[", subscripted: true))
-                for (j, target) in other.enumerated() {
-                    if j > 0 { result.append(Run(text: ", ", subscripted: true)) }
-                    let direction = options.directions ? (target < index ? "< " : "> ") : ""
-                    // Verses beyond the output limit aren't in the document, so they're named but not linked.
-                    result.append(Run(text: direction + reference(target), color: .darkGray, subscripted: true, target: comparison.shown.contains(target) ? target : nil))
+            let phraseText = text.substring(with: NSRange(location: row.words[phraseStart].range.location,
+                                                          length: NSMaxRange(word.range) - row.words[phraseStart].range.location))
+            if let other = choose(wordReferences.flatMap { $0.isEmpty ? nil : (word.text, $0) },
+                                  phraseReferences.flatMap { $0.isEmpty ? nil : (phraseText, $0) }, wordItem, phraseItem) {
+                if options.referencePlacement == .endOfVerse {
+                    gathered.append((other.0, other.1))
+                } else {
+                    result.append(Run(text: "[", subscripted: true))
+                    result.append(contentsOf: referenceRuns(other.1, from: index))
+                    result.append(Run(text: "]", subscripted: true))
                 }
-                result.append(Run(text: "]", subscripted: true))
             }
             previous = NSMaxRange(word.range)
         }
         result.append(Run(text: text.substring(from: previous)))
         for mark in markers[row.words.count] ?? [] { result.append(mark) }
+        if !gathered.isEmpty {
+            // "[Lord: Psalm 8:1, Psalm 8:9; are they: Psalm 19:10]", after the verse.
+            result.append(Run(text: " [", subscripted: true))
+            for (j, entry) in gathered.enumerated() {
+                if j > 0 { result.append(Run(text: "; ", subscripted: true)) }
+                result.append(Run(text: entry.label + ": ", italic: true, subscripted: true))
+                result.append(contentsOf: referenceRuns(entry.targets, from: index))
+            }
+            result.append(Run(text: "]", subscripted: true))
+        }
+        return result
+    }
+
+    /// The other verses `targets` as gray references, seen from verse `index`, separated by commas.
+    private func referenceRuns(_ targets: [Int], from index: Int) -> [Run] {
+        var result = [Run]()
+        for (j, target) in targets.enumerated() {
+            if j > 0 { result.append(Run(text: ", ", subscripted: true)) }
+            let direction = options.directions ? (target < index ? "< " : "> ") : ""
+            // Verses beyond the output limit aren't in the document, so they're named but not linked.
+            result.append(Run(text: direction + reference(target), color: .darkGray, subscripted: true, target: comparison.shown.contains(target) ? target : nil))
+        }
         return result
     }
 
@@ -660,7 +688,11 @@ struct Documents {
     /// Whether the concordance lists shared phrases: when the comparison has them and they're chosen.
     /// The phrases are found for the index when it lists them, whether or not phrases are marked in the verses.
     var concordanceListsPhrases: Bool { comparison.unit != .words && options.concordanceOfPhrases }
-    func concordance() -> Concordance { Concordance(comparison, phrases: concordanceListsPhrases) }
+    func concordance() -> Concordance {
+        var concordance = Concordance(comparison, phrases: concordanceListsPhrases)
+        concordance.filter(options.concordanceFilter)
+        return concordance
+    }
 
     /// Whether exports start with the key: when word or phrase count markers are on (for what's marked).
     var showsLegend: Bool {
@@ -686,7 +718,101 @@ struct Documents {
         }
         return runs
     }
-    func htmlRuns(_ runs: [Run], links: Bool) -> String {
+    // MARK: Title page
+
+    /// The title page's (or title card's) title.
+    var title: String {
+        let typed = options.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? Options.defaultTitle : typed
+    }
+
+    /// What the output covers, under the title: "288 verses: Psalm 3:1–4; Psalm 5:1–12; …", with runs of
+    /// consecutive verses as ranges and a long list cut short.
+    func titleSummary() -> String {
+        let shown = Array(outputVerses)
+        var ranges = [String]()
+        var start = 0
+        for (position, index) in shown.enumerated() {
+            let verse = comparison.verses[index].verse
+            let next = position + 1 < shown.count ? comparison.verses[shown[position + 1]].verse : nil
+            // A range ends where the next verse isn't the following verse of the same chapter.
+            guard next.map({ $0.book != verse.book || $0.chapter != verse.chapter || $0.number != verse.number + 1 }) ?? true else { continue }
+            let first = shown[start]
+            ranges.append(first == index ? reference(index) : "\(reference(first))–\(verse.number)")
+            start = position + 1
+        }
+        let listed = 12
+        let more = ranges.count > listed ? "; and \(ranges.count - listed) more" : ""
+        return "\(shown.count) \(shown.count == 1 ? "verse" : "verses"): " + ranges.prefix(listed).joined(separator: "; ") + more
+    }
+
+    /// The key on the title page: a line for each kind of marking in use, each sample marked as the verses
+    /// are, with what it means. Unlike `legend()`, it's there whether or not count numbers are on.
+    func keyLines() -> [[Run]] {
+        var lines = [[Run]]()
+        func sample(_ label: String, word: Int? = nil, phrase: Int? = nil) -> [Run] {
+            let marker = word.flatMap { options.countMarkers ? wordMarker($0) : nil } ?? phrase.flatMap { options.phraseMarking.countMarkers ? phraseMarker($0) : nil }
+            return [countMarked(Run(text: label), word: word, phrase: phrase)] + (marker.map { [$0] } ?? [])
+        }
+        let separator = Run(text: " · ")
+        if options.markWords {
+            lines.append([Run(text: "Words used ")] + sample("once", word: 1) + [separator] + sample("twice", word: 2) + [separator]
+                         + sample("three times", word: 3) + [Run(text: " in the whole list. Words used more often are left unmarked.")])
+        }
+        if options.markPhrases && !comparison.phraseCandidates.isEmpty {
+            lines.append([Run(text: "Shared phrases used ")] + sample("twice", phrase: 2) + [separator] + sample("three times", phrase: 3) + [separator]
+                         + sample("four times", phrase: 4) + [Run(text: " in the list.")])
+        }
+        if options.uniqueBeginning.enabled {
+            lines.append([marked(Run(text: "Opening words"), unique: .beginning)] + (marker(.beginning).map { [Run(text: " "), $0] } ?? [])
+                         + [Run(text: " begin a verse in a way no other verse in the list does.")])
+        }
+        if options.uniqueEnding.enabled {
+            lines.append((marker(.ending).map { [$0, Run(text: " ")] } ?? []) + [marked(Run(text: "Closing words"), unique: .ending)]
+                         + [Run(text: " end a verse in a way no other verse in the list does.")])
+        }
+        let p = options.phraseMarking
+        let wordReferences = options.markWords && options.showWordReferences
+        let phraseReferences = options.markPhrases && !comparison.phraseCandidates.isEmpty && p.showReferences
+        if wordReferences || phraseReferences {
+            // A verse of the list as the example, as the key above the preview does.
+            let example = comparison.verses.count > 1 ? 1 : 0
+            let what = wordReferences && phraseReferences ? "word or phrase" : wordReferences ? "word" : "phrase"
+            var line: [Run]
+            if options.referencePlacement == .endOfVerse {
+                line = [Run(text: "verse. "), Run(text: "[\(what): ", subscripted: true), Run(text: reference(example), color: .darkGray, subscripted: true), Run(text: "]", subscripted: true),
+                        Run(text: " After each verse, the other verses each marked \(what) is in.")]
+            } else {
+                line = [Run(text: what), Run(text: "[", subscripted: true), Run(text: reference(example), color: .darkGray, subscripted: true), Run(text: "]", subscripted: true),
+                        Run(text: " The other verses a marked \(what) is in.")]
+            }
+            if options.directions { line.append(Run(text: " “<” is earlier in the list, “>” later.")) }
+            lines.append(line)
+        }
+        for entry in listKeys {
+            lines.append([Run(text: options.wordLists[entry.list].name, list: entry.list), Run(text: ": words from this list.")])
+        }
+        if lines.isEmpty { lines.append([Run(text: "Nothing is marked.")]) }
+        return lines
+    }
+
+    /// The title card of flash cards: the title and what's covered on the front, the key on the back.
+    func titleCard() -> (front: [Run], back: [Run]) {
+        let front = [Run(text: title, bold: true), Run(text: "\n"), Run(text: titleSummary(), color: .darkGray)]
+        var back = [Run(text: "Key", bold: true)]
+        for line in keyLines() { back.append(Run(text: "\n")); back.append(contentsOf: line) }
+        return (front, back)
+    }
+
+    /// The title page of the HTML output: the title, what's covered and the key, then a page break when printed.
+    private func titlePageHTML() -> String {
+        "<section class=\"title-page\"><h1>\(escapeHTML(title))</h1><p class=\"summary\">\(escapeHTML(titleSummary()))</p><h2>Key</h2>"
+            + keyLines().map { "<p>\(htmlRuns($0, links: false))</p>" }.joined() + "</section>"
+    }
+
+    /// With `verseData` (and no links), a run naming another verse carries it as `data-verse`, which the
+    /// app's preview uses to open that verse; in a saved file it's inert.
+    func htmlRuns(_ runs: [Run], links: Bool, verseData: Bool = false) -> String {
         runs.map { run in
             var value = escapeHTML(run.text)
             if run.bold { value = "<strong>\(value)</strong>" }
@@ -701,6 +827,7 @@ struct Documents {
                 value = "<span style=\"color:\(htmlTextColors[run.color.rawValue])\(background)\">\(value)</span>"
             }
             if links, let target = run.target { value = "<a href=\"#verse-\(target)\">\(value)</a>" }
+            else if verseData, let target = run.target { value = "<span data-verse=\"\(target)\">\(value)</span>" }
             if run.subscripted { value = "<sub>\(value)</sub>" }
             if run.superscripted { value = "<sup>\(value)</sup>" }
             return value
@@ -710,10 +837,15 @@ struct Documents {
         // Rendering stops early once its preview is superseded (the cancelled result is thrown away).
         var body = outputVerses.lazy.prefix { _ in !Task.isCancelled }
             .map { "<p id=\"verse-\($0)\">\(self.htmlRuns(self.full($0), links: self.options.htmlLinks))</p>" }.joined(separator: "\n")
-        if showsLegend { body = "<p class=\"legend\">\(htmlRuns(legend(), links: false))</p>\n" + body }
+        // The title page has the whole key, so the count-number key isn't repeated under it.
+        if options.titlePage {
+            body = titlePageHTML() + "\n" + body
+        } else if showsLegend {
+            body = "<p class=\"legend\">\(htmlRuns(legend(), links: false))</p>\n" + body
+        }
         return Data("""
-        <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Compared KJV Verses</title><style>
-        body{font-family:Georgia,serif;font-size:\(options.htmlSize)pt;line-height:1.65;max-width:60em;margin:2em auto;padding:0 1em;color:black;background:white}sub,sup{font-size:58%}sup{line-height:0}.legend{font-size:85%}a{color:inherit}p{margin:0 0 1em}p:target{outline:2px solid #9bbbaa} @media print{body{margin:0;max-width:none}}
+        <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>\(escapeHTML(title))</title><style>
+        body{font-family:Georgia,serif;font-size:\(options.htmlSize)pt;line-height:1.65;max-width:60em;margin:2em auto;padding:0 1em;color:black;background:white}sub,sup{font-size:58%}sup{line-height:0}.legend{font-size:85%}a{color:inherit}p{margin:0 0 1em}p:target{outline:2px solid #9bbbaa}.title-page{margin-bottom:2.5em;padding-bottom:1.5em;border-bottom:1px solid #ccc;break-after:page;page-break-after:always}.title-page h1{font-size:2em;margin:0 0 .3em}.title-page h2{font-size:1.15em;margin:1.4em 0 .5em}.summary{color:#555} @media print{body{margin:0;max-width:none}.title-page{border:none}}
         </style></head><body>\(body)</body></html>
         """.utf8)
     }
@@ -766,7 +898,21 @@ struct Documents {
                 result += "{\\f0\\fs\(Int((options.rtfSize * (run.small ? 0.58 : 1) * 2).rounded()))\\cf\(color)\(shading)\(run.bold ? "\\b" : "")\(run.italic ? "\\i" : "")\(run.doubleUnderline ? "\\uldb" : run.thickUnderline ? "\\ulth" : run.underline ? "\\ul" : "")\(script) \(value)}"
             }
         }
-        if showsLegend {
+        if options.titlePage {
+            // The title, larger; what's covered, in gray; the key; then a page break before the verses.
+            result += "\\pard\\sa240 {\\f0\\fs\(Int((options.rtfSize * 3.6).rounded()))\\b \(escape(title))}\\par\n"
+            result += "\\pard\\sa360 "
+            append([Run(text: titleSummary(), color: .darkGray)])
+            result += "\\par\n\\pard\\sa120 "
+            append([Run(text: "Key", bold: true)])
+            result += "\\par\n"
+            for line in keyLines() {
+                result += "\\pard\\sa120 "
+                append(line)
+                result += "\\par\n"
+            }
+            result += "\\page\n"
+        } else if showsLegend {
             result += "\\pard\\sa180 "
             append(legend())
             result += "\\par\n"
@@ -785,8 +931,7 @@ struct Documents {
     /// to Times New Roman, then the system font. A family without a bold or italic face uses its regular one.
     fileprivate func fonts(size: Double, family: String = Options.defaultPDFFont) -> [NSFont] {
         let manager = NSFontManager.shared
-        let available = Set(manager.availableFontFamilies)
-        let family = available.contains(family) ? family : Options.defaultPDFFont
+        let family = InstalledFontCatalog.familySet.contains(family) ? family : Options.defaultPDFFont
         return (0..<8).map { index in
             let italic = index & 4 != 0, bold = index & 2 != 0, small = index & 1 != 0
             let actual = CGFloat(size * (small ? 0.58 : 1))
@@ -807,8 +952,8 @@ struct Documents {
         if run.superscripted { attrs[.baselineOffset] = size / 3 }
         return attrs
     }
-    func attributed(_ runs: [Run], size: Double) -> NSAttributedString {
-        attributed(runs, size: size, fonts: fonts(size: size))
+    func attributed(_ runs: [Run], size: Double, links: Bool = false) -> NSAttributedString {
+        attributed(runs, size: size, fonts: fonts(size: size), links: links)
     }
     /// With `links`, a run listing another verse links to it ("verse:N"), for the on-screen previews.
     private func attributed(_ runs: [Run], size: Double, fonts: [NSFont], links: Bool = false) -> NSAttributedString {
@@ -825,7 +970,19 @@ struct Documents {
         let size = size ?? options.rtfSize
         let output = NSMutableAttributedString(string: "")
         let fonts = fonts(size: size)
-        if showsLegend {
+        if options.titlePage {
+            output.append(attributed([Run(text: title, bold: true)], size: size * 1.8, fonts: self.fonts(size: size * 1.8)))
+            output.append(NSAttributedString(string: "\n"))
+            output.append(attributed([Run(text: titleSummary(), color: .darkGray)], size: size, fonts: fonts))
+            output.append(NSAttributedString(string: "\n\n"))
+            output.append(attributed([Run(text: "Key", bold: true)], size: size, fonts: fonts))
+            for line in keyLines() {
+                output.append(NSAttributedString(string: "\n"))
+                output.append(attributed(line, size: size, fonts: fonts))
+            }
+            // On screen the verses follow after a rule, where printing would start a new page.
+            output.append(NSAttributedString(string: "\n\n\u{2014}\u{2014}\u{2014}\n\n", attributes: [.font: fonts[0], .foregroundColor: NSColor.gray]))
+        } else if showsLegend {
             output.append(attributed(legend(), size: size, fonts: fonts))
             output.append(NSAttributedString(string: "\n\n"))
         }
@@ -844,8 +1001,26 @@ struct Documents {
     func pdf() throws -> PDFResult {
         let renderer = try PDFRenderer(self)
         defer { renderer.close() }
-        // Flash cards keep strict front/back page pairs, so the key only appears on normal pages.
-        if showsLegend && !options.flashcards {
+        // The verses start on a new page after a title page.
+        var newPageForVerses = false
+        if options.titlePage {
+            if options.flashcards {
+                // A card of its own, scaled to fit the card like any other.
+                let card = titleCard()
+                try renderer.draw(card.front, reference: "The title card", destination: nil, forcePage: true, pointSize: options.pdfFrontSize, scaleToFit: true)
+                try renderer.draw(card.back, reference: "The title card's key", destination: nil, forcePage: true, pointSize: options.pdfBackSize, scaleToFit: true, side: .back)
+            } else {
+                let size = options.pdfSize
+                try renderer.draw([Run(text: title, bold: true)], reference: "The title", destination: nil, forcePage: false, pointSize: min(576, size * 1.8), spacingAfter: CGFloat(size) * 0.5)
+                try renderer.draw([Run(text: titleSummary(), color: .darkGray)], reference: "The title page's list of verses", destination: nil, forcePage: false, pointSize: size, spacingAfter: CGFloat(size) * 1.5)
+                try renderer.draw([Run(text: "Key", bold: true)], reference: "The key's heading", destination: nil, forcePage: false, pointSize: size, spacingAfter: CGFloat(size) * 0.4)
+                for line in keyLines() {
+                    try renderer.draw(line, reference: "The key", destination: nil, forcePage: false, pointSize: size, spacingAfter: CGFloat(size) * 0.5)
+                }
+                newPageForVerses = true
+            }
+        } else if showsLegend && !options.flashcards {
+            // Flash cards keep strict front/back page pairs, so the count-number key only appears on normal pages.
             try renderer.draw(legend(), reference: "The count-marker key", destination: nil, forcePage: false, pointSize: options.pdfSize)
         }
         if options.flashcards {
@@ -857,7 +1032,8 @@ struct Documents {
         } else {
             for index in outputVerses where !Task.isCancelled {
                 let reference = reference(index)
-                try renderer.draw(full(index), reference: reference, destination: index, forcePage: false, pointSize: options.pdfSize)
+                try renderer.draw(full(index), reference: reference, destination: index, forcePage: newPageForVerses, pointSize: options.pdfSize)
+                newPageForVerses = false
             }
         }
         renderer.close()
@@ -1114,7 +1290,18 @@ private final class PDFRenderer {
     private func breakLines(_ groups: [Group], reference: String, scale: CGFloat = 1) throws -> [[Part]] {
         var lines = [[Part]](), current = [Part](), width: CGFloat = 0, pending: Group?
         for group in groups {
-            if group.space { pending = group; continue }
+            if group.space {
+                // A line break ends the line; each further one leaves a blank line (verses on a card's back, the key's lines).
+                let breaks = group.parts.reduce(0) { $0 + $1.run.text.reduce(0) { $1.isNewline ? $0 + 1 : $0 } }
+                if breaks > 0 {
+                    lines.append(current)
+                    lines += Array(repeating: [], count: breaks - 1)
+                    current = []; width = 0; pending = nil
+                } else {
+                    pending = group
+                }
+                continue
+            }
             let groupWidth = group.width * scale, pendingWidth = (pending?.width ?? 0) * scale
             guard groupWidth <= available else { throw AppFailure("\(reference): a complete word with punctuation/subscript is wider than the page. Increase page width or reduce text size.") }
             if width > 0 && width + pendingWidth + groupWidth > available { lines.append(current); current = []; width = 0 }

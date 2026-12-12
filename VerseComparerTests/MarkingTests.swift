@@ -639,13 +639,11 @@ struct LayeredHighlightTests {
         }
         // At half opacity the overlap is a color of its own; solid, it's just the phrase's.
         #expect(backgrounds(half).count > backgrounds(solid).count)
-        let rtf = Documents(comparison: comparison, options: Self.options(opacity: 0.5)).rtf()
-        let text = try NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)
-        var colors = Set<String>()
-        text.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: text.length)) { value, _, _ in
-            if let color = (value as? NSColor)?.usingColorSpace(.sRGB) { colors.insert(String(format: "%.2f %.2f %.2f", color.redComponent, color.greenComponent, color.blueComponent)) }
-        }
-        #expect(colors.count >= 3, "word, phrase and their blend: \(colors)")
+        let rtf = String(decoding: Documents(comparison: comparison, options: Self.options(opacity: 0.5)).rtf(), as: UTF8.self)
+        let highlights = Set(rtf.components(separatedBy: "\\chcbpat").dropFirst().compactMap {
+            Int($0.prefix { $0.isNumber })
+        })
+        #expect(highlights.count >= 3, "word, phrase and their blend: \(highlights)")
     }
 }
 
@@ -767,5 +765,40 @@ struct SplitPriorityTests {
         let reloaded = try #require(Options.decodingWithDefaults(from: try JSONEncoder().encode(options)))
         #expect(reloaded.splitCountPriorities && reloaded.detailedPriority == options.detailedPriority)
         #expect(Options().splitCountPriorities == false, "off by default")
+    }
+}
+
+@Suite("Where other verses are listed")
+struct ReferencePlacementTests {
+    /// "beta" twice and "gamma" three times, so both list other verses.
+    static let comparison = ColorToggleTests.comparison
+    /// Without the opening and closing words' "/" markers, so the text reads plainly.
+    static func plain(_ options: Options = Options()) -> Options {
+        var options = options
+        options.uniqueBeginning.enabled = false
+        options.uniqueEnding.enabled = false
+        return options
+    }
+
+    @Test func afterEachWordByDefault() {
+        let runs = Documents(comparison: Self.comparison, options: Self.plain()).verse(0)
+        let text = runs.map(\.text).joined()
+        #expect(text.hasPrefix("Alpha beta[Test 1:2] gamma[Test 1:2, Test 1:3]"), "\(text)")
+    }
+
+    @Test func gatheredAtTheEndOfTheVerse() {
+        var options = Self.plain()
+        options.referencePlacement = .endOfVerse
+        let runs = Documents(comparison: Self.comparison, options: options).verse(0)
+        #expect(runs.map(\.text).joined() == "Alpha beta gamma. [beta: Test 1:2; gamma: Test 1:2, Test 1:3]")
+        #expect(runs.compactMap(\.target) == [1, 1, 2], "the gathered references still link")
+        #expect(runs.first { $0.text == "beta: " }?.italic == true)
+    }
+
+    @Test func phrasesAreNamedWhole() {
+        var options = Self.plain(.phrasesInText)
+        options.referencePlacement = .endOfVerse
+        let runs = Documents(comparison: Comparison(PhraseComparisonTests.verses, unit: .longestPhrases()), options: options).verse(0)
+        #expect(runs.map(\.text).joined().hasSuffix("[In the beginning: Test 1:2; the Word: Test 1:3]"), "\(runs.map(\.text).joined())")
     }
 }

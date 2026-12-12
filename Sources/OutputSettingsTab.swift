@@ -5,9 +5,11 @@ import AppKit
 extension SettingsInspector {
     /// The file: its format, page and font, and the flash cards' sides.
     @ViewBuilder var outputTab: some View {
+        ExportConfigurationSummary(model: model)
+        Divider()
         SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
         Divider()
-        SettingsSection("Verse numbers & Psalm", isExpanded: $verseLabelsOpen) { verseLabelsSection }
+        SettingsSection("References & Numbering", isExpanded: $verseLabelsOpen) { verseLabelsSection }
         if makingCards {
             Divider()
             SettingsSection("Flash cards", summary: flashcardSummary, isExpanded: $flashcardsOpen) {
@@ -36,7 +38,7 @@ extension SettingsInspector {
 
     var formatSummary: String {
         var parts = model.format == .anki ? [model.filename, model.format.rawValue] : [model.format.rawValue]
-        if model.format == .pdf { parts.append(model.options.customPage ? "Custom page" : "Letter") }
+        if model.format == .pdf { parts.append(model.options.usesCustomPage ? "Custom page" : "Letter") }
         return parts.joined(separator: " · ")
     }
 
@@ -64,7 +66,7 @@ extension SettingsInspector {
             if !verses {
                 // What the index lists. Choosing phrases finds them for the index even when the Marking tab
                 // doesn't mark them, as flash-card phrase sides do.
-                Picker("Index of", selection: $model.options.concordanceOfPhrases) {
+                Picker("Index entries", selection: $model.options.concordanceOfPhrases) {
                     Text("Words").tag(false)
                     Text("Shared phrases").tag(true)
                 }
@@ -83,15 +85,28 @@ extension SettingsInspector {
                     .help("The shortest shared phrase the index lists. The same setting as Marking → Shared phrases.")
                 }
             }
+            if verses {
+                Toggle(isOn: $model.options.titlePage) {
+                    Label(makingCards ? "Title card with a key" : "Title page with a key", systemImage: "list.bullet.below.rectangle")
+                }
+                    .help(makingCards
+                          ? "Adds a first card: the title and the verses covered on the front, and a key to the colors, underlines and references on the back."
+                          : "Starts with a page of its own: the title, the verses covered, and a key to the colors, underlines and references. The verses begin on the next page.")
+                if model.options.titlePage {
+                    TextField("Title", text: $model.options.title, prompt: Text(Options.defaultTitle))
+                        .padding(.leading, 20)
+                        .help("The title at the top of the \(makingCards ? "title card" : "title page").")
+                }
+            }
             if model.format == .html { htmlPreviewControl }
             if model.format == .pdf {
                 PDFFontPicker(font: $model.options.pdfFont)
-                Picker("Page size", selection: $model.options.customPage) {
+                Picker("Page size", selection: customPageBinding) {
                     Text("Letter").tag(false)
                     Text("Custom").tag(true)
                 }
                 .fixedSize()
-                if model.options.customPage {
+                if model.options.usesCustomPage {
                     HStack {
                         TextField("Width", value: $model.options.width, format: .number).frame(width: 55)
                         Text("×")
@@ -107,18 +122,38 @@ extension SettingsInspector {
         }
     }
 
+    private var customPageBinding: Binding<Bool> {
+        makingCards ? $model.options.flashcardCustomPage : $model.options.customPage
+    }
+
     /// Verse numbering and how Psalms are named.
     @ViewBuilder var verseLabelsSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             if verses {
-                Toggle("Number verses and flash cards (1. 2. 3.)", isOn: $model.options.numberVerses)
+                Toggle("Number verses and cards (1. 2. 3.)", isOn: $model.options.numberVerses)
                     .help("Puts 1., 2., 3. before each verse in the order of your list, and before each flash card's front.")
                 if model.options.numberVerses {
                     Toggle("Bold numbers", isOn: $model.options.boldNumbers).padding(.leading, 20)
                 }
             }
-            Toggle("Write “Psalm 23:1”, not “Psalms 23:1”", isOn: $model.options.singularPsalm)
+            Toggle("Use singular “Psalm” in references", isOn: $model.options.singularPsalm)
                 .help("Uses the singular “Psalm” in verse references and cross-references.")
+            Picker("Book name style", selection: $model.options.bookNameDisplay) {
+                ForEach(BookNameDisplay.allCases) { Text($0.displayName).tag($0) }
+            }
+            .help("Controls book names in verse references and cross-references throughout every export format.")
+            if model.options.bookNameDisplay == .maximum {
+                LabeledContent("Maximum letters per book name") {
+                    HStack(spacing: 6) {
+                        TextField("Maximum letters per book name", value: $model.options.bookNameMaxLetters, format: .number)
+                            .frame(width: 46)
+                            .multilineTextAlignment(.trailing)
+                        Stepper("Maximum letters per book name", value: $model.options.bookNameMaxLetters, in: 1...30)
+                            .labelsHidden()
+                    }
+                }
+                .help("Limits letters in the book name. A leading number, as in “1 Corinthians,” is preserved.")
+            }
         }
     }
 
@@ -134,7 +169,7 @@ extension SettingsInspector {
             }
         }
         if model.options.backgroundImage != nil || (flashcards && !model.options.sameBackgroundBothSides && model.options.backBackgroundImage != nil) {
-            Picker("Image size", selection: $model.options.backgroundFit) {
+            Picker("Background image sizing", selection: $model.options.backgroundFit) {
                 ForEach(BackgroundFit.allCases) { Text($0.rawValue).tag($0) }
             }
             .fixedSize()
@@ -147,7 +182,7 @@ extension SettingsInspector {
 
     /// A shadow behind the PDF text to keep it readable over background images.
     @ViewBuilder var textShadowControls: some View {
-        Toggle("Text shadow (easier to read over a background)", isOn: $model.options.textShadow)
+        Toggle("Add text shadow", isOn: $model.options.textShadow)
         if model.options.textShadow {
             HStack {
                 Picker("Shadow color", selection: $model.options.shadowColorMode) {
@@ -218,7 +253,7 @@ extension SettingsInspector {
     /// a build without it previews styled text and shows no choice, since the user can't change that.
     @ViewBuilder var htmlPreviewControl: some View {
         if HTMLPreviewMode.webPagesAvailable {
-            Picker("Preview", selection: $htmlPreviewMode) {
+            Picker("HTML preview style", selection: $htmlPreviewMode) {
                 ForEach(HTMLPreviewMode.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -236,5 +271,46 @@ extension SettingsInspector {
             }
         }
         .fixedSize()
+    }
+}
+
+struct ExportConfigurationSummary: View {
+    @Bindable var model: AppModel
+
+    private var detail: String {
+        switch model.content {
+        case .verses:
+            return "Marked verses as \(model.format.rawValue)"
+        case .flashcards:
+            return "Front: \(model.options.cardFrontContent.rawValue) · Back: \(model.options.cardBackContent.rawValue)"
+        case .concordance:
+            return model.options.concordanceOfPhrases ? "Shared-phrase index as \(model.format.rawValue)" : "Word index as \(model.format.rawValue)"
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "doc.text")
+                .foregroundStyle(.tint)
+                .font(.title3)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Exporting \(model.content.shortName)").font(.headline)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(model.format.rawValue)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(.quaternary, in: Capsule())
+        }
+        .padding(12)
+        .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(Color.accentColor.opacity(0.16), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

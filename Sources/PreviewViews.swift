@@ -4,6 +4,7 @@ import AppKit
 /// The middle of the window: a key to the markings, page-fit warnings, the preview, and a status bar.
 struct PreviewColumn: View {
     @Bindable var model: AppModel
+    @AppStorage(AppModel.Key.section("markingKeyPreview")) private var markingKeyExpanded = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -11,13 +12,30 @@ struct PreviewColumn: View {
                 ListChangedBar(model: model)
                 Divider()
             }
-            let key = MarkingKey(options: model.options, content: model.content, unit: model.comparison?.unit ?? .words, format: model.format)
+            let key = MarkingKey(options: model.options, content: model.content, unit: model.comparison?.unit ?? .words, format: model.format,
+                                 sampleReference: model.sampleReference)
             if model.showsComparison && key.isShown {
-                key
+                DisclosureGroup(isExpanded: $markingKeyExpanded) {
+                    key.padding(.top, 2)
+                } label: {
+                    Label("Marking key", systemImage: "list.bullet.below.rectangle")
+                        .font(.callout.weight(.medium))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.accentColor.opacity(0.055))
                 Divider()
             }
             if model.findShown && model.canFind {
                 FindBar(model: model)
+                Divider()
+            }
+            if model.content == .concordance && model.showsComparison && model.format != .csv {
+                IndexBar(model: model)
+                Divider()
+            }
+            if let study = model.studiedWord, model.showsComparison {
+                StudyBar(model: model, study: study)
                 Divider()
             }
             MessagesView(model: model)
@@ -38,6 +56,8 @@ struct MarkingKey: View {
     let content: ExportContent
     var unit = ComparisonUnit.words
     var format = ExportKind.html
+    /// A verse of the compared list, to show what a reference looks like ("Psalm 5:1"); nil before comparing.
+    var sampleReference: String? = nil
 
     /// Whether the comparison found shared phrases, so they're marked alongside (or instead of) words.
     private var phrases: Bool { unit != .words && options.markPhrases }
@@ -67,8 +87,10 @@ struct MarkingKey: View {
 
     var body: some View {
         FlowLayout(horizontalSpacing: 14, verticalSpacing: 4) {
+            // The key's symbol, as on the title page setting.
+            Image(systemName: "list.bullet.below.rectangle").foregroundStyle(.secondary)
             if showsWords {
-                keyGroup("Words:", wordCounts, colored: options.useColors, highlight: options.colorStyle == .highlight, markers: options.countMarkers, underline: "double")
+                keyGroup("Word frequency:", wordCounts, colored: options.useColors, highlight: options.colorStyle == .highlight, markers: options.countMarkers, underline: "double")
             }
             if showsPhrases {
                 keyGroup("Shared phrases:", phraseCounts, colored: options.useColors, highlight: options.phraseMarking.colorStyle == .highlight,
@@ -76,11 +98,11 @@ struct MarkingKey: View {
             }
             if content.showsVerses {
                 if options.uniqueBeginning.enabled {
-                    uniqueSample("unique beginning", options.uniqueBeginning, markerFirst: false)
+                    uniqueSample("opening words", options.uniqueBeginning, markerFirst: false)
                         .help("The opening words that set a verse apart from the others.")
                 }
                 if options.uniqueEnding.enabled {
-                    uniqueSample("unique ending", options.effectiveUniqueEnding, markerFirst: true)
+                    uniqueSample("closing words", options.effectiveUniqueEnding, markerFirst: true)
                         .help("The closing words that set a verse apart from the others.")
                 }
                 // With every count's color box unchecked, references are hidden too unless the user keeps them.
@@ -89,11 +111,19 @@ struct MarkingKey: View {
                 let wordReferences = options.markWords && options.showWordReferences && (anyWordColor || !options.referencesOnlyForColoredWords)
                 let phraseReferences = phrases && p.showReferences && (anyPhraseColor || !p.referencesOnlyForColored)
                 if wordReferences || phraseReferences {
+                    let reference = sampleReference ?? "John 3:16"
                     HStack(spacing: 3) {
-                        Text("word")
-                        Text("[John 3:16]").font(.caption2).foregroundStyle(.secondary).baselineOffset(-3)
+                        if options.referencePlacement == .endOfVerse {
+                            Text("verse.")
+                            Text("[word: \(reference)]").font(.caption2).foregroundStyle(.secondary).baselineOffset(-3)
+                        } else {
+                            Text("word")
+                            Text("[\(reference)]").font(.caption2).foregroundStyle(.secondary).baselineOffset(-3)
+                        }
                     }
-                    .help("Counted words and shared phrases list the other verses they appear in.")
+                    .help(options.referencePlacement == .endOfVerse
+                          ? "The other verses each counted word or shared phrase appears in are listed after the verse."
+                          : "Counted words and shared phrases list the other verses they appear in.")
                 }
                 // Lists sharing a color are shown together: "Place Names + Names of People".
                 ForEach(listGroups, id: \.names) { group in
@@ -264,6 +294,7 @@ struct MessagesView: View {
             Label(model.error, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red).textSelection(.enabled).padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.red.opacity(0.08))
         }
         if let note = model.previewNote {
             HStack(spacing: 6) {
@@ -272,10 +303,13 @@ struct MessagesView: View {
             }
             .font(.callout).foregroundStyle(.secondary).padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.accentColor.opacity(0.06))
         }
         if !model.warnings.isEmpty {
             Label("These verses take more than one page: " + model.warnings.joined(separator: ", ") + ". Spanning pages is allowed, so export is available.", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange).textSelection(.enabled).padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.08))
         }
     }
 }
@@ -291,7 +325,7 @@ struct ListChangedBar: View {
             Text("The verse list has changed. The preview shows the last comparison.")
                 .lineLimit(2)
             Spacer(minLength: 8)
-            Button("Go Back to Compared List", action: model.restoreComparedList)
+            Button("Restore Compared List", action: model.restoreComparedList)
                 .disabled(!model.canRestoreComparedList)
                 .help("Put back the verse list as it was last compared, discarding your edits since.")
             Button("Compare Now", action: model.compare)
@@ -300,6 +334,7 @@ struct ListChangedBar: View {
         .font(.callout)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+        .background(Color.orange.opacity(0.08))
         .help("Compare the list (⌘↩) to update the preview. Turn on “Compare automatically” under the verse list to update it as you type.")
     }
 }
@@ -316,7 +351,7 @@ struct PreviewPane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.comparison == nil {
             ContentUnavailableView {
-                Label("No verses compared yet", systemImage: "text.magnifyingglass")
+                Label("No verses compared yet", systemImage: "book.pages")
             } description: {
                 VStack(spacing: 12) {
                     Text("Enter references in the verse list (or drop a text file of them there), then compare them (⌘↩). For example, with your current marking settings:")
@@ -325,6 +360,15 @@ struct PreviewPane: View {
             } actions: {
                 Button("Compare Verses", action: model.compare)
                     .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                // Or start from an example list, which replaces the verse list.
+                Text("Or try an example:").foregroundStyle(.secondary).padding(.top, 8)
+                HStack {
+                    ForEach(AppModel.examples, id: \.title) { example in
+                        Button(example.title) { model.useExample(example.list) }
+                            .help(example.list.replacingOccurrences(of: "\n", with: ", "))
+                    }
+                }
+                .disabled(model.busy)
             }
         } else if model.input != model.comparedInput && !model.showsComparison {
             // Comparing the edited list automatically (otherwise the last comparison stays on screen).
@@ -334,22 +378,123 @@ struct PreviewPane: View {
             // Each preview carries out Go to Verse, Back and Find, and reports how a search went.
             let request = model.previewRequest
             let report: (String) -> Void = { [model] status in Task { @MainActor in model.findStatus = status } }
+            // Clicking a word shows how often the list uses it and where.
+            let study: (String, Int?) -> Void = { [model] word, verse in model.study(word, inVerse: verse) }
+            // In a word index, a clicked reference opens its verse among the verses.
+            let openVerse: ((Int) -> Void)? = model.content == .concordance ? { [model] index in model.openVerseFromIndex(index) } : nil
             switch model.format {
-            case .pdf: PDFPreview(data: model.pdfData, zoom: zoom, anchors: model.pdfAnchors, request: request, report: report)
+            case .pdf: PDFPreview(data: model.pdfData, zoom: zoom, anchors: model.pdfAnchors, request: request, report: report, study: study)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The CSV concordance is previewed as its text.
-            case .rtf, .csv: RichPreview(text: model.richText, zoom: zoom, request: request, report: report)
+            case .rtf, .csv: RichPreview(text: model.richText, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .anki: ScrollView { CardPreview(model: model).frame(maxWidth: .infinity, alignment: .leading) }
             case .html:
                 switch HTMLPreviewMode.effective(htmlPreviewMode) {
-                case .webPage: HTMLPreview(html: model.html, zoom: zoom, request: request, report: report)
+                case .webPage: HTMLPreview(html: model.html, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .styledText: RichPreview(text: model.htmlStyled, zoom: zoom, request: request, report: report)
+                case .styledText: RichPreview(text: model.htmlStyled, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
+    }
+}
+
+/// A word clicked in the preview: how many times the list uses it and the verses it's in, each a link
+/// to that verse, with a button to find it through the preview. Esc or the close button hides it.
+struct StudyBar: View {
+    @Bindable var model: AppModel
+    let study: WordStudy
+    /// More verses than this are summarized, so a common word doesn't fill the window.
+    private static let listed = 30
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "character.magnify").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("“\(study.word)” is used \(times(study.count)) in \(verses(study.verses.count)) of the \(model.comparison?.verses.count ?? 0) compared")
+                    .fontWeight(.medium)
+                    .textSelection(.enabled)
+                FlowLayout(horizontalSpacing: 10, verticalSpacing: 2) {
+                    ForEach(study.verses.prefix(Self.listed), id: \.index) { verse in
+                        if verse.index == study.clickedIn {
+                            Text(verse.reference).foregroundStyle(.secondary)
+                                .help("The verse you clicked in")
+                        } else if model.canGoToVerse && (model.comparison?.shown.contains(verse.index) ?? false) {
+                            Button(verse.reference) { model.goToVerse(verse.index) }
+                                .buttonStyle(.link)
+                                .help("Go to \(verse.reference) in the preview")
+                        } else {
+                            Text(verse.reference)
+                        }
+                    }
+                    if study.verses.count > Self.listed {
+                        Text("and \(study.verses.count - Self.listed) more").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Button("Find in Preview") { model.findStudiedWord() }
+                .disabled(!model.canFind)
+                .help("Step through “\(study.word)” in the preview (⌘G for the next)")
+            Button { model.studiedWord = nil } label: { Label("Close", systemImage: "xmark.circle.fill") }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
+                .help("Close (Esc)")
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.accentColor.opacity(0.06))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("About the word \(study.word)")
+    }
+
+    private func times(_ count: Int) -> String { count == 1 ? "once" : count == 2 ? "twice" : "\(count) times" }
+    private func verses(_ count: Int) -> String { count == 1 ? "1 verse" : "\(count) verses" }
+}
+
+/// Above the word index: a filter that narrows it (the export too) and the letters, to jump to each
+/// section. In the HTML and RTF previews a reference opens its verse.
+struct IndexBar: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "line.3.horizontal.decrease.circle").foregroundStyle(.secondary)
+                TextField(model.options.concordanceOfPhrases ? "Show phrases containing…" : "Show words containing…", text: $model.options.concordanceFilter)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+                    .help("Lists only the entries containing this, in the preview and in what you export or print. Clear it to list them all.")
+                if !model.options.concordanceFilter.isEmpty {
+                    Button("Clear") { model.options.concordanceFilter = "" }
+                }
+                Spacer(minLength: 8)
+                if model.indexIsClickable {
+                    Text("Click a reference to see its verse").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            // The letters with entries; each scrolls the index to its section.
+            if model.indexIsClickable && model.indexSections.count > 1 {
+                FlowLayout(horizontalSpacing: 2, verticalSpacing: 2) {
+                    ForEach(Array(model.indexSections.enumerated()), id: \.offset) { number, title in
+                        Button(title) { model.goToIndexSection(number) }
+                            .buttonStyle(.borderless)
+                            .font(.callout.monospaced())
+                            .frame(minWidth: 16)
+                            .help("Go to \(title)")
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Index letters")
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 }
 
@@ -517,7 +662,7 @@ struct CardPreview: View {
 
                         Spacer()
 
-                        Picker("Card sides", selection: $shownSides) {
+                        Picker("Previewed sides", selection: $shownSides) {
                             ForEach(ShownSides.allCases) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
@@ -564,18 +709,23 @@ struct CardSidePreview: View {
     @AppStorage(AppModel.Key.previewZoom) private var zoom = 1.0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
             RichPreview(text: text, zoom: zoom)
                 .frame(minWidth: 220, minHeight: 190)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(.separator, lineWidth: 1)
-                }
         }
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(.separator.opacity(0.75), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.09), radius: 5, y: 2)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

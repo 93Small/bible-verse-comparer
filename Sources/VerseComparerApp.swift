@@ -13,7 +13,10 @@ import AppKit
                 // View → Show/Hide Sidebar (the verse list) and Show/Hide Settings.
                 SidebarCommands()
                 SettingsPanelCommands()
+                HelpCommands()
             }
+        Window("Bible Verse Comparer Help", id: "help") { HelpView() }
+            .defaultSize(width: 820, height: 600)
     }
 }
 
@@ -33,10 +36,10 @@ private struct AppMenuCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Open List…") { model?.openList() }
+            Button("Open Verse List…", systemImage: "folder") { model?.openList() }
                 .keyboardShortcut("o", modifiers: .command)
                 .disabled(model == nil)
-            Menu("Open Recent List") {
+            Menu("Open Recent Verse List", systemImage: "clock.arrow.circlepath") {
                 ForEach(model?.recentLists ?? []) { list in
                     Button(list.name) { model?.openRecentList(list) }
                 }
@@ -47,26 +50,32 @@ private struct AppMenuCommands: Commands {
             }
             .disabled(model?.recentLists.isEmpty ?? true)
             Divider()
-            Button("Save List") { model?.saveList() }
+            Button("Save Verse List", systemImage: "square.and.arrow.down") { model?.saveList() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model == nil)
-            Button("Save List As…") { model?.saveListAs() }
+            Button("Save Verse List As…") { model?.saveListAs() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(model == nil)
             Divider()
-            Button("Choose Bible Folder…") { model?.chooseBible() }
+            Button("Choose Bible Folder…", systemImage: "books.vertical") { model?.chooseBible() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model == nil || model?.busy == true)
             Button("Use Built-in KJV") { model?.useBundledBible() }
                 .disabled(model == nil || model?.busy == true || model?.usingBundledBible == true)
         }
+        // File → Print… prints what's shown, laid out as its PDF.
+        CommandGroup(replacing: .printItem) {
+            Button("Print…", systemImage: "printer") { model?.print() }
+                .keyboardShortcut("p", modifiers: .command)
+                .disabled(model?.ready != true || model?.busy == true)
+        }
         CommandGroup(after: .appSettings) {
-            Button("Restore Default Settings…") {
+            Button("Reset All Settings…") {
                 guard let model else { return }
                 let alert = NSAlert()
-                alert.messageText = "Restore default settings?"
-                alert.informativeText = "This resets all export, flash-card, page-design, marking and cross-reference options, the export format and file name, what's marked (words, shared phrases), the verse limit, automatic comparing, which panels are shown, and which settings sections are open. Your verse list and word lists are kept."
-                alert.addButton(withTitle: "Restore Defaults")
+                alert.messageText = "Reset all settings?"
+                alert.informativeText = "This resets all export, flash-card, page-design, marking and cross-reference options, the export format and file name, what's marked (words, shared phrases), the verse limit, automatic comparing, which panels are shown, and which settings sections are open. Your verse list and word lists are kept. The marking and export options can be put back with Edit → Undo."
+                alert.addButton(withTitle: "Reset Settings")
                 alert.addButton(withTitle: "Cancel")
                 if alert.runModal() == .alertFirstButtonReturn { model.restoreDefaults() }
             }
@@ -74,15 +83,21 @@ private struct AppMenuCommands: Commands {
         }
         // Every toolbar action is also a menu command, with its keyboard shortcut.
         CommandMenu("Verses") {
-            Button("Compare Verses") { model?.compare() }
+            Button("Compare Verses", systemImage: "arrow.left.arrow.right") { model?.compare() }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(model == nil || model?.busy == true)
-            Button("Go Back to Compared List") { model?.restoreComparedList() }
+            Button("Restore Compared List") { model?.restoreComparedList() }
                 .disabled(model?.canRestoreComparedList != true)
             Toggle("Compare Automatically", isOn: Binding(get: { model?.autoCompare ?? false }, set: { model?.autoCompare = $0 }))
                 .disabled(model == nil)
+            Menu("Examples", systemImage: "sparkles") {
+                ForEach(AppModel.examples, id: \.title) { example in
+                    Button(example.title) { model?.useExample(example.list) }
+                }
+            }
+            .disabled(model == nil || model?.busy == true)
             Divider()
-            Button("Export \(model?.format.rawValue ?? "")…") { model?.export() }
+            Button("Export \(model?.format.rawValue ?? "")…", systemImage: "square.and.arrow.up") { model?.export() }
                 .keyboardShortcut("e", modifiers: .command)
                 .disabled(model?.ready != true)
         }
@@ -97,7 +112,7 @@ private struct NavigationCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
             Divider()
-            Button("Find in Preview…") { model?.showFind() }
+            Button("Find in Preview…", systemImage: "magnifyingglass") { model?.showFind() }
                 .keyboardShortcut("f", modifiers: .command)
                 .disabled(model?.canFind != true)
             Button("Find Next") { model?.findNext() }
@@ -110,7 +125,9 @@ private struct NavigationCommands: Commands {
         CommandMenu("Output") {
             // Contents ⌥⌘1–3, then the formats of the chosen contents ⌃⌘1–4.
             ForEach(Array(ExportContent.allCases.enumerated()), id: \.element) { number, choice in
-                Toggle(choice.rawValue, isOn: Binding(get: { model?.content == choice }, set: { if $0 { model?.content = choice } }))
+                Toggle(isOn: Binding(get: { model?.content == choice }, set: { if $0 { model?.content = choice } })) {
+                    Label(choice.rawValue, systemImage: choice.systemImage)
+                }
                     .keyboardShortcut(KeyEquivalent(Character("\(number + 1)")), modifiers: [.option, .command])
                     .disabled(model == nil)
             }
@@ -121,12 +138,24 @@ private struct NavigationCommands: Commands {
             }
         }
         CommandMenu("Go") {
-            Button("Go to Verse…") { model?.showingGoToVerse = true }
+            Button("Go to Verse…", systemImage: "arrow.turn.down.right") { model?.showingGoToVerse = true }
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(model?.canGoToVerse != true)
-            Button("Back") { model?.goBack() }
+            Button("Back", systemImage: "chevron.backward") { model?.goBack() }
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(model?.canGoToVerse != true || model?.format == .anki)
+        }
+    }
+}
+
+/// Help → Bible Verse Comparer Help (⌘?), in place of the standard item that looks for a help book.
+private struct HelpCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .help) {
+            Button("Bible Verse Comparer Help", systemImage: "questionmark.circle") { openWindow(id: "help") }
+                .keyboardShortcut("?", modifiers: .command)
         }
     }
 }
@@ -144,19 +173,19 @@ private struct SettingsPanelCommands: Commands {
                 .keyboardShortcut("i", modifiers: [.control, .command])
             // Each settings tab, shown (with the settings panel if it's hidden) by ⌘1, ⌘2, ⌘3.
             ForEach(Array(SettingsTab.allCases.enumerated()), id: \.element) { number, choice in
-                Button("\(choice.rawValue) Settings") { tab = choice; settingsShown = true }
+                Button(choice.settingsMenuLabel) { tab = choice; settingsShown = true }
                     .keyboardShortcut(KeyEquivalent(Character("\(number + 1)")), modifiers: .command)
             }
             // Zooming the preview only changes how it's shown; exports keep the sizes set in the settings.
             Divider()
-            Button("Actual Size") { previewZoom = 1 }
+            Button("Actual Size", systemImage: "1.magnifyingglass") { previewZoom = 1 }
                 .keyboardShortcut("0", modifiers: .command)
                 .disabled(previewZoom == 1)
-            Button("Zoom In") { previewZoom = AppModel.previewZoom(from: previewZoom, larger: true) }
+            Button("Zoom In", systemImage: "plus.magnifyingglass") { previewZoom = AppModel.previewZoom(from: previewZoom, larger: true) }
                 // ⌘= (the + key without Shift), as in other Mac apps.
                 .keyboardShortcut("=", modifiers: .command)
                 .disabled(previewZoom >= AppModel.previewZoomSteps.last!)
-            Button("Zoom Out") { previewZoom = AppModel.previewZoom(from: previewZoom, larger: false) }
+            Button("Zoom Out", systemImage: "minus.magnifyingglass") { previewZoom = AppModel.previewZoom(from: previewZoom, larger: false) }
                 .keyboardShortcut("-", modifiers: .command)
                 .disabled(previewZoom <= AppModel.previewZoomSteps.first!)
         }

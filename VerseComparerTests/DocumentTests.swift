@@ -31,6 +31,25 @@ struct DocumentTests {
         #expect(html.contains("&lt;"))
     }
 
+    @Test func bookNamesCanUseShortestAbbreviations() {
+        var options = Options()
+        options.bookNameDisplay = .shortest
+
+        #expect(options.reference(for: Verse(book: "John", chapter: 3, number: 16, text: "")) == "Jn 3:16")
+        #expect(options.reference(for: Verse(book: "1 Corinthians", chapter: 13, number: 4, text: "")) == "1 Cor 13:4")
+        #expect(options.reference(for: Verse(book: "Psalms", chapter: 23, number: 1, text: "")) == "Ps 23:1")
+    }
+
+    @Test func bookNamesCanUseAFixedMaximumLetterCount() {
+        var options = Options()
+        options.bookNameDisplay = .maximum
+        options.bookNameMaxLetters = 4
+
+        #expect(options.reference(for: Verse(book: "Philippians", chapter: 4, number: 13, text: "")) == "Phil 4:13")
+        #expect(options.reference(for: Verse(book: "1 Corinthians", chapter: 13, number: 4, text: "")) == "1 Cori 13:4")
+        #expect(options.reference(for: Verse(book: "Psalms", chapter: 23, number: 1, text: "")) == "Psal 23:1")
+    }
+
     @Test func rtfHasLinks() {
         let rtf = String(decoding: Documents(comparison: Self.pair, options: Self.linkedOptions).rtf(), as: UTF8.self)
         #expect(rtf.contains("HYPERLINK"))
@@ -40,6 +59,15 @@ struct DocumentTests {
     @Test func pdfFitsOnOnePage() throws {
         let pdf = try Documents(comparison: Self.pair, options: Self.linkedOptions).pdf()
         #expect(PDFDocument(data: pdf.data)?.pageCount == 1)
+    }
+
+    @Test func flashcardsDefaultToCustomCardSizeWhileVersesDefaultToLetter() {
+        var options = Options()
+        #expect(options.pageSize == CGSize(width: 612, height: 792))
+
+        options.flashcards = true
+        #expect(options.usesCustomPage)
+        #expect(options.pageSize == CGSize(width: 360, height: 216))
     }
 
     @Test func flashcardsHaveTwoPagesPerVerse() throws {
@@ -364,5 +392,101 @@ struct PDFFontTests {
     @Test func savedWithoutAFontMeansTimes() throws {
         let saved = try #require(Options.decodingWithDefaults(from: Data(#"{"pdfSize": 14}"#.utf8)))
         #expect(saved.pdfFont == Options.defaultPDFFont)
+    }
+}
+
+@Suite("Title page with a key")
+struct TitlePageTests {
+    /// Psalm 23:1–3 and John 3:16: two ranges.
+    static let comparison = Comparison([
+        Verse(book: "Psalms", chapter: 23, number: 1, text: "The LORD is my shepherd; I shall not want."),
+        Verse(book: "Psalms", chapter: 23, number: 2, text: "He maketh me to lie down in green pastures."),
+        Verse(book: "Psalms", chapter: 23, number: 3, text: "He restoreth my soul."),
+        Verse(book: "John", chapter: 3, number: 16, text: "For God so loved the world."),
+    ])
+    static var options: Options {
+        var options = Options()
+        options.titlePage = true
+        options.title = "Shepherd verses"
+        return options
+    }
+
+    @Test func summaryListsRanges() {
+        #expect(Documents(comparison: Self.comparison, options: Self.options).titleSummary() == "4 verses: Psalm 23:1–3; John 3:16")
+    }
+
+    @Test func keyExplainsWhatIsMarked() {
+        let lines = Documents(comparison: Self.comparison, options: Self.options).keyLines().map { $0.map(\.text).joined() }
+        #expect(lines.count == 4, "\(lines)")
+        #expect(lines[0].hasPrefix("Words used once · twice · three times"))
+        #expect(lines[1].hasPrefix("Opening words /"))
+        #expect(lines[2].hasPrefix("/ Closing words"))
+        #expect(lines[3].hasPrefix("word[Psalm 23:2]"))
+        // The samples are marked as the verses are: "once" in the once color.
+        let once = Documents(comparison: Self.comparison, options: Self.options).keyLines()[0].first { $0.text == "once" }
+        #expect(once?.color == .blue)
+    }
+
+    @Test func keyFollowsTheSettings() {
+        var options = Self.options
+        options.markWords = false
+        options.uniqueEnding.enabled = false
+        options.referencePlacement = .endOfVerse
+        let lines = Documents(comparison: Self.comparison, options: options).keyLines().map { $0.map(\.text).joined() }
+        #expect(lines.count == 1, "\(lines)")
+        #expect(lines[0].hasPrefix("Opening words"))
+    }
+
+    @Test func htmlStartsWithTheTitlePage() {
+        var options = Self.options
+        options.countMarkers = true
+        let html = String(decoding: Documents(comparison: Self.comparison, options: options).html(), as: UTF8.self)
+        #expect(html.contains("<h1>Shepherd verses</h1>"))
+        #expect(html.contains("<title>Shepherd verses</title>"))
+        #expect(html.contains("page-break-after:always"))
+        #expect(!html.contains("class=\"legend\""), "the title page's key replaces the short one")
+        #expect(html.range(of: "Shepherd verses</h1>")!.lowerBound < html.range(of: "id=\"verse-0\"")!.lowerBound)
+    }
+
+    @Test func blankTitleUsesTheDefault() {
+        var options = Self.options
+        options.title = "  "
+        #expect(Documents(comparison: Self.comparison, options: options).title == Options.defaultTitle)
+    }
+
+    @Test func rtfHasATitleAndPageBreak() {
+        let rtf = String(decoding: Documents(comparison: Self.comparison, options: Self.options).rtf(), as: UTF8.self)
+        #expect(rtf.contains("Shepherd verses"))
+        #expect(rtf.contains("\\page"))
+    }
+
+    @Test func pdfVersesStartOnTheNextPage() throws {
+        let without = try #require(PDFDocument(data: try Documents(comparison: Self.comparison, options: Options()).pdf().data))
+        let with = try #require(PDFDocument(data: try Documents(comparison: Self.comparison, options: Self.options).pdf().data))
+        #expect(with.pageCount == without.pageCount + 1)
+        #expect(with.page(at: 0)?.string?.contains("Shepherd verses") == true)
+        #expect(with.page(at: 1)?.string?.contains("Psalm 23:1") == true)
+    }
+
+    @Test func flashcardsStartWithATitleCard() throws {
+        var options = Self.options
+        options.flashcards = true; options.customPage = true; options.width = 5; options.height = 3
+        let document = try #require(PDFDocument(data: try Documents(comparison: Self.comparison, options: options).pdf().data))
+        #expect(document.pageCount == 2 + 4 * 2)
+        #expect(document.page(at: 0)?.string?.contains("Shepherd verses") == true)
+        #expect(document.page(at: 1)?.string?.contains("Key") == true)
+        // The key's lines are lines of their own.
+        #expect((document.page(at: 1)?.string?.components(separatedBy: .newlines).count ?? 0) >= 4)
+    }
+
+    @Test func cardBacksListingSeveralVersesBreakLines() throws {
+        // Two verses share "Shared words", so a word card's back lists both, each on its own line.
+        var options = Options()
+        options.flashcards = true; options.customPage = true; options.width = 5; options.height = 3
+        options.cardFrontContent = .words; options.cardBackContent = .verseText
+        options.cardWordCounts = CardWordCounts(2)
+        let document = try #require(PDFDocument(data: try Documents(comparison: DocumentTests.pair, options: options).pdf().data))
+        let back = try #require(document.page(at: 1)?.string)
+        #expect(back.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count >= 2, "\(back)")
     }
 }

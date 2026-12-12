@@ -127,3 +127,47 @@ struct BibleTests {
         #expect(selection.verses.map(\.reference) == ["Psalms 23:1", "John 3:16", "2 Kings 2:11"])
     }
 }
+
+@Suite("Book name completion")
+@MainActor
+struct BookCompletionTests {
+    @Test(arguments: [
+        ("Jo", ["Job", "Joel", "John", "Jonah", "Joshua"]),
+        ("1 Jo", ["1 John"]),
+        ("First Jo", ["1 John"]),
+        ("Jn", ["John"]),
+        ("Song of S", ["Song of Solomon"]),
+        ("Phil", ["Philemon", "Philippians"]),
+        ("Hez", []),
+    ])
+    func completesBookNames(typed: String, expected: [String]) {
+        #expect(bundledBible.completions(for: typed) == expected)
+    }
+
+    /// The editor finds the partly typed name before the insertion point.
+    @Test(arguments: [
+        ("Jo", "Jo"), ("John 3:16\n1 Co", "1 Co"), ("- Ro", "Ro"), ("2. Ps", "Ps"), ("Gen 1:1; Ex", "Ex"),
+        ("Song of S", "Song of S"), ("John 3", nil), ("John 3:1", nil), ("", nil),
+    ] as [(String, String?)])
+    func findsThePartlyTypedName(text: String, expected: String?) {
+        let view = VerseListEditor.TextView()
+        view.string = text
+        view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        let range = view.bookNameRange()
+        #expect(range.map { (text as NSString).substring(with: $0) } == expected)
+    }
+}
+
+@Suite("What each line of the verse list selects")
+struct LineNoteTests {
+    @Test func eachLineGetsItsCountOrProblem() {
+        let notes = AppModel.lineNotes("Ps 23\n\nJohn 3:16-17\nPs 23:1\nJo 1:1\nJohn 3:16-18", in: bundledBible)
+        #expect(notes[0] == AppModel.LineNote(text: "6 verses", problem: false))
+        #expect(notes[1] == nil, "blank lines have no note")
+        #expect(notes[2]?.text == "2 verses")
+        #expect(notes[3]?.text == "already listed")
+        #expect(notes[4]?.problem == true)
+        #expect(notes[4]?.text.hasPrefix("⚠︎ “Jo” could be") == true, "\(notes[4]?.text ?? "")")
+        #expect(notes[5]?.text == "1 new of 3")
+    }
+}

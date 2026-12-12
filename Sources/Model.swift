@@ -1,6 +1,15 @@
 import Foundation
 import AppKit
 
+/// Font Manager enumeration is relatively expensive and the installed families do not change while
+/// the app is running. PDF rendering and the font picker share this single, sorted snapshot.
+enum InstalledFontCatalog {
+    static let families = NSFontManager.shared.availableFontFamilies
+        .filter { !$0.hasPrefix(".") }
+        .sorted()
+    static let familySet = Set(families)
+}
+
 struct AppFailure: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }
@@ -99,6 +108,23 @@ final class Bible: Sendable {
             if matches.count > 1, firstAmbiguity == nil { firstAmbiguity = matches.compactMap { books[$0]?.first?.book } }
         }
         return firstAmbiguity.map(BookMatch.ambiguous) ?? .missing
+    }
+    /// The book names a partly typed name could be completed to, alphabetically: those it's a prefix of
+    /// (also as an ordinal, "First Jo" → 1 John), or the book an abbreviation stands for ("Jn" → John).
+    func completions(for typed: String) -> [String] {
+        let key = bookKey(typed)
+        guard !key.isEmpty else { return [] }
+        var candidates = [key]
+        let ordinals: [(words: [String], digit: String)] = [(["iii", "third", "3rd"], "3"), (["ii", "second", "2nd"], "2"), (["i", "first", "1st"], "1")]
+        for (words, digit) in ordinals {
+            for word in words where key.hasPrefix(word) && key.count > word.count { candidates.append(digit + key.dropFirst(word.count)) }
+        }
+        var keys = Set<String>()
+        for candidate in candidates {
+            if let alias = Bible.aliases[candidate], books[alias] != nil { keys.insert(alias) }
+            keys.formUnion(books.keys.filter { $0.hasPrefix(candidate) })
+        }
+        return keys.compactMap { books[$0]?.first?.book }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
     /// Collapses whitespace runs to single spaces; returns the text untouched (no allocation) when already clean.
     /// The check runs over contiguous UTF-8 bytes, which is ~15× faster than walking Unicode scalars of the
@@ -301,9 +327,15 @@ struct Comparison: Sendable {
         }
         var counts = [String: Int](), refs = [String: [Int]]()
         for (i, row) in words.enumerated() {
-            for word in row { counts[word.key, default: 0] += 1 }
-            for key in Set(row.map(\.key)) { refs[key, default: []].append(i) }
+            var uniqueKeys = Set<String>()
+            uniqueKeys.reserveCapacity(row.count)
+            for word in row {
+                counts[word.key, default: 0] += 1
+                uniqueKeys.insert(word.key)
+            }
+            for key in uniqueKeys { refs[key, default: []].append(i) }
         }
+        let keys = words.map { $0.map(\.key) }
         /// A trie of word sequences; `count` is how many verses pass through each node.
         final class Node {
             var count = 0
@@ -313,24 +345,40 @@ struct Comparison: Sendable {
         /// every other verse: the depth at which its path through the trie is used by that verse alone.
         func edges(reverse: Bool) -> [Int] {
             let root = Node()
-            let sequences = words.map { reverse ? Array($0.map(\.key).reversed()) : $0.map(\.key) }
             // Insert every verse, counting how many verses share each prefix.
-            for row in sequences {
+            for row in keys {
                 var node = root
-                for key in row {
-                    let child = node.children[key] ?? Node()
-                    node.children[key] = child
-                    child.count += 1
-                    node = child
+                if reverse {
+                    for key in row.reversed() {
+                        let child = node.children[key] ?? Node()
+                        node.children[key] = child
+                        child.count += 1
+                        node = child
+                    }
+                } else {
+                    for key in row {
+                        let child = node.children[key] ?? Node()
+                        node.children[key] = child
+                        child.count += 1
+                        node = child
+                    }
                 }
             }
             // Walk each verse until its prefix is unique; a verse that never becomes unique needs all its words.
-            return sequences.map { row in
+            return keys.map { row in
                 var node = root
-                for (i, key) in row.enumerated() {
-                    guard let child = node.children[key] else { break }
-                    if child.count == 1 { return i + 1 }
-                    node = child
+                if reverse {
+                    for (i, key) in row.reversed().enumerated() {
+                        guard let child = node.children[key] else { break }
+                        if child.count == 1 { return i + 1 }
+                        node = child
+                    }
+                } else {
+                    for (i, key) in row.enumerated() {
+                        guard let child = node.children[key] else { break }
+                        if child.count == 1 { return i + 1 }
+                        node = child
+                    }
                 }
                 return row.count
             }
@@ -338,7 +386,6 @@ struct Comparison: Sendable {
         let prefixes = edges(reverse: false), suffixes = edges(reverse: true)
         self.verses = verses.indices.map { ComparedVerse(verse: verses[$0], words: words[$0], prefix: prefixes[$0], suffix: suffixes[$0]) }
         self.counts = counts; self.references = refs
-        let keys = words.map { $0.map(\.key) }
         switch unit {
         case .words:
             phraseCandidates = []
@@ -384,11 +431,15 @@ struct Comparison: Sendable {
     /// repeated runs covering it, longest first; each run's mark counts every occurrence of that exact run.
     /// Positions of every pair of adjacent words, by "first second" key. Every repeated run of 2+ words
     /// begins with a repeated pair, so pairs seed the search for runs.
+    struct PairKey: Hashable { let first: String, second: String }
     struct PairPosition: Equatable { let verse: Int, start: Int }
-    static func pairPositions(_ keys: [[String]]) -> [String: [PairPosition]] {
-        var pairs = [String: [PairPosition]]()
+    static func pairPositions(_ keys: [[String]]) -> [PairKey: [PairPosition]] {
+        var pairs = [PairKey: [PairPosition]]()
         for (verse, row) in keys.enumerated() where row.count >= 2 {
-            for start in 0..<(row.count - 1) { pairs[row[start] + " " + row[start + 1], default: []].append(PairPosition(verse: verse, start: start)) }
+            for start in 0..<(row.count - 1) {
+                pairs[PairKey(first: row[start], second: row[start + 1]), default: []]
+                    .append(PairPosition(verse: verse, start: start))
+            }
         }
         return pairs
     }
@@ -399,7 +450,7 @@ struct Comparison: Sendable {
 
     /// For each verse, the runs of 2+ words that also occur elsewhere in `keys`: one per length at each
     /// start, since a run can match one verse for longer than another.
-    static func repeatedRuns(_ keys: [[String]], pairs: [String: [PairPosition]]) -> [[RepeatedRun]] {
+    static func repeatedRuns(_ keys: [[String]], pairs: [PairKey: [PairPosition]]) -> [[RepeatedRun]] {
         // Words are numbered once, so following a match compares integers rather than strings.
         var ids = [String: Int]()
         let numbered = keys.map { row in row.map { key in
@@ -527,7 +578,7 @@ struct WordList: Codable, Equatable, Identifiable {
     static let builtInNote = "The built-in lists were sorted automatically from the KJV, so some words may be missing or in the wrong list (about 580 rare names are only in Proper Nouns). Edit them freely."
 
     /// The lists that ship with the app, generated from the KJV (see Tools/make-word-lists.swift).
-    static let builtInNames = ["Place Names", "Nouns", "Proper Nouns", "Verbs", "Names of People", "Names of Things"]
+    static let builtInNames = ["Place Names", "Nouns", "Proper Nouns", "Verbs", "Names of People", "Names of Things", "Body Parts"]
 
     /// A built-in list from the app's resources, switched off until chosen.
     static func builtInList(_ name: String, color: NSColor, bundle: Bundle = .main) -> WordList? {
@@ -637,7 +688,8 @@ extension Options {
         key.ankiFrontSize = plain.ankiFrontSize; key.ankiBackSize = plain.ankiBackSize
         key.pdfFont = plain.pdfFont
         key.htmlLinks = plain.htmlLinks; key.pdfLinks = plain.pdfLinks; key.rtfLinks = plain.rtfLinks
-        key.customPage = plain.customPage; key.width = plain.width; key.height = plain.height
+        key.customPage = plain.customPage; key.flashcardCustomPage = plain.flashcardCustomPage
+        key.width = plain.width; key.height = plain.height
         key.flashcards = plain.flashcards; key.centerFlashcards = plain.centerFlashcards
         key.flashcardScaling = plain.flashcardScaling; key.ignoreSizesWhenScaling = plain.ignoreSizesWhenScaling
         key.allowBreaks = plain.allowBreaks
@@ -667,6 +719,14 @@ enum ColorStyle: String, CaseIterable, Codable, Identifiable {
     var id: Self { self }
 }
 
+/// Where the other verses sharing a word or phrase are listed: right after it, or gathered at the end of
+/// its verse (labeled with the word or phrase), which keeps the verse itself easier to read.
+enum ReferencePlacement: String, CaseIterable, Codable, Identifiable {
+    case afterWord = "After each word"
+    case endOfVerse = "At the end of the verse"
+    var id: Self { self }
+}
+
 enum ShadowColorMode: String, CaseIterable, Codable, Identifiable {
     case custom = "Custom color"
     /// Black or white, whichever contrasts more with each piece of text (so dark text gets a light shadow).
@@ -687,7 +747,7 @@ enum ShadowColorMode: String, CaseIterable, Codable, Identifiable {
 /// color, underline, or count number and other verses, the higher one's shows; overlapping backgrounds
 /// blend with the higher one on top. Bold and italics always combine.
 enum MarkingSource: String, CaseIterable, Codable, Identifiable {
-    case lists = "Word lists", opening = "Opening words", closing = "Closing words", phrases = "Shared phrases", words = "Rare Word Count"
+    case lists = "Word lists", opening = "Opening words", closing = "Closing words", phrases = "Shared phrases", words = "Word frequency"
     var id: Self { self }
     var title: String { rawValue }
     static let defaultOrder: [MarkingSource] = [.lists, .opening, .closing, .phrases, .words]
@@ -724,9 +784,9 @@ enum PriorityItem: String, CaseIterable, Codable, Identifiable {
     var title: String {
         switch self {
         case .lists, .opening, .closing: kind.title
-        case .wordsOnce: "Rare Word Count · once"
-        case .wordsTwice: "Rare Word Count · twice"
-        case .wordsThreeTimes: "Rare Word Count · 3 times"
+        case .wordsOnce: "Word frequency · once"
+        case .wordsTwice: "Word frequency · twice"
+        case .wordsThreeTimes: "Word frequency · 3 times"
         case .phrasesTwice: "Shared phrases · twice"
         case .phrasesThreeTimes: "Shared phrases · 3 times"
         case .phrasesFourTimes: "Shared phrases · 4 times"
@@ -817,6 +877,23 @@ enum CardContent: String, CaseIterable, Codable, Identifiable {
     var isFocused: Bool { showsWords || showsPhrases }
 }
 
+/// How Bible book names are written in exported references.
+enum BookNameDisplay: String, CaseIterable, Codable, Identifiable {
+    case full = "Full names"
+    case shortest = "Standard Abbreviations"
+    case maximum = "Limit by Letter Count"
+
+    var id: Self { self }
+
+    var displayName: LocalizedStringResource {
+        switch self {
+        case .full: "Full Names"
+        case .shortest: "Standard Abbreviations"
+        case .maximum: "Limit by Letter Count"
+        }
+    }
+}
+
 /// Which words a Words card side uses, by how many times they occur in the list (once to three times); any mix.
 struct CardWordCounts: Equatable, Codable {
     var once = true, twice = true, threeTimes = true
@@ -862,7 +939,17 @@ struct Options: Equatable, Codable {
     var numberVerses = false
     var boldNumbers = false
     var singularPsalm = true
+    var bookNameDisplay = BookNameDisplay.full
+    /// Maximum letters after a numeric prefix when book names are limited.
+    var bookNameMaxLetters = 4
     var directions = false
+    /// Where the other verses sharing a word or phrase are listed.
+    var referencePlacement = ReferencePlacement.afterWord
+    /// Start exports with a title page (for flash cards, a title card) that has a key to the marking.
+    var titlePage = false
+    /// The title page's title; blank uses `defaultTitle`.
+    var title = ""
+    static let defaultTitle = "Compared KJV Verses"
     /// Mark words by how often they occur (colors, styles, markers, references). Shared phrases are marked
     /// when the comparison has them (see `phraseMarking`); both can be on at once.
     var markWords = true
@@ -912,6 +999,8 @@ struct Options: Equatable, Codable {
     func ranks(_ item: PriorityItem, above other: PriorityItem) -> Bool { rank(item) < rank(other) }
     /// Whether the word index lists shared phrases (found for it, marked or not) or words; words by default.
     var concordanceOfPhrases = false
+    /// Only the word index entries containing this (ignoring case and accents); blank lists them all.
+    var concordanceFilter = ""
     /// How the words that set each verse apart at its start and at its end are marked.
     var uniqueBeginning = UniqueMarking()
     var uniqueEnding = UniqueMarking(color: NSColor(srgbRed: 150/255, green: 220/255, blue: 235/255, alpha: 1))
@@ -973,7 +1062,8 @@ struct Options: Equatable, Codable {
     /// are), otherwise the front, which makes one card per verse.
     var cardFocus: CardContent { cardFrontContent.isFocused ? cardFrontContent : cardBackContent.isFocused ? cardBackContent : cardFrontContent }
     var htmlLinks = false, pdfLinks = false, rtfLinks = true
-    var customPage = false, width = 5.0, height = 3.0
+    /// Verse PDFs default to Letter; flash-card PDFs default to the custom card dimensions.
+    var customPage = false, flashcardCustomPage = true, width = 5.0, height = 3.0
     var flashcards = false, centerFlashcards = true, flashcardScaling = FlashcardScaling.off, ignoreSizesWhenScaling = false, allowBreaks = false
     /// PDF background images, as BackgroundStore names: `backgroundImage` goes on every page (flash-card
     /// fronts too); `backBackgroundImage` on flash-card backs when they don't share the front's image.
@@ -991,9 +1081,62 @@ struct Options: Equatable, Codable {
     var shadowColorMode = ShadowColorMode.custom
     @SRGBColor var shadowColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
     static let shadowSizeRange = 0.0...10.0, shadowFadeRange = 0.0...20.0
-    var pageSize: CGSize { customPage ? CGSize(width: width * 72, height: height * 72) : CGSize(width: 612, height: 792) }
+    var usesCustomPage: Bool { flashcards ? flashcardCustomPage : customPage }
+    var pageSize: CGSize { usesCustomPage ? CGSize(width: width * 72, height: height * 72) : CGSize(width: 612, height: 792) }
 }
 extension Options {
+    /// A reference written with the selected Psalm wording and book-name length.
+    func reference(for verse: Verse) -> String {
+        "\(displayedBookName(verse.book)) \(verse.chapter):\(verse.number)"
+    }
+
+    func displayedBookName(_ original: String) -> String {
+        let book = singularPsalm && original == "Psalms" ? "Psalm" : original
+        switch bookNameDisplay {
+        case .full:
+            return book
+        case .shortest:
+            return Self.shortBookNames[bookKey(book)] ?? Self.limitedBookName(book, letters: 3)
+        case .maximum:
+            return Self.limitedBookName(book, letters: max(1, bookNameMaxLetters))
+        }
+    }
+
+    /// Familiar compact forms. A custom Bible book not in this table gets a readable three-letter fallback.
+    private static let shortBookNames: [String: String] = [
+        "genesis": "Gen", "exodus": "Ex", "leviticus": "Lev", "numbers": "Num", "deuteronomy": "Deut",
+        "joshua": "Josh", "judges": "Judg", "ruth": "Ruth", "1samuel": "1 Sam", "2samuel": "2 Sam",
+        "1kings": "1 Kgs", "2kings": "2 Kgs", "1chronicles": "1 Chr", "2chronicles": "2 Chr",
+        "ezra": "Ezra", "nehemiah": "Neh", "esther": "Est", "job": "Job", "psalm": "Ps", "psalms": "Ps",
+        "proverbs": "Prov", "ecclesiastes": "Eccl", "songofsolomon": "Song", "isaiah": "Isa",
+        "jeremiah": "Jer", "lamentations": "Lam", "ezekiel": "Ezek", "daniel": "Dan", "hosea": "Hos",
+        "joel": "Joel", "amos": "Amos", "obadiah": "Obad", "jonah": "Jonah", "micah": "Mic",
+        "nahum": "Nah", "habakkuk": "Hab", "zephaniah": "Zeph", "haggai": "Hag",
+        "zechariah": "Zech", "malachi": "Mal", "matthew": "Matt", "mark": "Mark", "luke": "Luke",
+        "john": "Jn", "acts": "Acts", "romans": "Rom", "1corinthians": "1 Cor", "2corinthians": "2 Cor",
+        "galatians": "Gal", "ephesians": "Eph", "philippians": "Phil", "colossians": "Col",
+        "1thessalonians": "1 Thess", "2thessalonians": "2 Thess", "1timothy": "1 Tim", "2timothy": "2 Tim",
+        "titus": "Titus", "philemon": "Phlm", "hebrews": "Heb", "james": "Jas", "1peter": "1 Pet",
+        "2peter": "2 Pet", "1john": "1 Jn", "2john": "2 Jn", "3john": "3 Jn", "jude": "Jude",
+        "revelation": "Rev",
+    ]
+
+    /// Limits alphabetic characters while preserving a leading ordinal number and avoiding trailing spaces.
+    private static func limitedBookName(_ book: String, letters: Int) -> String {
+        let prefix = book.prefix { $0.isNumber || $0.isWhitespace }
+        let name = book.dropFirst(prefix.count)
+        var used = 0
+        let shortened = name.prefix { character in
+            if character.isLetter {
+                guard used < letters else { return false }
+                used += 1
+            }
+            return true
+        }
+        let result = String(prefix + shortened).trimmingCharacters(in: .whitespaces)
+        return result.isEmpty ? book : result
+    }
+
     /// Loads saved settings: a setting missing from `data` keeps its default, unknown settings are ignored,
     /// and a damaged entry falls back to its default without losing the others.
     static func decodingWithDefaults(from data: Data) -> Options? {
@@ -1035,4 +1178,78 @@ extension Options {
         var container = encoder.singleValueContainer()
         try container.encode([color.redComponent, color.greenComponent, color.blueComponent].map(Double.init))
     }
+}
+
+/// A named set of marking settings (colors, styles, count numbers, references, opening and closing words,
+/// priorities), to switch between ways of marking at once, such as one for reading and one for printing.
+/// Output, flash-card and page settings, and word lists, aren't part of a style.
+struct MarkingStyle: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    /// The settings the style was saved from; only the marking ones are used.
+    var options: Options
+
+    /// The styles that come with the app.
+    static let builtIn: [MarkingStyle] = {
+        let standard = Options()
+        var reading = standard
+        reading.showWordReferences = false
+        reading.phraseMarking.showReferences = false
+        reading.uniqueBeginning.showMarker = false
+        reading.uniqueEnding.showMarker = false
+        var endNotes = standard
+        endNotes.referencePlacement = .endOfVerse
+        var highlighter = standard
+        highlighter.colorStyle = .highlight
+        highlighter.phraseMarking.colorStyle = .highlight
+        var print = standard
+        print.useColors = false
+        print.countMarkers = true
+        print.phraseMarking.countMarkers = true
+        return [
+            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000001")!, name: "Standard", options: standard),
+            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000002")!, name: "Easy reading (no references or dividers)", options: reading),
+            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000003")!, name: "Other verses at the end of each verse", options: endNotes),
+            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000004")!, name: "Highlighter", options: highlighter),
+            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000005")!, name: "Black and white with count numbers", options: print),
+        ]
+    }()
+}
+
+extension Options {
+    /// These settings with the marking of `style` (everything a MarkingStyle covers) in place of their own.
+    func withMarking(from style: Options) -> Options {
+        var result = self
+        result.useColors = style.useColors
+        result.markWords = style.markWords
+        result.showWordReferences = style.showWordReferences
+        result.referencesOnlyForColoredWords = style.referencesOnlyForColoredWords
+        result.referencePlacement = style.referencePlacement
+        result.directions = style.directions
+        result.countMarkers = style.countMarkers
+        result.colorStyle = style.colorStyle
+        result.blue = style.blue; result.green = style.green; result.red = style.red
+        result.colorOnce = style.colorOnce; result.colorTwice = style.colorTwice; result.colorThreeTimes = style.colorThreeTimes
+        result.styleOnce = style.styleOnce; result.styleTwice = style.styleTwice; result.styleThreeTimes = style.styleThreeTimes
+        result.highlightOnce = style.highlightOnce; result.highlightTwice = style.highlightTwice; result.highlightThreeTimes = style.highlightThreeTimes
+        result.highlightOpacity = style.highlightOpacity
+        result.separateHighlightOpacities = style.separateHighlightOpacities
+        result.highlightOnceOpacity = style.highlightOnceOpacity
+        result.highlightTwiceOpacity = style.highlightTwiceOpacity
+        result.highlightThreeTimesOpacity = style.highlightThreeTimesOpacity
+        // Whether phrases are marked follows the comparison, so a style keeps how they look but not that switch.
+        let markPhrases = result.markPhrases
+        result.phraseMarking = style.phraseMarking
+        result.markPhrases = markPhrases
+        result.uniqueBeginning = style.uniqueBeginning
+        result.uniqueEnding = style.uniqueEnding
+        result.uniqueEndingMatchesBeginning = style.uniqueEndingMatchesBeginning
+        result.priorityOrder = style.priorityOrder
+        result.splitCountPriorities = style.splitCountPriorities
+        result.detailedPriorityOrder = style.detailedPriorityOrder
+        return result
+    }
+
+    /// Whether these settings mark verses exactly as `style` does.
+    func marksLike(_ style: Options) -> Bool { withMarking(from: style) == self }
 }

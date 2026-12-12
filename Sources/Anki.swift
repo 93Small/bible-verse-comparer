@@ -59,6 +59,18 @@ enum Anki {
         let conf: [String: Any] = ["activeDecks": [deckID], "curDeck": deckID, "newSpread": 0, "collapseTime": 1200, "timeLim": 0, "estTimes": true, "dueCounts": true, "curModel": modelID, "nextPos": documents.flashcards.count + 1, "sortType": "noteFld", "sortBackwards": false, "addToCur": true]
         let config: [String: Any] = ["id": 1, "name": "Default", "mod": now, "usn": 0, "maxTaken": 60, "autoplay": true, "timer": 0, "replayq": true, "new": ["delays": [1,10], "ints": [1,4,0], "initialFactor": 2500, "order": 1, "perDay": 20, "bury": false, "separate": true], "rev": ["perDay": 200, "ease4": 1.3, "fuzz": 0.05, "ivlFct": 1, "maxIvl": 36500, "bury": false, "minSpace": 1], "lapse": ["delays": [10], "mult": 0, "minInt": 1, "leechFails": 8, "leechAction": 0]]
         try insert("INSERT INTO col VALUES(1,?,?,?,11,0,-1,0,?,?,?,?,?)", [String(now), String(base), String(base), try json(conf), try json([String(modelID): model]), try json(["1": deck(1,"Default"), String(deckID): deck(deckID,deckName)]), try json(["1": config]), "{}"])
+        if documents.options.titlePage {
+            // The title card, due before every other card, with the key on its back.
+            let card = documents.titleCard()
+            let front = documents.htmlRuns(card.front, links: false).replacingOccurrences(of: "\n", with: "<br>")
+            let back = documents.htmlRuns(card.back, links: false).replacingOccurrences(of: "\n", with: "<br>")
+            let sortField = "0. " + documents.title
+            let checksum = Insecure.SHA1.hash(data: Data(sortField.utf8)).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            let guid = Insecure.SHA1.hash(data: Data("KJV-Swift:title card".utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
+            let id = String(base - 1)
+            try insert("INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?,0,'')", [id,guid,String(modelID),String(now),"-1"," KJV VerseComparer ",front + "\u{1f}" + back,sortField,String(checksum)])
+            try insert("INSERT INTO cards VALUES(?,?,?,?,?,-1,0,0,?,0,0,0,0,0,0,0,0,'')", [id,id,String(deckID),"0",String(now),"0"])
+        }
         for (position, flashcard) in documents.flashcards.enumerated() {
             let i = flashcard.verseIndex
             let reference = documents.reference(i)

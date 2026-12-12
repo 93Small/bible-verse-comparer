@@ -69,7 +69,8 @@ struct ConcordanceTests {
         let html = String(decoding: docs.concordanceHTML(), as: UTF8.self)
         #expect(html.contains("<h1>Word Index</h1>"))
         #expect(html.contains("loved</strong>"))
-        #expect(html.contains("(3): John 3:16; 1 John 4:10 (×2)"))
+        // Each reference is in a span naming its verse (for the app's preview).
+        #expect(html.contains("(3): <span data-verse=\"0\">John 3:16</span>; <span data-verse=\"3\">1 John 4:10</span> (×2)"))
         let rtf = try docs.concordanceRTF()
         #expect(rtf.prefix(5) == Data("{\\rtf".utf8))
         #expect(docs.concordanceAttributed().string.contains("loved (3): John 3:16; 1 John 4:10 (×2)"))
@@ -106,6 +107,32 @@ struct ConcordanceAppTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         forgetDefaults(name)
         return (defaults, name)
+    }
+
+    @Test func aReferenceInTheIndexOpensItsVerse() async throws {
+        let (defaults, name) = try freshDefaults()
+        defer { forgetDefaults(name) }
+        let model = await comparedModel("Jn 3:16\nRom 5:8", defaults: defaults)
+        model.content = .concordance
+        model.format = .csv
+        await model.finishPendingWork()
+        model.openVerseFromIndex(1)
+        await model.finishPendingWork()
+        #expect(model.content == .verses && model.format == .html, "CSV isn't a verses format, so it opens as HTML")
+        #expect(model.previewRequest?.action == .verse(1), "the jump is made once the verses are shown")
+    }
+
+    @Test func theIndexBarKnowsItsLetters() async throws {
+        let (defaults, name) = try freshDefaults()
+        defer { forgetDefaults(name) }
+        let model = await comparedModel("Jn 3:16", defaults: defaults)
+        model.content = .concordance
+        model.refresh(immediately: true)
+        await model.finishPendingWork()
+        #expect(model.indexSections.first == "B" && model.indexSections.contains("W"), "\(model.indexSections)")
+        #expect(model.indexIsClickable)
+        model.goToIndexSection(2)
+        #expect(model.previewRequest?.action == .section(2))
     }
 
     @Test func formatsDependOnContent() {
@@ -257,5 +284,39 @@ struct PhraseIndexTests {
         options.markWords = false
         let words = Documents(comparison: comparison, options: options)
         #expect(words.concordance().entries.map(words.concordanceRuns).allSatisfy { $0[0].color == .black })
+    }
+}
+
+@Suite("Filtering and linking the word index")
+struct ConcordanceFilterTests {
+    @Test func theFilterKeepsMatchingEntries() {
+        var options = Options()
+        options.concordanceFilter = "LOV"
+        let concordance = Documents(comparison: ConcordanceTests.sample, options: options).concordance()
+        #expect(concordance.entries.map(\.word) == ["love", "loved"], "\(concordance.entries.map(\.word))")
+        #expect(concordance.summary.hasPrefix("2 words containing “LOV”"))
+    }
+
+    @Test func aBlankFilterListsEverything() {
+        var options = Options()
+        options.concordanceFilter = "  "
+        #expect(Documents(comparison: ConcordanceTests.sample, options: options).concordance().entries.count
+                == Documents(comparison: ConcordanceTests.sample, options: Options()).concordance().entries.count)
+    }
+
+    @Test func referencesNameTheirVersesWithoutDeadLinks() {
+        let documents = Documents(comparison: ConcordanceTests.sample, options: Options())
+        let html = String(decoding: documents.concordanceHTML(), as: UTF8.self)
+        #expect(html.contains("<span data-verse=\"1\">John 3:17</span>"))
+        #expect(!html.contains("href=\"#verse-"), "the saved index has no verses to link to")
+        let preview = documents.concordanceAttributed(links: true)
+        var links = 0, sections = 0
+        preview.enumerateAttribute(.link, in: NSRange(location: 0, length: preview.length)) { value, _, _ in if value != nil { links += 1 } }
+        preview.enumerateAttribute(.sectionAnchor, in: NSRange(location: 0, length: preview.length)) { value, _, _ in if value != nil { sections += 1 } }
+        #expect(links > 0 && sections > 0)
+        let rtf = documents.concordanceAttributed()
+        var rtfLinks = 0
+        rtf.enumerateAttribute(.link, in: NSRange(location: 0, length: rtf.length)) { value, _, _ in if value != nil { rtfLinks += 1 } }
+        #expect(rtfLinks == 0, "the RTF export has no links")
     }
 }
