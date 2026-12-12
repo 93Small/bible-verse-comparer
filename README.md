@@ -4,7 +4,7 @@ A Mac app that compares Bible verses (the King James Version is built in): it ma
 
 ## Download
 
-1. Download **Bible-Verse-Comparer-1.1.zip** from the [latest release](https://github.com/93Small/bible-verse-comparer/releases/latest) and double-click it to unzip.
+1. Download **Bible-Verse-Comparer-1.1.1.zip** from the [latest release](https://github.com/93Small/bible-verse-comparer/releases/latest) and double-click it to unzip.
 2. Drag **Bible Verse Comparer** into your **Applications** folder.
 3. Open it. The first time, macOS says it can't verify the app, because it isn't signed with a paid Apple developer certificate. Click **Done** (not Move to Trash), then open **System Settings → Privacy & Security**, scroll down to the message about Bible Verse Comparer and click **Open Anyway**, then confirm. You only do this once; after that it opens normally.
 
