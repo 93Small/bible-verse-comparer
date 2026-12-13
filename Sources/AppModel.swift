@@ -295,6 +295,11 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var studiedWord: WordStudy?
     /// The word index's letter sections ("A", "B", …), for the index bar.
     var indexSections = [String]()
+    /// Set while a settings slider is being dragged: the preview isn't re-rendered for every step, only once
+    /// the slider is let go.
+    @ObservationIgnored var adjusting = false {
+        didSet { if oldValue && !adjusting { refresh(immediately: true) } }
+    }
     /// A verse to go to once the verses are shown (after a reference in the word index is clicked).
     @ObservationIgnored private var pendingVerseJump: Int?
 
@@ -518,10 +523,14 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// and the preview is ready when the window opens.
     @ObservationIgnored private var comparesAfterLoading: Bool
 
-    init(defaults: UserDefaults = .standard, bibleFolder: URL? = Bundle.main.resourceURL?.appendingPathComponent("Bible Books"), backgroundStore: BackgroundStore = .shared, preloadsWordLists: Bool = false, comparesAtLaunch: Bool = false) {
+    /// `backgroundStore` defaults to the app's own store only with the app's own settings (`.standard`):
+    /// a model with other settings, such as a test's, gets an empty store of its own, so tidying up its
+    /// unused images (Reset All Settings, choosing an image) can never delete the user's.
+    init(defaults: UserDefaults = .standard, bibleFolder: URL? = Bundle.main.resourceURL?.appendingPathComponent("Bible Books"), backgroundStore: BackgroundStore? = nil, preloadsWordLists: Bool = false, comparesAtLaunch: Bool = false) {
         self.defaults = defaults
         comparesAfterLoading = comparesAtLaunch
-        self.backgroundStore = backgroundStore
+        self.backgroundStore = backgroundStore ?? (defaults === UserDefaults.standard ? .shared
+            : BackgroundStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("Backgrounds-\(UUID().uuidString)", isDirectory: true)))
         input = defaults.string(forKey: Key.input) ?? Self.defaultInput
         var savedOptions = defaults.data(forKey: Key.options).flatMap(Options.decodingWithDefaults) ?? Options()
         if let lists = defaults.data(forKey: Key.wordLists).flatMap({ try? JSONDecoder().decode([WordList].self, from: $0) }) {
@@ -1032,6 +1041,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// once per change instead of loading a blank page first (and the preview doesn't flicker).
     func refresh(immediately: Bool = false) {
         renderTask?.cancel()
+        // While a slider is being dragged, the preview waits; it's rendered once when the slider is let go.
+        guard !adjusting else { return }
         if previewNote != nil { previewNote = nil }
         if !error.isEmpty { error = "" }
         guard let comparison, showsComparison else { return }
@@ -1050,14 +1061,16 @@ enum ExportContent: String, CaseIterable, Identifiable {
             guard !Task.isCancelled else { return }
             // Cancelling this task (a newer setting change) cancels the render too, which then stops early.
             let cache = markingCache
-            // A long list of verses shows its first screenful straight away, while the rest renders.
-            if slot.content == .verses, comparison.shown.count > Self.firstDrawVerses * 3 {
+            // A long list of verses (or of flash cards) shows its first screenful straight away, while the rest renders.
+            if slot.content == .verses || slot.content == .flashcards, comparison.shown.count > Self.firstDrawVerses * 3 {
                 let first = Task.detached(priority: .userInitiated) { Self.render(comparison, options, slot, store, cache, verseLimit: Self.firstDrawVerses) }
                 let early = await withTaskCancellationHandler { await first.value } onCancel: { first.cancel() }
                 guard !Task.isCancelled else { return }
                 if case .success(let rendered) = early {
                     show(rendered, complete: false)
-                    previewNote = "Showing the first \(Self.firstDrawVerses) of \(comparison.shown.count) verses while the rest are prepared…"
+                    previewNote = slot.content == .flashcards
+                        ? "Showing the first \(Self.firstDrawVerses) flash cards while the rest are prepared…"
+                        : "Showing the first \(Self.firstDrawVerses) of \(comparison.shown.count) verses while the rest are prepared…"
                 }
             }
             let work = Task.detached(priority: .userInitiated) { Self.render(comparison, options, slot, store, cache) }

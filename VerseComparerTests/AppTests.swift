@@ -1098,3 +1098,43 @@ struct ExampleListTests {
         }
     }
 }
+
+@Suite("Faster previews")
+@MainActor
+struct FasterPreviewTests {
+    /// While a slider is dragged the preview waits, and it's drawn once when the slider is let go.
+    @Test func previewWaitsForTheSliderToBeLetGo() async throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults)
+        await model.finishPendingWork()
+        model.input = "Ps 23"
+        model.compare()
+        await model.finishPendingWork()
+        let before = model.html
+
+        model.adjusting = true
+        model.options.colorStyle = .highlight
+        model.options.highlightOpacity = 0.5
+        await model.finishPendingWork()
+        #expect(model.html == before, "nothing is redrawn while dragging")
+
+        model.adjusting = false
+        await model.finishPendingWork()
+        #expect(model.html != before, "let go: drawn once with the new settings")
+        #expect(model.html.contains("0.50)"), "the half-transparent highlight is in the new preview")
+    }
+
+    /// A long list of flash cards shows its first cards straight away; the limit writes only those.
+    @Test func aQuickFirstDrawWritesOnlyTheFirstCards() throws {
+        let comparison = Comparison(bundledBible.select("Ps 119:1-60").verses)
+        var options = Options()
+        options.flashcards = true; options.flashcardCustomPage = true
+        var documents = Documents(comparison: comparison, options: options)
+        documents.verseLimit = 5
+        #expect(PDFDocument(data: try documents.pdf().data)?.pageCount == 10, "five cards, front and back")
+        documents.verseLimit = nil
+        #expect(PDFDocument(data: try documents.pdf().data)?.pageCount == 120)
+    }
+}

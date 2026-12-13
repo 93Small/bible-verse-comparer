@@ -180,43 +180,89 @@ extension SettingsInspector {
         }
     }
 
-    /// An outline of color around the PDF text, to keep it readable over background images.
+    /// The settings of one side's outline, by key path, so the front's and the back's share their controls.
+    struct OutlineKeys: Sendable {
+        let enabled: WritableKeyPath<Options, Bool> & Sendable
+        let transparency: WritableKeyPath<Options, Double> & Sendable, thickness: WritableKeyPath<Options, Double> & Sendable
+        let softness: WritableKeyPath<Options, Double> & Sendable, resolution: WritableKeyPath<Options, Double> & Sendable
+        let colorMode: WritableKeyPath<Options, OutlineColorMode> & Sendable, color: WritableKeyPath<Options, NSColor> & Sendable
+        static let front = OutlineKeys(enabled: \.textOutline, transparency: \.outlineTransparency, thickness: \.outlineThickness,
+                                       softness: \.outlineSoftness, resolution: \.outlineSoftnessResolution, colorMode: \.outlineColorMode, color: \.outlineColor)
+        static let back = OutlineKeys(enabled: \.backTextOutline, transparency: \.backOutlineTransparency, thickness: \.backOutlineThickness,
+                                      softness: \.backOutlineSoftness, resolution: \.backOutlineSoftnessResolution, colorMode: \.backOutlineColorMode, color: \.backOutlineColor)
+    }
+
+    /// An outline of color around the PDF text, to keep it readable over background images. Flash cards
+    /// can give their backs a different outline, or none.
     @ViewBuilder var textOutlineControls: some View {
-        Toggle("Outline text", isOn: $model.options.textOutline)
-        if model.options.textOutline {
-            HStack {
-                Picker("Outline color", selection: $model.options.outlineColorMode) {
-                    ForEach(OutlineColorMode.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .fixedSize()
-                .help("Custom color: one color for every outline. Contrast with text: black or white, whichever stands out most against each text color, so dark text gets a light outline and light text a dark one.")
-                if model.options.outlineColorMode == .custom {
-                    ColorPicker("Outline color", selection: model.colorBinding(\.outlineColor), supportsOpacity: false)
-                        .labelsHidden()
-                        .help("The outline's color, around each letter. Use Transparency to make it fainter.")
-                }
-            }
-            outlineSlider("Transparency", value: $model.options.outlineTransparency, in: 0...1,
-                         label: "\(Int((model.options.outlineTransparency * 100).rounded()))%",
-                         help: "0% is a solid outline; 100% makes it invisible.")
-            outlineSlider("Thickness", value: $model.options.outlineThickness, in: Options.outlineThicknessRange,
-                         label: model.options.outlineThickness == 0 ? "Thin" : String(format: "+%.1f pt", model.options.outlineThickness),
-                         help: "How thick the outline around each letter is. At 0 it's thin; raise it to put more of the color behind the text.")
-            outlineSlider("Softness", value: $model.options.outlineSoftness, in: Options.outlineSoftnessRange,
-                         label: model.options.outlineSoftness == 0 ? "Sharp" : String(format: "%.1f pt", model.options.outlineSoftness),
-                         help: "How soft the outline's outer edge is: 0 is a crisp edge; higher values blur it into the background.")
+        let cards = model.options.flashcards
+        if cards && !model.options.sameOutlineBothSides {
+            outlineControls(.front, title: "Outline front text", side: "front")
+            outlineControls(.back, title: "Outline back text", side: "back")
+        } else {
+            outlineControls(.front, title: cards ? "Outline text (both sides)" : "Outline text", side: nil)
+        }
+        if cards {
+            Toggle("Same outline on both sides", isOn: Binding(
+                get: { model.options.sameOutlineBothSides },
+                set: { same in
+                    // The back's own outline starts as the front's, so nothing changes until it's edited.
+                    if same { model.options.sameOutlineBothSides = true } else { model.options.separateBackOutline() }
+                }))
+                .help("Off: the backs of the cards get their own outline settings, or none at all.")
         }
     }
 
-    func outlineSlider(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, label: String, help: String) -> some View {
+    /// One side's outline: its switch and, when on, its color, transparency, thickness and softness.
+    @ViewBuilder func outlineControls(_ keys: OutlineKeys, title: String, side: String?) -> some View {
+        let options = $model.options
+        Toggle(title, isOn: options[dynamicMember: keys.enabled])
+        if model.options[keyPath: keys.enabled] {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Picker("Outline color", selection: options[dynamicMember: keys.colorMode]) {
+                        ForEach(OutlineColorMode.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .fixedSize()
+                    .help("Custom color: one color for every outline. Contrast with text: black or white, whichever stands out most against each text color, so dark text gets a light outline and light text a dark one.")
+                    if model.options[keyPath: keys.colorMode] == .custom {
+                        ColorPicker("Outline color", selection: model.colorBinding(keys.color), supportsOpacity: false)
+                            .labelsHidden()
+                            .help("The outline's color, around each letter. Use Transparency to make it fainter.")
+                    }
+                }
+                let transparency = model.options[keyPath: keys.transparency]
+                let thickness = model.options[keyPath: keys.thickness], softness = model.options[keyPath: keys.softness]
+                outlineSlider("Transparency", value: options[dynamicMember: keys.transparency], in: 0...1,
+                              label: "\(Int((transparency * 100).rounded()))%",
+                              help: "0% is a solid outline; 100% makes it invisible.", side: side)
+                outlineSlider("Thickness", value: options[dynamicMember: keys.thickness], in: Options.outlineThicknessRange,
+                              label: thickness == 0 ? "Thin" : String(format: "+%.1f pt", thickness),
+                              help: "How thick the outline around each letter is. At 0 it's thin; raise it to put more of the color behind the text.", side: side)
+                outlineSlider("Softness", value: options[dynamicMember: keys.softness], in: Options.outlineSoftnessRange,
+                              label: softness == 0 ? "Sharp" : String(format: "%.1f pt", softness),
+                              help: "How soft the outline's outer edge is: 0 is a crisp edge; higher values blur it into the background.", side: side)
+                if softness > 0 {
+                    let rings = SoftnessRings.count(CGFloat(softness), resolution: CGFloat(model.options[keyPath: keys.resolution]))
+                    outlineSlider("Softness resolution", value: options[dynamicMember: keys.resolution], in: Options.outlineSoftnessResolutionRange,
+                                  label: "\(rings) rings",
+                                  help: "How many rings of fading color make up the soft edge (they follow each letter's shape). More is smoother up close but slower to make; fewer is quicker, and faint ring edges may show. The ring count grows with Softness, up to \(SoftnessRings.maximum).", side: side)
+                }
+            }
+            .padding(.leading, side == nil ? 0 : 20)
+        }
+    }
+
+    func outlineSlider(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, label: String, help: String, side: String? = nil) -> some View {
         HStack {
             Text(title).frame(width: 90, alignment: .leading)
-            Slider(value: value, in: range).frame(width: 180)
+            // The preview is redrawn once the slider is let go, not at every step.
+            Slider(value: value, in: range) { model.adjusting = $0 }.frame(minWidth: 80, maxWidth: 180)
             Text(label).monospacedDigit().foregroundStyle(.secondary).frame(width: 60, alignment: .leading)
         }
         .help(help)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Outline \(title.lowercased())")
+        .accessibilityLabel(side.map { "\($0.capitalized) outline \(title.lowercased())" } ?? "Outline \(title.lowercased())")
         .accessibilityValue(label)
     }
 

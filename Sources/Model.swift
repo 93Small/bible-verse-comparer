@@ -697,7 +697,12 @@ extension Options {
         key.sameBackgroundBothSides = plain.sameBackgroundBothSides; key.backgroundFit = plain.backgroundFit
         key.textOutline = plain.textOutline; key.outlineTransparency = plain.outlineTransparency
         key.outlineThickness = plain.outlineThickness; key.outlineSoftness = plain.outlineSoftness
+        key.outlineSoftnessResolution = plain.outlineSoftnessResolution; key.backOutlineSoftnessResolution = plain.backOutlineSoftnessResolution
         key.outlineColorMode = plain.outlineColorMode; key.outlineColor = plain.outlineColor
+        key.sameOutlineBothSides = plain.sameOutlineBothSides; key.backTextOutline = plain.backTextOutline
+        key.backOutlineTransparency = plain.backOutlineTransparency; key.backOutlineThickness = plain.backOutlineThickness
+        key.backOutlineSoftness = plain.backOutlineSoftness; key.backOutlineColorMode = plain.backOutlineColorMode
+        key.backOutlineColor = plain.backOutlineColor
         key.cardFrontContent = plain.cardFrontContent; key.cardBackContent = plain.cardBackContent
         key.cardPhraseCounts = plain.cardPhraseCounts; key.cardWordCounts = plain.cardWordCounts
         key.flashcardVerseColoring = plain.flashcardVerseColoring; key.concordanceOfPhrases = plain.concordanceOfPhrases
@@ -1080,7 +1085,43 @@ struct Options: Equatable, Codable {
     /// Whether the outline uses `outlineColor` or a color picked per text color for the most contrast.
     var outlineColorMode = OutlineColorMode.custom
     @SRGBColor var outlineColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-    static let outlineThicknessRange = 0.0...10.0, outlineSoftnessRange = 0.0...20.0
+    static let outlineThicknessRange = 0.0...10.0, outlineSoftnessRange = 0.0...32.0
+    /// How many rings of fading color a soft edge has for each point it reaches (see SoftnessRings):
+    /// more is smoother, fewer is quicker. Each side has its own.
+    var outlineSoftnessResolution = Options.defaultSoftnessResolution, backOutlineSoftnessResolution = Options.defaultSoftnessResolution
+    static let outlineSoftnessResolutionRange = 0.5...8.0, defaultSoftnessResolution = 2.5
+    /// With flash cards, whether the backs use the outline above (the front's) or their own, below.
+    var sameOutlineBothSides = true
+    /// Flash-card backs' own outline, used when `sameOutlineBothSides` is off; like the front's settings.
+    var backTextOutline = false
+    var backOutlineTransparency = 0.4, backOutlineThickness = 0.0, backOutlineSoftness = 3.0
+    var backOutlineColorMode = OutlineColorMode.custom
+    @SRGBColor var backOutlineColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+
+    /// One side's outline settings, gathered: the front's (and every page that isn't a flash card's back),
+    /// or with flash cards the back's.
+    struct Outline: Equatable {
+        var enabled: Bool, transparency: Double, thickness: Double, softness: Double, resolution: Double
+        var colorMode: OutlineColorMode, color: NSColor
+    }
+    var frontOutline: Outline {
+        Outline(enabled: textOutline, transparency: outlineTransparency, thickness: outlineThickness, softness: outlineSoftness,
+                resolution: outlineSoftnessResolution, colorMode: outlineColorMode, color: outlineColor)
+    }
+    var backOutline: Outline {
+        guard flashcards, !sameOutlineBothSides else { return frontOutline }
+        return Outline(enabled: backTextOutline, transparency: backOutlineTransparency, thickness: backOutlineThickness,
+                       softness: backOutlineSoftness, resolution: backOutlineSoftnessResolution,
+                       colorMode: backOutlineColorMode, color: backOutlineColor)
+    }
+    /// Gives the backs their own outline, starting as a copy of the front's so nothing changes until edited.
+    mutating func separateBackOutline() {
+        backTextOutline = textOutline; backOutlineTransparency = outlineTransparency
+        backOutlineThickness = outlineThickness; backOutlineSoftness = outlineSoftness
+        backOutlineSoftnessResolution = outlineSoftnessResolution
+        backOutlineColorMode = outlineColorMode; backOutlineColor = outlineColor
+        sameOutlineBothSides = false
+    }
     var usesCustomPage: Bool { flashcards ? flashcardCustomPage : customPage }
     var pageSize: CGSize { usesCustomPage ? CGSize(width: width * 72, height: height * 72) : CGSize(width: 612, height: 792) }
 }

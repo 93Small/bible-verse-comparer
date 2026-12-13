@@ -366,3 +366,17 @@ struct BackgroundAppTests {
         #expect(options.backgroundFit == .actualSize)
     }
 }
+
+/// Tests make models with their own settings; those must never tidy up the user's real background images.
+@Suite("Background images stay safe from other models")
+@MainActor
+struct BackgroundStoreIsolationTests {
+    @Test func modelsWithTheirOwnSettingsGetTheirOwnStore() throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults, bibleFolder: nil)
+        #expect(model.backgroundStore.folder != BackgroundStore.shared.folder)
+        model.restoreDefaults()
+    }
+}

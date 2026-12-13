@@ -158,8 +158,8 @@ struct Documents {
     private let listKeys: [(list: Int, words: Set<String>, phrases: [[String]])]
     /// Where the PDF background images named in the options are stored.
     var backgroundStore = BackgroundStore.shared
-    /// Writes only the first this many verses: a quick first draw of a long list's preview, shown while
-    /// the whole document renders. Nil writes them all.
+    /// Writes only the first this many verses (or flash cards): a quick first draw of a long list's
+    /// preview, shown while the whole document renders. Nil writes them all.
     var verseLimit: Int?
     /// The verses the Verses output writes.
     private var outputVerses: Range<Int> {
@@ -1024,7 +1024,7 @@ struct Documents {
             try renderer.draw(legend(), reference: "The count-marker key", destination: nil, forcePage: false, pointSize: options.pdfSize)
         }
         if options.flashcards {
-            for flashcard in flashcards where !Task.isCancelled {
+            for flashcard in flashcards.prefix(verseLimit ?? .max) where !Task.isCancelled {
                 let reference = reference(flashcard.verseIndex)
                 try renderer.draw(card(options.cardFrontContent, flashcard: flashcard, numbered: true), reference: reference, destination: nil, forcePage: true, pointSize: options.pdfFrontSize, scaleToFit: options.flashcardScaling.scalesFront)
                 try renderer.draw(card(options.cardBackContent, flashcard: flashcard), reference: reference, destination: flashcard.destination, forcePage: true, pointSize: options.pdfBackSize, scaleToFit: options.flashcardScaling.scalesBack, side: .back)
@@ -1071,6 +1071,19 @@ struct Documents {
 
 /// Draws styled runs into a PDF: splits and measures words, breaks lines, fits flash-card text, and
 /// moves to new pages as needed. One renderer produces one PDF.
+/// A text outline's soft edge, drawn as shapes: rings of fading color, each the letters' own outline drawn
+/// wider. How strong they build up to next to the solid outline (60%), how far they reach for each point
+/// of softness (half, as far as a blur of that softness visibly reaches), and the most rings drawn.
+enum SoftnessRings {
+    static let buildUp: CGFloat = 0.6, reach: CGFloat = 0.5, maximum = 128
+    /// How many rings a softness takes at a resolution (rings per point of reach): more the softer the
+    /// edge, from 2 up to `maximum`. The default resolution, 2.5, puts them 0.4 pt apart, too close to see.
+    static func count(_ softness: CGFloat, resolution: CGFloat = CGFloat(Options.defaultSoftnessResolution)) -> Int {
+        let resolution = min(max(resolution, Options.outlineSoftnessResolutionRange.lowerBound), Options.outlineSoftnessResolutionRange.upperBound)
+        return min(maximum, max(2, Int((softness * reach * resolution).rounded(.up))))
+    }
+}
+
 private final class PDFRenderer {
     /// One word or space: its run (color, links), its text attributes, and its measured width. Lines
     /// are drawn whole from their parts, so a part needs no CoreText line of its own.
@@ -1097,7 +1110,9 @@ private final class PDFRenderer {
     /// the text stands on its own color over any background. `spread` is the border's extra thickness in
     /// points, `blur` softens its edge, and `colors` (solid; `opacity` applies to the whole outline) is
     /// indexed like the text colors, since each text color can get its own outline color.
-    private let textOutline: (spread: CGFloat, blur: CGFloat, opacity: CGFloat, colors: [CGColor])?
+    /// Each side's outline: flash-card backs can have their own (or none); every other page is a front.
+    private typealias Outline = (spread: CGFloat, blur: CGFloat, opacity: CGFloat, colors: [CGColor], rings: Int)
+    private let frontOutline: Outline?, backOutline: Outline?
 
     init(_ documents: Documents) throws {
         let options = documents.options, size = options.pageSize
@@ -1112,18 +1127,19 @@ private final class PDFRenderer {
         }
         frontBackground = try background(options.backgroundImage)
         backBackground = options.flashcards && !options.sameBackgroundBothSides ? try background(options.backBackgroundImage) : frontBackground
-        if options.textOutline {
+        func outline(_ settings: Options.Outline) -> Outline? {
+            guard settings.enabled else { return nil }
             // Clamped, since saved settings could hold out-of-range values.
-            let spread = CGFloat(min(max(options.outlineThickness, Options.outlineThicknessRange.lowerBound), Options.outlineThicknessRange.upperBound))
-            let blur = CGFloat(min(max(options.outlineSoftness, Options.outlineSoftnessRange.lowerBound), Options.outlineSoftnessRange.upperBound))
-            let opacity = CGFloat(1 - min(max(options.outlineTransparency, 0), 1))
+            let spread = CGFloat(min(max(settings.thickness, Options.outlineThicknessRange.lowerBound), Options.outlineThicknessRange.upperBound))
+            let blur = CGFloat(min(max(settings.softness, Options.outlineSoftnessRange.lowerBound), Options.outlineSoftnessRange.upperBound))
+            let opacity = CGFloat(1 - min(max(settings.transparency, 0), 1))
             let colors = documents.textColors.map { text in
-                (options.outlineColorMode == .contrasting ? OutlineColorMode.contrasting(with: text) : options.outlineColor).withAlphaComponent(1).cgColor
+                (settings.colorMode == .contrasting ? OutlineColorMode.contrasting(with: text) : settings.color).withAlphaComponent(1).cgColor
             }
-            textOutline = (spread, blur, opacity, colors)
-        } else {
-            textOutline = nil
+            return (spread, blur, opacity, colors, SoftnessRings.count(blur, resolution: CGFloat(settings.resolution)))
         }
+        frontOutline = outline(options.frontOutline)
+        backOutline = outline(options.backOutline)
         guard let consumer = CGDataConsumer(data: data as CFMutableData) else { throw AppFailure("Could not create PDF buffer.") }
         var media = CGRect(origin: .zero, size: size)
         guard let context = CGContext(consumer: consumer, mediaBox: &media, nil) else { throw AppFailure("Could not create PDF context.") }
@@ -1147,6 +1163,8 @@ private final class PDFRenderer {
     /// so a heading moves to the next page rather than being stranded at the bottom without its entries.
     /// `side` picks the background for any page this block starts (flash-card backs can differ).
     func draw(_ runs: [Run], reference: String, destination: Int?, forcePage: Bool, pointSize requestedSize: Double, scaleToFit: Bool = false, spacingAfter: CGFloat = 12, keepWithNext: CGFloat = 0, side: Side = .front) throws {
+        // This side's outline: a flash card's back can have its own, or none.
+        let outline = side == .back ? backOutline : frontOutline
         let fitted = options.flashcards && scaleToFit
         let maximum = options.ignoreSizesWhenScaling ? 576.0 : requestedSize
         let (lines, pointSize) = fitted ? try fittedLayout(runs, reference: reference, maximum: maximum) : (try layout(runs, reference: reference, pointSize: requestedSize), requestedSize)
@@ -1186,9 +1204,9 @@ private final class PDFRenderer {
             var index = line.startIndex
             var pieces = [(text: NSAttributedString, color: Int, origin: CGPoint)]()
             while index < line.endIndex {
-                let outlineColor = textOutline?.colors[line[index].run.color.rawValue]
+                let outlineColor = outline?.colors[line[index].run.color.rawValue]
                 var end = index + 1
-                while end < line.endIndex, textOutline?.colors[line[end].run.color.rawValue] == outlineColor { end += 1 }
+                while end < line.endIndex, outline?.colors[line[end].run.color.rawValue] == outlineColor { end += 1 }
                 let text = NSMutableAttributedString()
                 var width = CGFloat.zero
                 for part in line[index..<end] {
@@ -1201,7 +1219,7 @@ private final class PDFRenderer {
             }
             // The whole line's outline first, then its text, so no piece's outline covers a neighbor's letters.
             context.textMatrix = .identity
-            for piece in pieces { drawOutline(piece.text, color: piece.color, pointSize: CGFloat(pointSize), at: piece.origin) }
+            if let outline { for piece in pieces { drawOutline(piece.text, outline: outline, color: piece.color, pointSize: CGFloat(pointSize), at: piece.origin) } }
             for piece in pieces {
                 context.textPosition = piece.origin
                 CTLineDraw(CTLineCreateWithAttributedString(piece.text as CFAttributedString), context)
@@ -1215,28 +1233,45 @@ private final class PDFRenderer {
     /// outline color, for the text to be drawn on top of. The border is drawn in a transparency layer, so
     /// where neighboring letters' borders overlap it stays one even color, however transparent.
     /// `color` is the piece's text color index, which picks its outline color.
-    private func drawOutline(_ text: NSAttributedString, color: Int, pointSize: CGFloat, at origin: CGPoint) {
-        guard let outline = textOutline, outline.opacity > 0 else { return }
+    private func drawOutline(_ text: NSAttributedString, outline: Outline, color: Int, pointSize: CGFloat, at origin: CGPoint) {
+        guard outline.opacity > 0 else { return }
         let outlineColor = outline.colors[color]
         // The border is the same text, filled and stroked in the outline color (Core Text takes both colors
         // from the text's attributes, not the context). A stroke reaches half its width outside each
         // letter: a thin border at Size 0, thicker with Size. Its width is in percent of the font size,
         // negative to fill as well as stroke.
         let width = 2 * (pointSize / 12 + outline.spread)
-        let border = NSMutableAttributedString(attributedString: text)
-        let whole = NSRange(location: 0, length: border.length)
-        border.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String), value: outlineColor, range: whole)
-        border.addAttribute(NSAttributedString.Key(kCTStrokeColorAttributeName as String), value: outlineColor, range: whole)
-        border.addAttribute(NSAttributedString.Key(kCTStrokeWidthAttributeName as String), value: -100 * width / pointSize, range: whole)
+        /// The text traced with a border `width` wide in `color`.
+        func border(_ width: CGFloat, _ color: CGColor) -> CTLine {
+            let border = NSMutableAttributedString(attributedString: text)
+            let whole = NSRange(location: 0, length: border.length)
+            border.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String), value: color, range: whole)
+            border.addAttribute(NSAttributedString.Key(kCTStrokeColorAttributeName as String), value: color, range: whole)
+            border.addAttribute(NSAttributedString.Key(kCTStrokeWidthAttributeName as String), value: -100 * width / pointSize, range: whole)
+            return CTLineCreateWithAttributedString(border as CFAttributedString)
+        }
         context.saveGState()
         context.setAlpha(outline.opacity)
         context.beginTransparencyLayer(auxiliaryInfo: nil)
-        // Softness: a blur of the outline's own color around it.
-        if outline.blur > 0 { context.setShadow(offset: .zero, blur: outline.blur, color: outlineColor) }
         context.setLineJoin(.round)
         context.setLineCap(.round)
+        if outline.blur > 0 {
+            // Softness as shapes: faint rings, each the letters' own outline drawn wider than the last,
+            // widest first. Where they overlap their color builds up, so the outline fades from solid at
+            // the letters to nothing at its outer edge, following each letter's shape. A wider fade gets
+            // more rings, so they stay too close together to see.
+            let rings = outline.rings
+            // Each ring's strength, so that together they always build up to the same strength next to the letters.
+            let alpha = 1 - pow(1 - SoftnessRings.buildUp, 1 / CGFloat(rings))
+            let faint = outlineColor.copy(alpha: alpha) ?? outlineColor
+            for ring in stride(from: rings, through: 1, by: -1) {
+                context.textPosition = origin
+                let reach = outline.blur * SoftnessRings.reach * CGFloat(ring) / CGFloat(rings)
+                CTLineDraw(border(width + 2 * reach, faint), context)
+            }
+        }
         context.textPosition = origin
-        CTLineDraw(CTLineCreateWithAttributedString(border as CFAttributedString), context)
+        CTLineDraw(border(width, outlineColor), context)
         context.endTransparencyLayer()
         context.restoreGState()
     }

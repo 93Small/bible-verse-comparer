@@ -98,8 +98,8 @@ struct TextOutlineTests {
     // MARK: Outline color
 
     /// Pixels that are clearly red, in an sRGB rendering of page 0.
-    func redPixels(_ document: PDFDocument) throws -> Int {
-        let page = try #require(document.page(at: 0))
+    func redPixels(_ document: PDFDocument, page number: Int = 0) throws -> Int {
+        let page = try #require(document.page(at: number))
         let bounds = page.bounds(for: .mediaBox)
         let (width, height) = (Int(bounds.width) * 2, Int(bounds.height) * 2)
         let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
@@ -191,5 +191,85 @@ extension TextOutlineTests {
         #expect(styles.map(\.name) == ["Old style"])
         #expect(styles.first?.options.outlineThickness == 3)
         #expect(MarkingStyle.decodingSaved(from: Data("not json".utf8)).isEmpty)
+    }
+}
+
+@Suite("Flash card fronts and backs with different outlines")
+struct CardSideOutlineTests {
+    let helper = TextOutlineTests()
+
+    /// Flash cards, one verse per card: page 0 is the first front, page 1 its back.
+    func cards(_ configure: (inout Options) -> Void) throws -> PDFDocument {
+        try helper.render {
+            $0.flashcards = true; $0.flashcardCustomPage = true
+            $0.textOutline = true; $0.outlineTransparency = 0; $0.outlineThickness = 3; $0.outlineSoftness = 0
+            $0.outlineColor = .red
+            configure(&$0)
+        }
+    }
+
+    @Test func bothSidesShareTheOutlineByDefault() throws {
+        let document = try cards { _ in }
+        #expect(try helper.redPixels(document, page: 0) > 100)
+        #expect(try helper.redPixels(document, page: 1) > 100, "the back is outlined like the front")
+    }
+
+    @Test func theBackCanHaveNoOutline() throws {
+        let document = try cards { $0.separateBackOutline(); $0.backTextOutline = false }
+        #expect(try helper.redPixels(document, page: 0) > 100)
+        #expect(try helper.redPixels(document, page: 1) == 0, "no outline on the back")
+    }
+
+    @Test func theBackCanHaveItsOwnOutline() throws {
+        let document = try cards { $0.separateBackOutline(); $0.backOutlineColor = .black; $0.textOutline = false }
+        #expect(try helper.redPixels(document, page: 0) == 0, "the front's outline is off")
+        #expect(try helper.redPixels(document, page: 1) == 0, "the back's is black, not red")
+        // The back's black outline adds ink the front, with no outline, doesn't have.
+        let front = helper.inked(try helper.grayPixels(document))
+        let plain = try helper.render { $0.flashcards = true; $0.flashcardCustomPage = true }
+        #expect(front == helper.inked(try helper.grayPixels(plain)))
+    }
+
+    @Test func separatingStartsTheBackAsACopyOfTheFront() {
+        var options = Options()
+        options.textOutline = true; options.outlineThickness = 4; options.outlineColorMode = .contrasting
+        options.flashcards = true
+        options.separateBackOutline()
+        #expect(!options.sameOutlineBothSides)
+        #expect(options.backOutline == options.frontOutline)
+        options.backOutlineThickness = 1
+        #expect(options.backOutline.thickness == 1 && options.frontOutline.thickness == 4)
+    }
+
+    /// Pages that aren't flash cards (verses, word indexes) always use the front's outline.
+    @Test func onlyFlashCardsHaveBacks() {
+        var options = Options()
+        options.separateBackOutline(); options.backTextOutline = true; options.textOutline = false
+        options.flashcards = false
+        #expect(options.backOutline == options.frontOutline)
+    }
+}
+
+extension TextOutlineTests {
+    /// Softness is drawn as shapes, never as images, so PDFs stay small and sharp.
+    @Test func softnessStaysShapes() throws {
+        var options = Options()
+        options.customPage = true; options.width = 5; options.height = 3
+        options.textOutline = true; options.outlineSoftness = 20; options.outlineTransparency = 0
+        let pdf = try Documents(comparison: Self.pair, options: options).pdf().data
+        #expect(!String(decoding: pdf, as: UTF8.self).contains("/Image"), "no images")
+    }
+
+    /// More softness takes more rings, so they stay too close together to see; a little takes few.
+    @Test func ringsScaleWithSoftness() {
+        #expect(SoftnessRings.count(0.5) == 2)
+        #expect(SoftnessRings.count(4) == 5)
+        #expect(SoftnessRings.count(19.6) == 25)
+        #expect(SoftnessRings.count(Options.outlineSoftnessRange.upperBound) == 40)
+        #expect(SoftnessRings.count(19.6, resolution: 1) == 10, "lower resolution, fewer rings")
+        #expect(SoftnessRings.count(19.6, resolution: 8) == 79, "higher resolution, more rings")
+        #expect(SoftnessRings.count(Options.outlineSoftnessRange.upperBound, resolution: 8) == 128, "most softness at the highest resolution reaches the most")
+        #expect(SoftnessRings.count(1000) == SoftnessRings.maximum, "capped")
+        #expect(SoftnessRings.count(4, resolution: 1000) == SoftnessRings.count(4, resolution: 8), "resolution clamped")
     }
 }

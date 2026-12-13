@@ -177,7 +177,7 @@ extension SettingsInspector {
         if !separate.wrappedValue {
             HStack {
                 Text("Opacity")
-                Slider(value: opacity, in: Options.highlightOpacityRange).frame(width: 120)
+                Slider(value: opacity, in: Options.highlightOpacityRange) { model.adjusting = $0 }.frame(width: 120)
                     .accessibilityLabel("Highlight opacity")
                 Text("\(Int((opacity.wrappedValue * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
             }
@@ -207,7 +207,7 @@ extension SettingsInspector {
             GridRow {
                 Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                 HStack {
-                    Slider(value: row.opacity, in: Options.highlightOpacityRange)
+                    Slider(value: row.opacity, in: Options.highlightOpacityRange) { model.adjusting = $0 }
                         .accessibilityLabel("\(row.title) highlight opacity")
                         .help("How strong the background for \(counted) \(row.title.lowercased()) is; lower lets more of the page show through.")
                     Text("\(Int((row.opacity.wrappedValue * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
