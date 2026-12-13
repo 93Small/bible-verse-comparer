@@ -36,6 +36,53 @@ final class StrongsIndex: Sendable {
         return key.dropFirst().allSatisfy { $0.isNumber || $0 == "+" || $0 == "G" || $0 == "H" }
     }
 
-    /// A number as shown: "G25", or "G3588, G2316" for a word translating two.
-    static func display(_ key: String) -> String { key.replacingOccurrences(of: "+", with: ", ") }
+    /// A number as shown, with its original word when the dictionary has it: "G26 ἀγάπη agápē", or
+    /// "G3588 ὁ ho, G2316 θεός theós" for a word translating two.
+    static func display(_ key: String, lexicon: StrongsLexicon? = StrongsLexicon.shared) -> String {
+        key.split(separator: "+").map { number in
+            let number = String(number)
+            guard let entry = lexicon?.entry(number) else { return number }
+            return [number, entry.lemma, entry.transliteration].filter { !$0.isEmpty }.joined(separator: " ")
+        }.joined(separator: ", ")
+    }
+}
+
+/// Strong's dictionary: for each number, the Hebrew or Greek word, its transliteration and Strong's
+/// definition. From Open Scriptures' Strong's dictionaries, licensed CC-BY-SA 4.0
+/// (see Resources/Strongs/ABOUT STRONG'S NUMBERS).
+final class StrongsLexicon: Sendable {
+    struct Entry: Sendable, Equatable {
+        let number: String
+        let lemma: String
+        let transliteration: String
+        let definition: String
+    }
+
+    /// Number → [lemma, transliteration, definition].
+    private let entries: [String: [String]]
+
+    init(contentsOf url: URL) throws {
+        guard let entries = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String]] else {
+            throw AppFailure("The Strong's dictionary file is damaged.")
+        }
+        self.entries = entries
+    }
+
+    /// The dictionary that ships with the app, read the first time it's needed; nil if missing.
+    static let shared: StrongsLexicon? = Bundle.main.resourceURL.flatMap {
+        try? StrongsLexicon(contentsOf: $0.appendingPathComponent("Strongs").appendingPathComponent("Strongs Lexicon.json"))
+    }
+
+    var count: Int { entries.count }
+
+    /// One number's entry ("G26"); nil if the dictionary doesn't have it.
+    func entry(_ number: String) -> Entry? {
+        guard let fields = entries[number], fields.count == 3 else { return nil }
+        return Entry(number: number, lemma: fields[0], transliteration: fields[1], definition: fields[2])
+    }
+
+    /// The entries of a comparison key's numbers ("G3588+G2316" has two), in order.
+    func entries(forKey key: String) -> [Entry] {
+        key.split(separator: "+").compactMap { entry(String($0)) }
+    }
 }

@@ -15,3 +15,28 @@ and "unto", and words the translators supplied) are matched by their spelling.
 
 Format: one entry per verse, its words' numbers in order, "-" for none; a word that
 translates two original words has both, joined by "+".
+
+
+STRONG'S DICTIONARY (Strongs Lexicon.json)
+
+"Strongs Lexicon.json" gives, for each Strong's number, the Hebrew or Greek word, its
+transliteration and Strong's definition. The app shows them in the word index
+("love, charity (G26 ἀγάπη agápē)") and when you click a word.
+
+It was made from the Strong's Hebrew and Greek dictionaries of Open Scriptures:
+https://github.com/openscriptures/strongs
+  Greek: Copyright 2009, Open Scriptures. XML version by Ulrik Petersen, from
+         James Strong's Dictionary of Greek Words (1890).
+  Hebrew: Copyright 2010, Open Scriptures. XML version from David Instone-Brewer;
+         editing, corrections and Unicode transliterations by David Troidl, from
+         James Strong's Concise Dictionary of the Words in the Hebrew Bible (1894).
+
+Unlike the rest of the app's Bible data, this file is NOT in the public domain. It is
+licensed under the Creative Commons Attribution-ShareAlike 4.0 International License
+(CC-BY-SA 4.0): https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes: only each entry's word, transliteration and definition were kept (the
+derivations and KJV renderings were left out), leading zeros were removed from the
+numbers, braces and extra spaces were removed, and in some Greek entries the start
+of the definition was moved back from the derivation. This adapted file is licensed
+under CC-BY-SA 4.0 as well. It is built by Tools/strongs_lexicon.py.

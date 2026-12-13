@@ -416,6 +416,13 @@ struct StudyBar: View {
                 Text("\(subject) is used \(times(study.count)) in \(verses(study.verses.count)) of the \(model.comparison?.verses.count ?? 0) compared")
                     .fontWeight(.medium)
                     .textSelection(.enabled)
+                if let meaning {
+                    Text(meaning)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .textSelection(.enabled)
+                        .help(meaning)
+                }
                 FlowLayout(horizontalSpacing: 10, verticalSpacing: 2) {
                     ForEach(study.verses.prefix(Self.listed), id: \.index) { verse in
                         if verse.index == study.clickedIn {
@@ -457,6 +464,17 @@ struct StudyBar: View {
         if StrongsIndex.isNumber(study.key) { return "“\(study.word)” (Strong’s \(StrongsIndex.display(study.key)), in any English word for it)" }
         if model.comparison?.matching == .forms { return "“\(study.word)” (in any of its forms)" }
         return "“\(study.word)”"
+    }
+
+    /// For a Strong's number, what Strong's dictionary says it means: "ἀγάπη (agápē): love, i.e. …".
+    private var meaning: String? {
+        guard StrongsIndex.isNumber(study.key), let lexicon = StrongsLexicon.shared else { return nil }
+        let entries = lexicon.entries(forKey: study.key)
+        guard !entries.isEmpty else { return nil }
+        return entries.map { entry in
+            let word = entry.transliteration.isEmpty ? entry.lemma : "\(entry.lemma) (\(entry.transliteration))"
+            return entry.definition.isEmpty ? word : "\(word): \(entry.definition)"
+        }.joined(separator: " · ")
     }
 
     private func times(_ count: Int) -> String { count == 1 ? "once" : count == 2 ? "twice" : "\(count) times" }

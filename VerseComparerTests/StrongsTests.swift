@@ -37,9 +37,38 @@ struct StrongsTests {
         let comparison = Comparison(verses, matching: .strongs, strongs: try strongs())
         #expect(comparison.verses[0].words.first { $0.form == "charity" }?.key == "G26")
         #expect(comparison.verses[1].words.last { $0.form == "love" }?.key == "G26")
-        let entry = try #require(Concordance(comparison).entries.first { $0.word.hasSuffix("(G26)") })
-        #expect(entry.word == "love, charity (G26)")
+        let entry = try #require(Concordance(comparison).entries.first { $0.word.contains("(G26 ") })
+        #expect(entry.word == "love, charity (G26 ἀγάπη agápē)")
         #expect(entry.verses.count == 2)
+    }
+
+    @Test func theDictionaryHasEveryNumberTheKJVUses() throws {
+        let lexicon = try #require(StrongsLexicon.shared)
+        #expect(lexicon.count > 14_000)
+        let index = try strongs()
+        var missing = Set<String>()
+        for verse in bundledBible.verses {
+            let count = Comparison.words(in: verse.text).count
+            for key in index.numbers(for: verse, wordCount: count) ?? [] {
+                guard let key else { continue }
+                for number in key.split(separator: "+") where lexicon.entry(String(number)) == nil { missing.insert(String(number)) }
+            }
+        }
+        #expect(missing.isEmpty, "No dictionary entry for \(missing.sorted().prefix(10))")
+    }
+
+    @Test func theDictionaryGivesTheOriginalWordAndMeaning() throws {
+        let lexicon = try #require(StrongsLexicon.shared)
+        let love = try #require(lexicon.entry("G26"))
+        #expect(love.lemma == "ἀγάπη" && love.transliteration == "agápē")
+        #expect(love.definition.hasPrefix("love, i.e. affection"))
+        #expect(lexicon.entry("H7225")?.lemma == "רֵאשִׁית")
+        // G2316's definition starts in the source's derivation field; it's put back together.
+        #expect(lexicon.entry("G2316")?.definition.hasPrefix("a deity") == true)
+        #expect(lexicon.entries(forKey: "G3588+G2316").map(\.lemma) == ["ὁ", "θεός"])
+        #expect(StrongsIndex.display("G3588+G2316", lexicon: lexicon) == "G3588 ὁ ho, G2316 θεός theós")
+        #expect(StrongsIndex.display("G25", lexicon: nil) == "G25")
+        #expect(lexicon.entry("G99999") == nil)
     }
 
     @Test func untaggedWordsKeepTheirSpelling() throws {
