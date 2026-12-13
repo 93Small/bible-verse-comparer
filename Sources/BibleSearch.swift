@@ -51,6 +51,8 @@ final class BibleSearch: Sendable {
         /// The book's place in the Bible, nil for a book that isn't one of the 66.
         let position: Int?
         let words: [Word]
+        /// Each word's stem, for matching word forms.
+        let stems: [String]
     }
     private let rows: [Row]
     /// The loaded books in Bible order (then any others alphabetically), for choosing one to search.
@@ -61,20 +63,38 @@ final class BibleSearch: Sendable {
             (Canon.position(ofBook: $0) ?? Int.max, $0) < (Canon.position(ofBook: $1) ?? Int.max, $1)
         }
         books = keys.compactMap { key in bible.books[key]?.first.map { (key, $0.book) } }
+        // Each spelling is stemmed once (the Bible has about 13,000).
+        var stems = [String: String]()
         rows = keys.flatMap { key in
             let position = Canon.position(ofBook: key)
-            return (bible.books[key] ?? []).map { Row(verse: $0, book: key, position: position, words: Comparison.words(in: $0.text)) }
+            return (bible.books[key] ?? []).map { verse in
+                let words = Comparison.words(in: verse.text)
+                let wordStems = words.map { word in
+                    if let stem = stems[word.form] { return stem }
+                    let stem = WordForms.stem(word.form)
+                    stems[word.form] = stem
+                    return stem
+                }
+                return Row(verse: verse, book: key, position: position, words: words, stems: wordStems)
+            }
         }
     }
 
-    /// One word of a query: a whole word, or the start of words (typed with a trailing `*`).
+    /// One word of a query: a whole word, the start of words (typed with a trailing `*`), or any form
+    /// of a word (by its stem, when matching word forms).
     enum Term: Equatable, Sendable {
-        case word(String), prefix(String)
-        func matches(_ key: String) -> Bool {
+        case word(String), prefix(String), stem(String)
+        func matches(_ word: Word, stem: String) -> Bool {
             switch self {
-            case .word(let word): key == word
-            case .prefix(let start): key.hasPrefix(start)
+            case .word(let spelling): word.form == spelling
+            case .prefix(let start): word.form.hasPrefix(start)
+            case .stem(let wanted): stem == wanted
             }
+        }
+        /// The term matching every form of its word.
+        var anyForm: Term {
+            if case .word(let spelling) = self { return .stem(WordForms.stem(spelling)) }
+            return self
         }
     }
 
@@ -88,12 +108,13 @@ final class BibleSearch: Sendable {
         }
     }
 
-    func search(_ query: String, match: Match, scope: Scope, limit: Int = shownLimit) -> Result {
-        let terms = Self.terms(query)
+    /// With `wordForms`, a word matches its other forms too ("love" finds loved, loveth, loving).
+    func search(_ query: String, match: Match, scope: Scope, wordForms: Bool = false, limit: Int = shownLimit) -> Result {
+        let terms = wordForms ? Self.terms(query).map(\.anyForm) : Self.terms(query)
         guard !terms.isEmpty else { return .empty }
         var hits = [Hit](), total = 0
         for row in rows where Self.row(row, isIn: scope) {
-            guard let matched = Self.matches(terms, in: row.words, match: match) else { continue }
+            guard let matched = Self.matches(terms, in: row.words, stems: row.stems, match: match) else { continue }
             total += 1
             if hits.count < limit { hits.append(Hit(verse: row.verse, matched: matched)) }
         }
@@ -110,13 +131,13 @@ final class BibleSearch: Sendable {
     }
 
     /// The text ranges of the words that make a verse match, or nil when it doesn't.
-    static func matches(_ terms: [Term], in words: [Word], match: Match) -> [NSRange]? {
+    private static func matches(_ terms: [Term], in words: [Word], stems: [String], match: Match) -> [NSRange]? {
         switch match {
         case .anyWord, .allWords:
             var found = [Bool](repeating: false, count: terms.count), ranges = [NSRange]()
-            for word in words {
+            for (position, word) in words.enumerated() {
                 var matched = false
-                for (i, term) in terms.enumerated() where term.matches(word.key) { found[i] = true; matched = true }
+                for (i, term) in terms.enumerated() where term.matches(word, stem: stems[position]) { found[i] = true; matched = true }
                 if matched { ranges.append(word.range) }
             }
             let enough = match == .anyWord ? found.contains(true) : !found.contains(false)
@@ -125,7 +146,7 @@ final class BibleSearch: Sendable {
             guard words.count >= terms.count else { return nil }
             var ranges = [NSRange]()
             for start in 0...(words.count - terms.count)
-            where terms.indices.allSatisfy({ terms[$0].matches(words[start + $0].key) }) {
+            where terms.indices.allSatisfy({ terms[$0].matches(words[start + $0], stem: stems[start + $0]) }) {
                 ranges += words[start..<start + terms.count].map(\.range)
             }
             return ranges.isEmpty ? nil : ranges

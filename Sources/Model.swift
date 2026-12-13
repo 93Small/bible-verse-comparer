@@ -240,8 +240,20 @@ final class Bible: Sendable {
 }
 struct Word: Sendable {
     let text: String
+    /// What the comparison counts the word as: its spelling, lowercased, or when matching word forms or
+    /// Strong's numbers, its stem or number.
     let key: String
     let range: NSRange
+    /// Its spelling, lowercased: what word lists match, whatever the comparison counts.
+    let form: String
+    init(text: String, key: String, range: NSRange, form: String? = nil) {
+        self.text = text
+        self.key = key
+        self.range = range
+        self.form = form ?? key
+    }
+    /// The same word, counted as `key`.
+    func keyed(_ key: String) -> Word { Word(text: text, key: key, range: range, form: form) }
 }
 struct ComparedVerse: Sendable {
     let verse: Verse
@@ -294,6 +306,8 @@ struct Comparison: Sendable {
     /// frequencies and cross-references ("compare the whole list, output only the first N").
     let shown: Range<Int>
     let unit: ComparisonUnit
+    /// What counts as the same word.
+    let matching: WordMatching
     /// For each word of each verse when comparing phrases, the shared phrases it belongs to, most preferred
     /// first (empty when it shares none); empty when comparing words. Rendering picks the first whose
     /// count color is switched on, so turning one color off doesn't blank words that another phrase colors.
@@ -314,6 +328,34 @@ struct Comparison: Sendable {
             ns.substring(with: $0.range).lowercased().replacingOccurrences(of: "’", with: "'")
         }
     }
+    /// Each verse's words, keyed for `matching`.
+    static func keyedWords(_ verses: [Verse], matching: WordMatching) -> [[Word]] {
+        switch matching {
+        case .exact, .strongs:
+            return verses.map { words(in: $0.text) }
+        case .forms:
+            // A verse list repeats its words a lot, so each spelling is stemmed once.
+            var stems = [String: String]()
+            return verses.map { verse in
+                words(in: verse.text).map { word in
+                    if let stem = stems[word.form] { return word.keyed(stem) }
+                    let stem = WordForms.stem(word.form)
+                    stems[word.form] = stem
+                    return word.keyed(stem)
+                }
+            }
+        }
+    }
+
+    /// The key the comparison counts a clicked word under: the key of that spelling in `verse` when
+    /// known (with Strong's numbers the same spelling can stand for different words), else its first use.
+    func key(of text: String, inVerse verse: Int? = nil) -> String? {
+        guard let form = Comparison.keys(in: text).first else { return nil }
+        if let verse, verses.indices.contains(verse), let word = verses[verse].words.first(where: { $0.form == form }) { return word.key }
+        for row in verses { if let word = row.words.first(where: { $0.form == form }) { return word.key } }
+        return nil
+    }
+
     /// The words of a verse's text, each with its comparison key and where it is in the text.
     static func words(in text: String) -> [Word] {
         let ns = text as NSString
@@ -322,10 +364,11 @@ struct Comparison: Sendable {
             return Word(text: value, key: value.lowercased().replacingOccurrences(of: "’", with: "'"), range: $0.range)
         }
     }
-    init(_ verses: [Verse], outputLimit: Int? = nil, unit: ComparisonUnit = .words) {
+    init(_ verses: [Verse], outputLimit: Int? = nil, unit: ComparisonUnit = .words, matching: WordMatching = .exact) {
         shown = 0..<min(max(outputLimit ?? verses.count, 0), verses.count)
         self.unit = unit
-        let words = verses.map { Comparison.words(in: $0.text) }
+        self.matching = matching
+        let words = Comparison.keyedWords(verses, matching: matching)
         var counts = [String: Int](), refs = [String: [Int]]()
         for (i, row) in words.enumerated() {
             var uniqueKeys = Set<String>()
@@ -962,6 +1005,8 @@ struct Options: Equatable, Codable {
     /// Mark shared phrases, when the comparison has found them. The comparison also finds them for phrase
     /// flash-card sides; these then work with the marking off. (Set from AppModel's `markPhrases`.)
     var markPhrases = true
+    /// What counts as the same word when counting (exact spelling, word forms, or Strong's numbers).
+    var wordMatching = WordMatching.exact
     var showWordReferences = true
     /// Adds ¹ ² ³ after colored words (and a key) so counts are readable without color.
     var countMarkers = false

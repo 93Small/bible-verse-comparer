@@ -41,19 +41,22 @@ struct Concordance: Sendable {
             var lowercase = [String: Int](), capitalizedMidSentence = [String: Int](), capitalizedAtStart = [String: Int]()
             var verses = [Occurrence]()
         }
-        var tallies = [String: Tally]()
+        // Occurrences by what the comparison counts (`key`); spellings by spelling (`form`), which differ
+        // when word forms or Strong's numbers make several spellings one word.
+        var tallies = [String: Tally](), spellings = [String: Tally](), formsOfKey = [String: Set<String>]()
         // Only the verses that are output; any compared beyond the limit are left out.
         for (index, row) in comparison.verses[comparison.shown].enumerated() {
             let text = row.verse.text as NSString
             var timesInVerse = [String: Int]()
             for word in row.words {
                 timesInVerse[word.key, default: 0] += 1
+                formsOfKey[word.key, default: []].insert(word.form)
                 if word.text == word.text.lowercased() {
-                    tallies[word.key, default: Tally()].lowercase[word.text, default: 0] += 1
+                    spellings[word.form, default: Tally()].lowercase[word.text, default: 0] += 1
                 } else if Self.startsSentence(word.range, in: text) {
-                    tallies[word.key, default: Tally()].capitalizedAtStart[word.text, default: 0] += 1
+                    spellings[word.form, default: Tally()].capitalizedAtStart[word.text, default: 0] += 1
                 } else {
-                    tallies[word.key, default: Tally()].capitalizedMidSentence[word.text, default: 0] += 1
+                    spellings[word.form, default: Tally()].capitalizedMidSentence[word.text, default: 0] += 1
                 }
             }
             // Verses are visited in order, so each word's occurrences stay in compared order.
@@ -64,16 +67,33 @@ struct Concordance: Sendable {
         // Lowercase anywhere means an ordinary word ("For" at a sentence start is still "for").
         // Capitalized mid-sentence means a proper noun ("God", "LORD"). A word only ever seen at
         // the start of a sentence is an ordinary word too.
-        let display = tallies.mapValues { tally in
+        let formDisplay = spellings.mapValues { tally in
             Self.mostFrequent(tally.lowercase)
                 ?? Self.mostFrequent(tally.capitalizedMidSentence)
                 ?? Self.mostFrequent(tally.capitalizedAtStart)?.lowercased()
+        }
+        let formUses = spellings.mapValues { $0.lowercase.values.reduce(0, +) + $0.capitalizedMidSentence.values.reduce(0, +) + $0.capitalizedAtStart.values.reduce(0, +) }
+        /// A word's spellings, most used first (then alphabetically).
+        func shownForms(_ key: String) -> [String] {
+            let forms = (formsOfKey[key] ?? []).sorted { a, b in
+                let (x, y) = (formUses[a, default: 0], formUses[b, default: 0])
+                return x != y ? x > y : a < b
+            }
+            var seen = Set<String>()
+            return forms.compactMap { formDisplay[$0].flatMap { $0 } }.filter { seen.insert($0).inserted }
+        }
+        // In a phrase, each word as it's most often written; as an entry of its own, every spelling it
+        // has ("love, loved, loveth"), shortest first.
+        let display: [String: String?] = formsOfKey.keys.reduce(into: [:]) { result, key in result[key] = shownForms(key).first }
+        let entryNames: [String: String] = formsOfKey.keys.reduce(into: [:]) { result, key in
+            let forms = shownForms(key).sorted { $0.count != $1.count ? $0.count < $1.count : $0 < $1 }
+            if !forms.isEmpty { result[key] = forms.joined(separator: ", ") }
         }
         let unsorted: [Entry]
         if !(listsPhrases ?? (comparison.unit != .words)) || comparison.unit == .words {
             phrases = false
             unsorted = tallies.map { key, tally in
-                Entry(word: display[key].flatMap { $0 } ?? key, count: tally.verses.reduce(0) { $0 + $1.times }, verses: tally.verses)
+                Entry(word: entryNames[key] ?? key, count: tally.verses.reduce(0) { $0 + $1.times }, verses: tally.verses)
             }
         } else {
             phrases = true

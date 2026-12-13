@@ -225,6 +225,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// Whether the word index lists shared phrases, so the comparison has to find them even when they
     /// aren't marked.
     var indexNeedsPhrases: Bool { content == .concordance && options.concordanceOfPhrases }
+    /// What counts as the same word for the next comparison.
+    var activeMatching: WordMatching { options.wordMatching }
     var activeUnit: ComparisonUnit {
         markPhrases || cardsNeedPhrases || indexNeedsPhrases ? .longestPhrases(minimum: longestPhraseMinimum) : .words
     }
@@ -272,6 +274,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var comparedLimit: VerseLimit?
     /// What the current comparison counted; a different choice means it's out of date.
     var comparedUnit = ComparisonUnit.words
+    var comparedMatching = WordMatching.exact
     var cardIndex = 0
     /// A reference from the compared list for the key's example (the second verse, as the one a first
     /// verse's words would point to), written the way the preview writes references.
@@ -346,7 +349,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     @ObservationIgnored private var limitTask: Task<Void, Never>?
     @ObservationIgnored private var autoCompareTask: Task<Void, Never>?
 
-    var ready: Bool { comparison != nil && input == comparedInput && activeLimit == comparedLimit && activeUnit == comparedUnit && !busy }
+    var ready: Bool { comparison != nil && input == comparedInput && activeLimit == comparedLimit && activeUnit == comparedUnit && activeMatching == comparedMatching && !busy }
     /// Whether the preview shows the last comparison. Without automatic comparing, editing the list keeps
     /// the last comparison on screen (settings still update it) until the list is compared again.
     /// The verse list as checked while typing (before comparing): how many references and verses it
@@ -614,7 +617,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     func compare() {
         guard !busy, let bible else { return }
         operation?.cancel()
-        let source = input, limit = activeLimit, unit = activeUnit
+        let source = input, limit = activeLimit, unit = activeUnit, matching = activeMatching
         busy = true
         error = ""
         warnings = []
@@ -623,7 +626,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         operation = Task {
             let (selection, result) = await Task.detached(priority: .userInitiated) { () -> (Bible.Selection, Comparison?) in
                 PerformanceTrace.measure("Verse Comparison") {
-                    let key = RecentComparisons.Key(bible: ObjectIdentifier(bible), source: source, limit: limit, unit: unit)
+                    let key = RecentComparisons.Key(bible: ObjectIdentifier(bible), source: source, limit: limit, unit: unit, matching: matching)
                     if let saved = recent.comparison(for: key) {
                         PerformanceTrace.event("Comparison Cache Hit")
                         return saved
@@ -632,9 +635,9 @@ enum ExportContent: String, CaseIterable, Identifiable {
                     guard selection.errors.isEmpty, !selection.verses.isEmpty else { return (selection, nil) }
                     let comparison = PerformanceTrace.measure("Comparison Build") {
                         switch limit {
-                        case nil: Comparison(selection.verses, unit: unit)
-                        case let limit? where limit.comparesWholeList: Comparison(selection.verses, outputLimit: limit.count, unit: unit)
-                        case let limit?: Comparison(Array(selection.verses.prefix(limit.count)), unit: unit)
+                        case nil: Comparison(selection.verses, unit: unit, matching: matching)
+                        case let limit? where limit.comparesWholeList: Comparison(selection.verses, outputLimit: limit.count, unit: unit, matching: matching)
+                        case let limit?: Comparison(Array(selection.verses.prefix(limit.count)), unit: unit, matching: matching)
                         }
                     }
                     recent.save(selection, comparison, for: key)
@@ -658,6 +661,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
             comparedInput = source
             comparedLimit = limit
             comparedUnit = unit
+            comparedMatching = matching
             selectedCount = selection.verses.count
             cardIndex = 0
             let total = selection.verses.count, shown = result.shown.count
@@ -675,7 +679,12 @@ enum ExportContent: String, CaseIterable, Identifiable {
             case 1: " · 1 duplicate removed"
             default: " · \(selection.duplicates) duplicates removed"
             }
-            status = "\(summary)\(unitNote)\(duplicates)"
+            let matchingNote = switch matching {
+            case .exact: ""
+            case .forms: " · word forms counted as one word"
+            case .strongs: " · counted by Strong’s numbers"
+            }
+            status = "\(summary)\(unitNote)\(matchingNote)\(duplicates)"
             routineStatus = status
             refresh(immediately: true)
             // The limit may have changed while this compare ran (a new compare can't start until it ends).
@@ -854,7 +863,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// compared, debounced so dragging the slider compares once it settles rather than on every step.
     private func compareSettingsChanged() {
         limitTask?.cancel()
-        guard comparison != nil, input == comparedInput, activeLimit != comparedLimit || activeUnit != comparedUnit else { return }
+        guard comparison != nil, input == comparedInput, activeLimit != comparedLimit || activeUnit != comparedUnit || activeMatching != comparedMatching else { return }
         limitTask = Task { @MainActor in
             await Self.pause(250)
             guard !Task.isCancelled else { return }
@@ -943,6 +952,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
 final class RecentComparisons: Sendable {
     struct Key: Equatable, Sendable {
         let bible: ObjectIdentifier, source: String, limit: AppModel.VerseLimit?, unit: ComparisonUnit
+        var matching = WordMatching.exact
     }
     private static let kept = 4
     static let verseBudget = 2_000

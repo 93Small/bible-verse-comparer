@@ -33,6 +33,8 @@ extension SettingsInspector {
             }
         }
         Divider()
+        wordMatchingSection
+        Divider()
         SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords,
                       help: "Color and style each word by how many times it occurs in the list.") { wordsSection }
         Divider()
@@ -54,6 +56,26 @@ extension SettingsInspector {
             SettingsSection("Marking priority", summary: prioritySummary, symbol: "list.number", isExpanded: $prioritiesOpen) {
                 PriorityOrderEditor(options: $model.options)
             }
+        }
+    }
+
+    /// What counts as the same word: exact spellings, word forms, or (with the KJV) Strong's numbers.
+    @ViewBuilder var wordMatchingSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                SectionTitle(title: "Same word", symbol: "equal.circle")
+                Spacer()
+                Picker("Same word", selection: $model.options.wordMatching) {
+                    ForEach(model.wordMatchingChoices) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("What counts as the same word when counting, marking, listing other verses and making the word index. Changing it compares the list again.")
+            }
+            Text(model.options.wordMatching.summary.prefix(1).capitalized + model.options.wordMatching.summary.dropFirst() + ".")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 24)
         }
     }
 

@@ -27,6 +27,7 @@
 		B067AA1330CED933008DF855 /* AppModel+Study.swift in Sources */ = {isa = PBXBuildFile; fileRef = B067AA1230CED933008DF855 /* AppModel+Study.swift */; };
 		B067AA1530CEDA10008DF855 /* BibleSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = B067AA1430CEDA10008DF855 /* BibleSearch.swift */; };
 		B067AA1730CEDA2E008DF855 /* BibleSearchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B067AA1630CEDA2E008DF855 /* BibleSearchSheet.swift */; };
+		B067AA1B30CEDAE8008DF855 /* WordForms.swift in Sources */ = {isa = PBXBuildFile; fileRef = B067AA1A30CEDAE8008DF855 /* WordForms.swift */; };
 		B0789CF430B2270F00A2A2E5 /* Concordance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0789CF330B2270F00A2A2E5 /* Concordance.swift */; };
 		B0BE26E330C8190A000D39F6 /* SettingsInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */; };
 		B0BE26E530C8190B000D39F6 /* OutputSettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */; };
@@ -71,6 +72,7 @@
 		B067AA1230CED933008DF855 /* AppModel+Study.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Study.swift"; sourceTree = "<group>"; };
 		B067AA1430CEDA10008DF855 /* BibleSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleSearch.swift; sourceTree = "<group>"; };
 		B067AA1630CEDA2E008DF855 /* BibleSearchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleSearchSheet.swift; sourceTree = "<group>"; };
+		B067AA1A30CEDAE8008DF855 /* WordForms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordForms.swift; sourceTree = "<group>"; };
 		B0789CF330B2270F00A2A2E5 /* Concordance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Concordance.swift; sourceTree = "<group>"; };
 		B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsInspector.swift; sourceTree = "<group>"; };
 		B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSettingsTab.swift; sourceTree = "<group>"; };
@@ -146,6 +148,7 @@
 				B067AA1230CED933008DF855 /* AppModel+Study.swift */,
 				B067AA1430CEDA10008DF855 /* BibleSearch.swift */,
 				B067AA1630CEDA2E008DF855 /* BibleSearchSheet.swift */,
+				B067AA1A30CEDAE8008DF855 /* WordForms.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -284,6 +287,7 @@
 				B013FA9230AA499100B0C4AE /* SettingsViews.swift in Sources */,
 				B067AA1730CEDA2E008DF855 /* BibleSearchSheet.swift in Sources */,
 				B0BE26E730C8190B000D39F6 /* MarkingSettingsTab.swift in Sources */,
+				B067AA1B30CEDAE8008DF855 /* WordForms.swift in Sources */,
 				B067AA0F30CED932008DF855 /* AppModel+Files.swift in Sources */,
 				B0F41CC630B9123800E10892 /* PageBackground.swift in Sources */,
 				B0E0127330A69D18001E771E /* ContentView.swift in Sources */,

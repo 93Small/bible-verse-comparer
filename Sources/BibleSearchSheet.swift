@@ -6,6 +6,7 @@ struct BibleSearchSheet: View {
     @Bindable var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage(AppModel.Key.section("searchMatch")) private var match = BibleSearch.Match.allWords
+    @AppStorage(AppModel.Key.section("searchWordForms")) private var wordForms = false
     @State private var query = ""
     @State private var scope = BibleSearch.Scope.wholeBible
     @State private var search: BibleSearch?
@@ -16,7 +17,7 @@ struct BibleSearchSheet: View {
     @State private var prepared = false
 
     /// What a search depends on; a change searches again.
-    private struct Request: Equatable { let query: String, match: BibleSearch.Match, scope: BibleSearch.Scope, ready: Bool }
+    private struct Request: Equatable { let query: String, match: BibleSearch.Match, scope: BibleSearch.Scope, wordForms: Bool, ready: Bool }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -31,6 +32,8 @@ struct BibleSearchSheet: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                Toggle("Word forms", isOn: $wordForms)
+                    .help("Match every form of each word: love also finds loved, loveth and loving; speak also finds spake and spoken.")
                 Spacer()
                 Picker("In", selection: $scope) {
                     Text("Whole Bible").tag(BibleSearch.Scope.wholeBible)
@@ -71,7 +74,7 @@ struct BibleSearchSheet: View {
         .padding()
         .frame(width: 600, height: 580)
         .task { search = await model.bibleSearch(); prepared = true }
-        .task(id: Request(query: query, match: match, scope: scope, ready: search != nil)) { await run() }
+        .task(id: Request(query: query, match: match, scope: scope, wordForms: wordForms, ready: search != nil)) { await run() }
     }
 
     private var summary: String {
@@ -95,11 +98,11 @@ struct BibleSearchSheet: View {
     /// Searches a moment after typing stops, off the main thread.
     private func run() async {
         guard let search else { return }
-        let query = query, match = match, scope = scope
+        let query = query, match = match, scope = scope, wordForms = wordForms
         try? await Task.sleep(for: .milliseconds(200))
         guard !Task.isCancelled else { return }
         searching = true
-        let found = await Task.detached(priority: .userInitiated) { search.search(query, match: match, scope: scope) }.value
+        let found = await Task.detached(priority: .userInitiated) { search.search(query, match: match, scope: scope, wordForms: wordForms) }.value
         guard !Task.isCancelled else { return }
         searching = false
         result = found

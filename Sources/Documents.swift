@@ -347,7 +347,8 @@ struct Documents {
     func listMarks(_ row: ComparedVerse) -> (lists: [Int?], continues: [Bool]) {
         var lists = [Int?](repeating: nil, count: row.words.count), continues = [Bool](repeating: false, count: row.words.count)
         guard !listKeys.isEmpty else { return (lists, continues) }
-        let keys = row.words.map(\.key)
+        // Word lists match spellings, whatever the comparison counts as the same word.
+        let keys = row.words.map(\.form)
         // Lists are applied last to first, so the first list containing a word has the final say.
         for entry in listKeys.reversed() {
             for (i, key) in keys.enumerated() where entry.words.contains(key) { lists[i] = entry.list; continues[i] = false }
@@ -537,9 +538,9 @@ struct Documents {
         for (position, word) in words.enumerated() {
             if position > 0 { result.append(Run(text: " ")) }
             // Word lists have their own switches, so their highlight stays.
-            guard options.markWords else { result.append(Run(text: word.text, list: list(forWord: word.key))); continue }
+            guard options.markWords else { result.append(Run(text: word.text, list: list(forWord: word.form))); continue }
             let count = comparison.counts[word.key, default: 0]
-            result.append(countMarked(Run(text: word.text, list: list(forWord: word.key)), word: count, phrase: nil))
+            result.append(countMarked(Run(text: word.text, list: list(forWord: word.form)), word: count, phrase: nil))
             if options.countMarkers { result.append(wordMarker(count)) }
         }
         return result

@@ -83,7 +83,7 @@ extension AppModel {
     /// Shows what the compared list says about a word clicked in the preview. Clicks on anything that
     /// isn't a word of the verses (a reference, a number, the key) are ignored.
     func study(_ word: String, inVerse verse: Int? = nil) {
-        guard let comparison, let key = Comparison.keys(in: word).first, let count = comparison.counts[key] else { return }
+        guard let comparison, let key = comparison.key(of: word, inVerse: verse), let count = comparison.counts[key] else { return }
         let names = Dictionary(uniqueKeysWithValues: shownVerses.map { ($0.index, $0.reference) })
         let verses = (comparison.references[key] ?? []).map { index in
             (index, names[index] ?? { let v = comparison.verses[index].verse; return "\(v.book) \(v.chapter):\(v.number)" }())
@@ -131,4 +131,9 @@ extension AppModel {
             + (skipped > 0 ? " · \(skipped) already listed" : "")
         return new.count
     }
+
+    // MARK: Same word
+
+    /// The choices of what counts as the same word that work with the loaded Bible.
+    var wordMatchingChoices: [WordMatching] { [.exact, .forms] }
 }
