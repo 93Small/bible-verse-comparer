@@ -106,22 +106,41 @@ struct VerseListPane: View {
                     }
                 }
             }
-            // Rarely changed, so a small link rather than a button; also File → Choose Bible Folder… (⇧⌘O).
-            Button(action: model.chooseBible) {
+            // Rarely changed, so a small menu rather than a button; also File → Translation and
+            // File → Choose Bible Folder… (⇧⌘O).
+            Menu {
+                TranslationMenuItems(model: model)
+            } label: {
                 Label("Bible: \(model.bibleFolderLabel)", systemImage: "book.closed")
                     .lineLimit(1)
                     .truncationMode(.head)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .buttonStyle(.borderless)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .font(.caption)
             .foregroundStyle(.secondary)
             .disabled(model.busy)
-            .help(model.bibleFolder.map { "Click to choose a different Bible folder (File → Choose Bible Folder…). Current: \($0.path)" } ?? "Choose the folder containing the Bible-book JSON files.")
-            .accessibilityLabel("Choose Bible folder")
+            .help(model.translation.map { "\($0.name). Click to choose another translation or a Bible folder." }
+                  ?? model.bibleFolder.map { "Click to choose a translation or a different Bible folder. Current: \($0.path)" }
+                  ?? "Choose a translation or a folder of Bible-book JSON files.")
+            .accessibilityLabel("Bible translation")
             .accessibilityValue(model.bibleFolderLabel)
         }
         .padding()
+    }
+}
+
+/// The built-in translations, the one in use checked, and choosing a folder of your own.
+struct TranslationMenuItems: View {
+    let model: AppModel?
+
+    var body: some View {
+        ForEach(Translation.allCases) { translation in
+            Toggle(translation.menuTitle, isOn: Binding(get: { model?.translation == translation }, set: { if $0 { model?.use(translation) } }))
+        }
+        Divider()
+        Button("Choose Bible Folder…") { model?.chooseBible() }
     }
 }
 

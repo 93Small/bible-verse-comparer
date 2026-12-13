@@ -228,10 +228,15 @@ extension AppModel {
     var usingBundledBible: Bool { bibleFolder != nil && bibleFolder?.standardizedFileURL == bundledFolder?.standardizedFileURL }
 
     /// Goes back to the bundled KJV from a chosen folder, which is then no longer remembered.
-    func useBundledBible() {
-        guard let bundledFolder, !usingBundledBible else { return }
+    func useBundledBible() { use(.kjv) }
+
+    /// Switches to a built-in translation, remembered for the next launch; a chosen folder is then no
+    /// longer remembered. The list is compared again in the new translation.
+    func use(_ translation: Translation) {
+        guard self.translation != translation, let folder = translation.folder() else { return }
         defaults.removeObject(forKey: Key.bibleBookmark)
+        if translation == .kjv { defaults.removeObject(forKey: Key.translation) } else { defaults.set(translation.rawValue, forKey: Key.translation) }
         comparesAfterLoading = comparison != nil
-        load(bundledFolder, source: .bundled)
+        load(folder, source: .bundled)
     }
 }

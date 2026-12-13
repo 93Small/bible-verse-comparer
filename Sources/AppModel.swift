@@ -86,8 +86,10 @@ enum ExportContent: String, CaseIterable, Identifiable {
         static let limitVerses = "limitVerses", verseLimit = "verseLimit", limitComparesWholeList = "limitComparesWholeList"
         /// Security-scoped bookmark to the Bible folder the user chose, reopened at launch.
         static let bibleBookmark = "bibleFolderBookmark"
+        /// The built-in translation in use (KJV when not set), unless a chosen folder is.
+        static let translation = "translation"
         /// Everything Reset All Settings resets. The verse list is the user's content, so it is kept.
-        static let resettable = [options, format, filename, content, versesShown, settingsShown, htmlPreviewMode, previewZoom, bibleBookmark, limitVerses, verseLimit, limitComparesWholeList, autoCompare, markPhrases, longestPhraseMinimum]
+        static let resettable = [options, format, filename, content, versesShown, settingsShown, htmlPreviewMode, previewZoom, bibleBookmark, translation, limitVerses, verseLimit, limitComparesWholeList, autoCompare, markPhrases, longestPhraseMinimum]
             + sectionNames.map(section)
     }
 
@@ -325,13 +327,15 @@ enum ExportContent: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Short label for the loaded Bible folder: "KJV (built in)" for the bundled one, otherwise its path
-    /// with the home folder shown as "~". (The views truncate it from the front to fit.)
+    /// Short label for the loaded Bible folder: "KJV (built in)" for a built-in translation, otherwise its
+    /// path with the home folder shown as "~". (The views truncate it from the front to fit.)
     var bibleFolderLabel: String {
         guard let folder = bibleFolder else { return "Choose Bible folder…" }
-        if folder.standardizedFileURL == bundledFolder?.standardizedFileURL { return "KJV (built in)" }
+        if let translation = Translation.at(folder) { return "\(translation.rawValue) (built in)" }
         return Self.abbreviatingHome(folder.path)
     }
+    /// The built-in translation in use; nil for a chosen folder (or while loading).
+    var translation: Translation? { Translation.at(bibleFolder) }
 
     /// Replaces the user's real home folder with "~". NSString.abbreviatingWithTildeInPath can't be
     /// used: in the App Sandbox it treats the app's private container as the home folder.
@@ -471,8 +475,11 @@ enum ExportContent: String, CaseIterable, Identifiable {
         if let remembered = rememberedBibleFolder() {
             load(remembered, source: .remembered)
         } else if let folder = bibleFolder {
+            // The built-in translation used last, in place of the KJV the app starts with.
+            let saved = defaults.string(forKey: Key.translation).flatMap(Translation.init(rawValue:))
+            let start = Translation.at(folder) == .kjv ? saved?.folder() ?? folder : folder
             // A bookmark that no longer resolves (typically: the folder was deleted) falls back with a note.
-            load(folder, source: .bundled, statusPrefix: hadBookmark ? Self.unavailableNote : "")
+            load(start, source: .bundled, statusPrefix: hadBookmark ? Self.unavailableNote : "")
         } else {
             error = "The built-in Bible wasn't found. Choose a Bible Books folder (File → Choose Bible Folder…)."
         }

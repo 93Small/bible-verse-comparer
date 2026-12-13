@@ -57,11 +57,15 @@ private struct AppMenuCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(model == nil)
             Divider()
+            Menu("Translation", systemImage: "character.book.closed") {
+                ForEach(Translation.allCases) { translation in
+                    Toggle(translation.menuTitle, isOn: Binding(get: { model?.translation == translation }, set: { if $0 { model?.use(translation) } }))
+                }
+            }
+            .disabled(model == nil || model?.busy == true)
             Button("Choose Bible Folder…", systemImage: "books.vertical") { model?.chooseBible() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model == nil || model?.busy == true)
-            Button("Use Built-in KJV") { model?.useBundledBible() }
-                .disabled(model == nil || model?.busy == true || model?.usingBundledBible == true)
         }
         // File → Print… prints what's shown, laid out as its PDF.
         CommandGroup(replacing: .printItem) {

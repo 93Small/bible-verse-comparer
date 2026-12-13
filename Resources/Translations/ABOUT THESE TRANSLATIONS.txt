@@ -1,0 +1,21 @@
+ABOUT THESE TRANSLATIONS
+
+Besides the King James Version (in "Bible Books"), Bible Verse Comparer has three more
+English translations built in, all in the public domain. Choose one with
+File > Translation, or the "Bible:" menu at the bottom of the verse list.
+
+  ASV  American Standard Version (1901)
+  YLT  Young's Literal Translation (1898)
+  BSB  Berean Standard Bible (2023; dedicated to the public domain on April 30, 2023)
+
+Each folder holds one JSON file per book, in the same format as the KJV's.
+
+The text comes from the public-domain files of the scrollmapper/bible_databases project
+(https://github.com/scrollmapper/bible_databases). The app's copy was changed only to fit:
+book names match the KJV's ("1 Samuel", "Revelation"); the ASV's "[Selah" is "Selah";
+the YLT's quotation marks (` and ') are typographic (‘ and ’) and its "--" is a dash (—).
+
+The ASV and BSB leave out 16 verses that most modern editions put only in footnotes
+(Matthew 17:21, 18:11, 23:14; Mark 7:16, 9:44, 9:46, 11:26, 15:28; Luke 17:36, 23:17;
+John 5:4; Acts 8:37, 15:34, 24:7, 28:29; Romans 16:24). In those translations a reference
+to one of them alone finds no verse; a range around it still works.
