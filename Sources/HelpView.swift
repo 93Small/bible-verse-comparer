@@ -20,6 +20,15 @@ struct HelpView: View {
             "Problems are listed under the verse list, by line. File → Open Verse List… (⌘O) and Save Verse List (⌘S) keep lists as text files, and you can drop text files onto the list.",
             "A moment after you stop typing, each line shows at its right end how many verses it selects (or that they're already listed), or in red why it can't be read.",
         ]),
+        Topic(title: "Finding verses", symbol: "magnifyingglass", paragraphs: [
+            "Verses → Search the Bible… (⇧⌘F), or the magnifier above the verse list, finds verses anywhere in the Bible by their words: all of them, an exact phrase, or any one. End a word with * to match words starting that way (lov* finds love, loved, loveth), or turn on Word forms. Limit it to a testament or a book, select verses (or none for all) and add them to the list.",
+            "Verses → Related Verses… (⇧⌘R) shows the verses the Treasury of Scripture Knowledge gives for the words of the verses in your list. Those it gives for the most of your verses come first.",
+            "Verses already in the list are skipped, verses in a row become one range, and Edit → Undo takes added verses off again.",
+        ]),
+        Topic(title: "Translations and the same word", symbol: "character.book.closed", paragraphs: [
+            "File → Translation, or the Bible menu at the bottom of the verse list, switches between the King James Version, the American Standard Version (1901), Young’s Literal Translation (1898) and the Berean Standard Bible, all public domain. The list is compared again in the new translation.",
+            "Same word, in the Marking settings, decides what counts as one word: the exact spelling, every form of it (love, loved, loveth and loving are one word), or with the KJV the Hebrew or Greek word it translates, by Strong’s number. In John 21:15–17, “lovest” is two different Greek words; in 1 Corinthians 13 and 1 John 4, “charity” and “love” are one.",
+        ]),
         Topic(title: "What the marking means", symbol: "paintpalette", paragraphs: [
             "Word frequency: words used once, twice or three times in the whole list are colored (blue, green, red by default). Words used four or more times stay black.",
             "Opening and closing words: the words at the start and end of each verse that no other verse in the list shares are underlined, with a “/” where they end or begin. They tell verses that start or end alike apart.",
@@ -49,6 +58,7 @@ struct HelpView: View {
             "Turn on “Title page with a key” in the Export settings to start with a page of its own: your title, the verses covered, and a key to what every color, underline and reference means. Flash cards get a title card instead, with the key on its back.",
         ]),
         Topic(title: "Keyboard shortcuts", symbol: "keyboard", paragraphs: [
+            "⇧⌘F Search the Bible · ⇧⌘R Related verses",
             "⌘↩ Compare · ⌘P Print · ⌘E Export · ⌘O Open verse list · ⌘S Save verse list",
             "⌘F Find · ⌘G / ⇧⌘G Next / previous match · ⌘L Go to verse · ⌘[ Back",
             "⌘1 – ⌘3 Settings tabs · ⌃⌘I Show or hide settings · ⌥⌘1 – ⌥⌘3 Verses, flash cards, word index · ⌃⌘1 – ⌃⌘4 Formats",
