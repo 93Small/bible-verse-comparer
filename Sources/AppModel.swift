@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// Intervals shown in Instruments' Points of Interest track. Keeping the wrapper here makes the
 /// production paths measurable without changing their results or maintaining a separate profiler build.
-private enum PerformanceTrace {
+enum PerformanceTrace {
     static let signposter = OSSignposter(
         subsystem: Bundle.main.bundleIdentifier ?? "BibleVerseComparer",
         category: "Performance"
@@ -301,110 +301,13 @@ enum ExportContent: String, CaseIterable, Identifiable {
         didSet { if oldValue && !adjusting { refresh(immediately: true) } }
     }
     /// A verse to go to once the verses are shown (after a reference in the word index is clicked).
-    @ObservationIgnored private var pendingVerseJump: Int?
+    @ObservationIgnored var pendingVerseJump: Int?
 
-    /// From the word index: shows the verses and goes to `index` once they're in the preview (Back returns
-    /// within the verses; the Output menu or toolbar goes back to the index).
-    func openVerseFromIndex(_ index: Int) {
-        guard comparison?.shown.contains(index) == true else { return NSSound.beep() }
-        pendingVerseJump = index
-        if format == .csv { format = .html }
-        content = .verses
-        // Already rendered (and cached): the preview is there at once.
-        refresh(immediately: true)
-    }
-
-    /// Scrolls the word index to a letter's section.
-    func goToIndexSection(_ number: Int) {
-        guard content == .concordance else { return }
-        previewRequest = PreviewRequest(action: .section(number))
-    }
-
-    /// Whether the shown word index can be moved around by clicking (its HTML and RTF previews can; a PDF and CSV can't).
-    var indexIsClickable: Bool { content == .concordance && (format == .html || format == .rtf) }
-
-    /// Whether the preview shows verses that can be jumped to (not a word index).
-    var canGoToVerse: Bool { comparison != nil && showsComparison && content.showsVerses }
-    /// Whether the preview's text can be searched (flash cards for Anki are previewed one at a time).
-    var canFind: Bool { comparison != nil && showsComparison && format != .anki }
-    /// The verses in the preview, for Go to Verse, named as the preview names them ("Psalm 8:1").
-    var shownVerses: [(index: Int, reference: String)] {
-        guard let comparison else { return [] }
-        return comparison.shown.map { index in
-            let verse = comparison.verses[index].verse
-            return (index, options.reference(for: verse))
-        }
-    }
-
-    /// The shown verses a Go to Verse filter picks: a book or reference in any form the verse list accepts
-    /// ("Jn", "Psalm 8", "Ps 8:3") picks those verses; anything else is matched against the names.
-    func shownVerses(matching query: String) -> [(index: Int, reference: String)] {
-        let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty, let comparison else { return shownVerses }
-        if let bible {
-            // A book on its own ("Jn", "Psalms") picks all of its shown verses.
-            if !query.contains(where: \.isNumber), case .found(let key) = bible.resolveBook(query) {
-                return shownVerses.filter { bookKey(comparison.verses[$0.index].verse.book) == key }
-            }
-            let selection = bible.select(query)
-            if selection.errors.isEmpty, !selection.verses.isEmpty {
-                let picked = Set(selection.verses.map(\.reference))
-                return shownVerses.filter { picked.contains(comparison.verses[$0.index].verse.reference) }
-            }
-        }
-        return shownVerses.filter { $0.reference.localizedCaseInsensitiveContains(query) || comparison.verses[$0.index].verse.reference.localizedCaseInsensitiveContains(query) }
-    }
-
-    /// Scrolls the preview to a verse; for Anki cards, shows the verse's first card.
-    func goToVerse(_ index: Int) {
-        guard canGoToVerse else { return }
-        if format == .anki {
-            if let card = cardDocuments()?.flashcards.firstIndex(where: { $0.verseIndex == index || $0.verseIndices.contains(index) }) { cardIndex = card }
-            return
-        }
-        previewRequest = PreviewRequest(action: .verse(index))
-    }
-
-    /// Returns the preview to where it was before the last jump (Go to Verse or a clicked reference).
-    func goBack() {
-        guard canGoToVerse, format != .anki else { return }
-        previewRequest = PreviewRequest(action: .back)
-    }
-
-    /// Shows the find bar and puts the keyboard focus in it.
-    func showFind() {
-        guard canFind else { return }
-        findShown = true
-        findFocusRequests += 1
-    }
-
-    /// Moves to the next (or previous) match of the find bar's text.
-    func findNext(backwards: Bool = false) {
-        guard canFind else { return }
-        let text = findText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return showFind() }
-        findShown = true
-        previewRequest = PreviewRequest(action: .find(text, backwards: backwards))
-    }
-
-    /// Where `query` occurs in `text`, ignoring case and accents.
-    nonisolated static func findRanges(_ query: String, in text: String) -> [NSRange] {
-        let string = text as NSString
-        var ranges = [NSRange](), searched = NSRange(location: 0, length: string.length)
-        while searched.length > 0 {
-            let found = string.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: searched)
-            guard found.location != NSNotFound, found.length > 0 else { break }
-            ranges.append(found)
-            searched = NSRange(location: found.upperBound, length: string.length - found.upperBound)
-        }
-        return ranges
-    }
-
-    @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var bible: Bible?
+    @ObservationIgnored let defaults: UserDefaults
+    @ObservationIgnored var bible: Bible?
     /// The folder the current Bible was loaded from; nil while loading or after a failed load.
     var bibleFolder: URL?
-    @ObservationIgnored private let bundledFolder = Bundle.main.resourceURL?.appendingPathComponent("Bible Books")
+    @ObservationIgnored let bundledFolder = Bundle.main.resourceURL?.appendingPathComponent("Bible Books")
     /// The bundled KJV never changes, so it's read once per launch and shared: going back to it after a
     /// chosen folder (or Reset All Settings) is instant, and the tests' many models load it once.
     private static let bundledBible = Bundle.main.resourceURL.map { resources in
@@ -432,9 +335,9 @@ enum ExportContent: String, CaseIterable, Identifiable {
         return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
     /// The current load or compare; starting a new one cancels it.
-    @ObservationIgnored private var operation: Task<Void, Never>?
+    @ObservationIgnored var operation: Task<Void, Never>?
     @ObservationIgnored private var renderTask: Task<Void, Never>?
-    @ObservationIgnored private var exportTask: Task<Void, Never>?
+    @ObservationIgnored var exportTask: Task<Void, Never>?
     @ObservationIgnored private var persistenceTask: Task<Void, Never>?
     @ObservationIgnored private var limitTask: Task<Void, Never>?
     @ObservationIgnored private var autoCompareTask: Task<Void, Never>?
@@ -521,7 +424,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
 
     /// Set at launch (by the window, not by tests) so the saved list is compared once the Bible has loaded,
     /// and the preview is ready when the window opens.
-    @ObservationIgnored private var comparesAfterLoading: Bool
+    @ObservationIgnored var comparesAfterLoading: Bool
 
     /// `backgroundStore` defaults to the app's own store only with the app's own settings (`.standard`):
     /// a model with other settings, such as a test's, gets an empty store of its own, so tidying up its
@@ -578,7 +481,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     @ObservationIgnored private var savedWordLists: [WordList]?
 
     /// Writes the settings, and the word lists only if they changed since last saved.
-    private func save(_ options: Options) {
+    func save(_ options: Options) {
         var settings = options
         settings.wordLists = []
         if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: Key.options) }
@@ -599,92 +502,10 @@ enum ExportContent: String, CaseIterable, Identifiable {
         let bookmark: Data
         var id: String { path }
     }
-    private(set) var recentLists = [RecentList]()
+    var recentLists = [RecentList]()
     /// Marking styles the user saved, in the order saved (the built-in ones are MarkingStyle.builtIn).
     var markingStyles = [MarkingStyle]()
     static let recentListLimit = 8
-
-    /// File → Open Verse List…: a text file of references replaces the verse list, which is then compared.
-    func openList() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.plainText]
-        panel.message = "Choose a text file of verse references, one per line."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        openList(at: url)
-    }
-
-    func openList(at url: URL) {
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        guard let text = Self.verseListText(fromFiles: [url]) else {
-            error = "“\(url.lastPathComponent)” isn't a text file of verse references."
-            return
-        }
-        error = ""
-        input = text
-        listFile = url
-        remember(url)
-        if bible != nil { compare() }
-    }
-
-    /// File → Open Recent List: a list opened or saved before. One that's gone is taken off the menu.
-    func openRecentList(_ list: RecentList) {
-        var stale = false
-        guard let url = try? URL(resolvingBookmarkData: list.bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale),
-              FileManager.default.fileExists(atPath: url.path) else {
-            recentLists.removeAll { $0 == list }
-            saveRecentLists()
-            error = "“\(list.name)” can no longer be found, so it was removed from Open Recent List."
-            return
-        }
-        openList(at: url)
-    }
-
-    func clearRecentLists() {
-        recentLists = []
-        saveRecentLists()
-    }
-
-    /// File → Save Verse List: writes the verse list to the file it came from, or asks where the first time.
-    func saveList() {
-        if let listFile { saveList(to: listFile) } else { saveListAs() }
-    }
-
-    /// File → Save Verse List As…: writes the verse list to a new text file.
-    func saveListAs() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.plainText]
-        panel.nameFieldStringValue = listFile?.lastPathComponent ?? "Verse List.txt"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        saveList(to: url)
-    }
-
-    func saveList(to url: URL) {
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        do {
-            try Data((input.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8).write(to: url, options: .atomic)
-            listFile = url
-            remember(url)
-            status = "Saved \(url.lastPathComponent)"
-        } catch {
-            self.error = "Couldn't save “\(url.lastPathComponent)”: \(error.localizedDescription)"
-        }
-    }
-
-    /// Puts a list file at the top of Open Recent List (once), keeping the latest few.
-    private func remember(_ url: URL) {
-        guard let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
-        let path = url.standardizedFileURL.path
-        recentLists.removeAll { $0.path == path }
-        recentLists.insert(RecentList(name: url.lastPathComponent, path: path, bookmark: bookmark), at: 0)
-        if recentLists.count > Self.recentListLimit { recentLists.removeLast(recentLists.count - Self.recentListLimit) }
-        saveRecentLists()
-    }
-
-    private func saveRecentLists() {
-        if let data = try? JSONEncoder().encode(recentLists) { defaults.set(data, forKey: Key.recentLists) }
-    }
 
     static let unavailableNote = "Saved Bible folder unavailable; using bundled KJV · "
 
@@ -786,153 +607,6 @@ enum ExportContent: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Lets the user pick a PDF background image (photo, PDF or SVG) for every page, or, with
-    /// `back`, for flash-card backs only. The file is checked and copied into the app's storage.
-    func chooseBackground(back: Bool = false) {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = BackgroundStore.supportedTypes
-        panel.message = back ? "Choose a background image for the backs of the flash cards." : "Choose a background image for the PDF pages."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        setBackground(from: url, back: back)
-    }
-
-    /// Loads one or more text files as word lists, optionally all in one color.
-    func chooseWordLists() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = true
-        panel.allowedContentTypes = [.plainText, .commaSeparatedText, .tabSeparatedText]
-        panel.message = "Choose word lists: text files with one word or phrase per line (or separated by commas)."
-        let oneColor = NSButton(checkboxWithTitle: "Highlight all chosen lists in one color", target: nil, action: nil)
-        panel.accessoryView = oneColor
-        panel.isAccessoryViewDisclosed = true
-        guard panel.runModal() == .OK else { return }
-        addWordLists(from: panel.urls, sharingOneColor: oneColor.state == .on)
-    }
-
-    /// Adds each file as a list; with `sharingOneColor`, every list after the first shares the first's color.
-    func addWordLists(from urls: [URL], sharingOneColor: Bool) {
-        var leader: UUID?
-        for url in urls {
-            guard addWordList(from: url) else { continue }
-            if sharingOneColor, let leader { shareColor(of: options.wordLists[options.wordLists.count - 1].id, with: leader) }
-            leader = leader ?? options.wordLists.last?.id
-        }
-    }
-
-    /// Adds the built-in lists (switched off), skipping any already present.
-    func addBuiltInWordLists() {
-        let present = Set(options.wordLists.compactMap(\.builtIn))
-        let colors = WordList.defaultColors
-        for name in WordList.builtInNames where !present.contains(name) {
-            if let list = WordList.builtInList(name, color: colors[options.wordLists.count % colors.count]) { options.wordLists.append(list) }
-        }
-    }
-    var missingBuiltInWordLists: Bool {
-        Set(WordList.builtInNames).isSubset(of: Set(options.wordLists.compactMap(\.builtIn))) == false
-    }
-
-    /// Makes list `id` highlight in `leader`'s color. Lists already sharing `id`'s color follow along, so
-    /// there's never a chain of links.
-    func shareColor(of id: WordList.ID, with leader: WordList.ID) {
-        guard id != leader, let leaderIndex = options.wordLists.firstIndex(where: { $0.id == leader }) else { return }
-        let root = options.wordLists[leaderIndex].sharesColorWith ?? leader
-        for index in options.wordLists.indices where options.wordLists[index].id == id || options.wordLists[index].sharesColorWith == id {
-            options.wordLists[index].sharesColorWith = options.wordLists[index].id == root ? nil : root
-        }
-    }
-
-    /// Gives list `id` its own color again, starting from the shared one.
-    func useOwnColor(_ id: WordList.ID) {
-        guard let index = options.wordLists.firstIndex(where: { $0.id == id }) else { return }
-        let (color, opacity) = options.highlightColor(ofList: index)
-        options.wordLists[index].color = color
-        options.wordLists[index].opacity = opacity
-        options.wordLists[index].sharesColorWith = nil
-    }
-
-    /// Adds the words in the text file at `url` as a new list named after the file; false if it couldn't.
-    @discardableResult
-    func addWordList(from url: URL) -> Bool {
-        do {
-            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard size <= WordList.maximumFileSize else { throw AppFailure("“\(url.lastPathComponent)” is larger than 5 MB, too big for a word list.") }
-            let data = try Data(contentsOf: url)
-            guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { throw AppFailure("“\(url.lastPathComponent)” isn't a text file.") }
-            let entries = WordList.entries(from: text)
-            guard !entries.isEmpty else { throw AppFailure("“\(url.lastPathComponent)” has no words in it.") }
-            addWordList(named: url.deletingPathExtension().lastPathComponent, entries: entries)
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            return false
-        }
-    }
-
-    /// Adds a list, in the next standard highlighter color.
-    func addWordList(named name: String, entries: [String] = []) {
-        let colors = WordList.defaultColors
-        options.wordLists.append(WordList(name: name, entries: entries, color: colors[options.wordLists.count % colors.count]))
-    }
-
-    /// Removes a list; lists that shared its color keep that color as their own.
-    func removeWordList(_ id: WordList.ID) {
-        guard let index = options.wordLists.firstIndex(where: { $0.id == id }) else { return }
-        let removed = options.wordLists[index]
-        for follower in options.wordLists.indices where options.wordLists[follower].sharesColorWith == id {
-            options.wordLists[follower].color = removed.color
-            options.wordLists[follower].opacity = removed.opacity
-            options.wordLists[follower].sharesColorWith = nil
-        }
-        options.wordLists.remove(at: index)
-    }
-
-    /// Imports `url` as a background (the testable part of chooseBackground).
-    func setBackground(from url: URL, back: Bool = false) {
-        do {
-            let name = try backgroundStore.importImage(from: url)
-            if back { options.backBackgroundImage = name } else { options.backgroundImage = name }
-            backgroundStore.removeUnused(keeping: [options.backgroundImage, options.backBackgroundImage])
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    func removeBackground(back: Bool = false) {
-        if back { options.backBackgroundImage = nil } else { options.backgroundImage = nil }
-        backgroundStore.removeUnused(keeping: [options.backgroundImage, options.backBackgroundImage])
-    }
-
-    /// The chosen image's original file name, for display.
-    func backgroundName(back: Bool = false) -> String? {
-        (back ? options.backBackgroundImage : options.backgroundImage).map { ($0 as NSString).lastPathComponent }
-    }
-
-    func chooseBible() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.message = "Choose the folder containing separate Bible-book JSON files."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        // Loading clears the comparison; compare the list again with the new Bible so the preview returns.
-        comparesAfterLoading = comparison != nil
-        load(url, source: .chosen)
-    }
-
-    /// Whether the Bible in use is the KJV that ships with the app.
-    var usingBundledBible: Bool { bibleFolder != nil && bibleFolder?.standardizedFileURL == bundledFolder?.standardizedFileURL }
-
-    /// Goes back to the bundled KJV from a chosen folder, which is then no longer remembered.
-    func useBundledBible() {
-        guard let bundledFolder, !usingBundledBible else { return }
-        defaults.removeObject(forKey: Key.bibleBookmark)
-        comparesAfterLoading = comparison != nil
-        load(bundledFolder, source: .bundled)
-    }
-
     func compare() {
         guard !busy, let bible else { return }
         operation?.cancel()
@@ -1023,16 +697,16 @@ enum ExportContent: String, CaseIterable, Identifiable {
 
     /// What a preview was rendered from. Each format's last output is kept with its key, so switching
     /// formats back, or undoing an edit back to the compared text, reuses it instead of rendering again.
-    private struct RenderKey: Equatable { let comparison: Int; let options: Options; let slot: Slot }
+    struct RenderKey: Equatable { let comparison: Int; let options: Options; let slot: Slot }
     /// One preview per content and format: the verses and the concordance each have their own HTML, PDF, ….
-    private struct Slot: Hashable { let content: ExportContent; let format: ExportKind }
+    struct Slot: Hashable { let content: ExportContent; let format: ExportKind }
     /// Bumped for every new comparison, so outputs rendered from an older one never match.
-    @ObservationIgnored private var comparisonID = 0
-    private struct CachedPreview {
+    @ObservationIgnored var comparisonID = 0
+    struct CachedPreview {
         let key: RenderKey
         let output: RenderOutput
     }
-    @ObservationIgnored private var cachedPreviews = [Slot: CachedPreview]()
+    @ObservationIgnored var cachedPreviews = [Slot: CachedPreview]()
 
     /// Re-renders the preview for the current format, debounced so rapid setting changes (sliders, typing,
     /// color wells) render once; one-off actions (Compare, switching format or contents) pass
@@ -1101,7 +775,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
 
     /// A rendered preview, plus the exact bytes to save when rendering already produced them.
     /// NSAttributedString is immutable here and only handed from the render task to the main actor.
-    private struct RenderOutput: @unchecked Sendable {
+    struct RenderOutput: @unchecked Sendable {
         enum Display { case html(String, styled: NSAttributedString), rich(NSAttributedString), pdf(Data, anchors: [Int: PDFAnchor] = [:]) }
         let display: Display
         let exportData: Data?
@@ -1254,210 +928,6 @@ enum ExportContent: String, CaseIterable, Identifiable {
             guard !Task.isCancelled else { return }
             defaults.set(input, forKey: Key.input)
             save(options)
-        }
-    }
-
-    func export() {
-        guard ready, let comparison else { return }
-        guard validOptions() else { return }
-        let selected = format, selectedContent = content, options = options, store = backgroundStore, cache = markingCache
-        let slot = Slot(content: selectedContent, format: selected)
-        let key = RenderKey(comparison: comparisonID, options: options, slot: slot)
-        let cached = cachedPreviews[slot]
-        let cachedData = cached?.key == key ? cached?.output.exportData : nil
-        let cachedOverflow = cached?.key == key ? cached?.output.overflowing ?? [] : []
-        let name = filename.trimmingCharacters(in: .whitespacesAndNewlines)
-        let deckName = name.isEmpty ? Self.defaultFilename : name
-        let panel = NSSavePanel()
-        // A word index is named after its title: "… Word Index" or "… Phrase Index".
-        let indexSuffix = comparison.unit != .words && options.concordanceOfPhrases ? " Phrase Index" : " Word Index"
-        panel.nameFieldStringValue = (selectedContent == .concordance ? deckName + indexSuffix : deckName) + "." + selected.ext
-        panel.allowedContentTypes = [UTType(filenameExtension: selected.ext) ?? .data]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        // The name chosen is suggested next time (and names the next Anki deck), without a word index's suffix.
-        var chosen = url.deletingPathExtension().lastPathComponent
-        if selectedContent == .concordance, chosen.hasSuffix(indexSuffix) { chosen = String(chosen.dropLast(indexSuffix.count)) }
-        if !chosen.isEmpty, chosen != filename { filename = chosen }
-        busy = true
-        error = ""
-        status = "Creating \(selected.rawValue)…"
-        exportTask = Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                PerformanceTrace.measure("Export") { Result { () throws -> [String] in
-                    let data: Data
-                    var overflow = [String]()
-                    if let cachedData {
-                        data = cachedData
-                        overflow = cachedOverflow
-                    } else {
-                        var documents = Documents(comparison: comparison, options: options)
-                        documents.backgroundStore = store
-                        documents.useMarkingCache(cache)
-                        if selectedContent == .verses { documents.prepareMarking() }
-                        switch (selectedContent, selected) {
-                        case (.verses, .html): data = documents.html()
-                        case (.verses, .rtf): data = documents.rtf()
-                        case (.verses, .pdf), (.flashcards, .pdf): let pdf = try documents.pdf(); data = pdf.data; overflow = pdf.overflowing
-                        case (.flashcards, .anki): data = try Anki.package(documents, deckName: deckName)
-                        case (.concordance, .html): data = documents.concordanceHTML()
-                        case (.concordance, .rtf): data = try documents.concordanceRTF()
-                        case (.concordance, .pdf): data = try documents.concordancePDF()
-                        case (.concordance, .csv): data = documents.concordanceCSV()
-                        case (.verses, .csv), (.verses, .anki), (.flashcards, .html), (.flashcards, .rtf), (.flashcards, .csv), (.concordance, .anki): throw AppFailure("\(selectedContent.rawValue) can't be exported as \(selected.rawValue).")
-                        }
-                    }
-                    try data.write(to: url, options: .atomic)
-                    return overflow
-                } }
-            }.value
-            busy = false
-            switch result {
-            case .success(let overflow):
-                warnings = overflow
-                status = "Saved \(url.lastPathComponent)"
-            case .failure(let error):
-                self.error = error.localizedDescription
-                status = "Export failed. Adjust settings and retry."
-            }
-        }
-    }
-}
-
-/// A word clicked in the preview: how many times the compared list uses it, and the verses it's in.
-struct WordStudy: Identifiable {
-    let id = UUID()
-    /// The word as clicked ("LORD"), and its comparison key ("lord").
-    let word: String, key: String
-    let count: Int
-    /// The verses containing it, in list order, named as the preview names them.
-    let verses: [(index: Int, reference: String)]
-    /// The verse the word was clicked in, when known.
-    let clickedIn: Int?
-}
-
-extension AppModel {
-    // MARK: Examples
-
-    /// Example lists by topic, to see what comparing does in one click (the same as the web version's).
-    static let examples: [(title: String, list: String)] = [
-        ("God’s love", "John 3:16\n1 John 4:9-10\nRomans 5:8\nEphesians 2:4-5"),
-        ("Creation", "Genesis 1:1\nJohn 1:1-3\nColossians 1:16-17\nHebrews 11:3\nPs 33:6"),
-        ("The Good Shepherd", "Ps 23\nJohn 10:11-16\nEzekiel 34:11-16\n1 Peter 2:25\nHebrews 13:20"),
-        ("Faith", "Hebrews 11:1-6\nRomans 10:17\nEphesians 2:8-9\nJames 2:17-18"),
-    ]
-
-    /// The book names a partly typed name in the verse list could be completed to (Tab completion).
-    func bookCompletions(_ typed: String) -> [String] { bible?.completions(for: typed) ?? [] }
-
-    /// Puts an example in the verse list and compares it. Edit → Undo puts back the list that was there.
-    func useExample(_ list: String) {
-        replaceList(with: list, actionName: "Use Example")
-    }
-
-    /// Replaces the verse list and compares it, undoably (and redoably).
-    private func replaceList(with list: String, actionName: String) {
-        let previous = input
-        input = list
-        compare()
-        guard previous != list else { return }
-        undoManager?.registerUndo(withTarget: self) { model in model.replaceList(with: previous, actionName: actionName) }
-        undoManager?.setActionName(actionName)
-    }
-
-    // MARK: Marking styles
-
-    /// The style the current marking matches, built-in or saved, if any.
-    var currentMarkingStyle: MarkingStyle? {
-        (MarkingStyle.builtIn + markingStyles).first { options.marksLike($0.options) }
-    }
-
-    /// Marks the verses as `style` does; Edit → Undo goes back.
-    func applyMarkingStyle(_ style: MarkingStyle) {
-        options = options.withMarking(from: style.options)
-        undoManager?.setActionName("Use Style “\(style.name)”")
-    }
-
-    /// Saves the current marking as a style named `name`, replacing a saved style of that name.
-    func saveMarkingStyle(named name: String) {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        let style = MarkingStyle(name: name, options: options)
-        if let index = markingStyles.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-            markingStyles[index] = MarkingStyle(id: markingStyles[index].id, name: name, options: options)
-        } else {
-            markingStyles.append(style)
-        }
-        saveMarkingStyles()
-    }
-
-    func deleteMarkingStyle(_ id: MarkingStyle.ID) {
-        markingStyles.removeAll { $0.id == id }
-        saveMarkingStyles()
-    }
-
-    private func saveMarkingStyles() {
-        if let data = try? JSONEncoder().encode(markingStyles) { defaults.set(data, forKey: Key.markingStyles) }
-    }
-
-    /// Shows what the compared list says about a word clicked in the preview. Clicks on anything that
-    /// isn't a word of the verses (a reference, a number, the key) are ignored.
-    func study(_ word: String, inVerse verse: Int? = nil) {
-        guard let comparison, let key = Comparison.keys(in: word).first, let count = comparison.counts[key] else { return }
-        let names = Dictionary(uniqueKeysWithValues: shownVerses.map { ($0.index, $0.reference) })
-        let verses = (comparison.references[key] ?? []).map { index in
-            (index, names[index] ?? { let v = comparison.verses[index].verse; return "\(v.book) \(v.chapter):\(v.number)" }())
-        }
-        studiedWord = WordStudy(word: word, key: key, count: count, verses: verses, clickedIn: verse)
-    }
-
-    /// Finds the studied word through the preview, one match at a time (⌘G for the next).
-    func findStudiedWord() {
-        guard let studiedWord else { return }
-        findText = studiedWord.word
-        findShown = true
-        findNext()
-    }
-
-    /// Prints what's shown (the verses, flash cards or word index) as its PDF export would look, with the
-    /// system print dialog, whose PDF menu also saves or previews it. Flash cards print one per page.
-    func print() {
-        guard let comparison, validOptions() else { return }
-        let selectedContent = content, options = options, store = backgroundStore, cache = markingCache
-        // The PDF made for the preview, when it's current, is printed as it is.
-        let key = RenderKey(comparison: comparisonID, options: options, slot: Slot(content: selectedContent, format: .pdf))
-        let cached = cachedPreviews[key.slot].flatMap { $0.key == key ? $0.output.exportData : nil }
-        busy = true
-        error = ""
-        status = "Preparing to print…"
-        exportTask = Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                Result { () throws -> Data in
-                    if let cached { return cached }
-                    var documents = Documents(comparison: comparison, options: options)
-                    documents.backgroundStore = store
-                    documents.useMarkingCache(cache)
-                    if selectedContent == .verses { documents.prepareMarking() }
-                    return selectedContent == .concordance ? try documents.concordancePDF() : try documents.pdf().data
-                }
-            }.value
-            busy = false
-            status = ""
-            switch result {
-            case .success(let data):
-                guard let document = PDFDocument(data: data) else { error = "The pages couldn't be prepared for printing."; return }
-                let info = NSPrintInfo.shared.copy() as! NSPrintInfo
-                info.jobDisposition = .spool
-                // The pages are already laid out at their size; printing fits them to the paper.
-                guard let operation = document.printOperation(for: info, scalingMode: .pageScaleToFit, autoRotate: true) else { return }
-                operation.jobTitle = filename.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultFilename : filename
-                if let window = NSApp.keyWindow ?? NSApp.mainWindow {
-                    operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
-                } else {
-                    operation.run()
-                }
-            case .failure(let failure):
-                error = failure.localizedDescription
-            }
         }
     }
 }

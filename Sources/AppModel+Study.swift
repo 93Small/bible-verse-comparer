@@ -1,0 +1,101 @@
+import AppKit
+import Observation
+import os
+import PDFKit
+import UniformTypeIdentifiers
+
+/// A word clicked in the preview: how many times the compared list uses it, and the verses it's in.
+struct WordStudy: Identifiable {
+    let id = UUID()
+    /// The word as clicked ("LORD"), and its comparison key ("lord").
+    let word: String, key: String
+    let count: Int
+    /// The verses containing it, in list order, named as the preview names them.
+    let verses: [(index: Int, reference: String)]
+    /// The verse the word was clicked in, when known.
+    let clickedIn: Int?
+}
+
+extension AppModel {
+    // MARK: Examples
+
+    /// Example lists by topic, to see what comparing does in one click (the same as the web version's).
+    static let examples: [(title: String, list: String)] = [
+        ("God’s love", "John 3:16\n1 John 4:9-10\nRomans 5:8\nEphesians 2:4-5"),
+        ("Creation", "Genesis 1:1\nJohn 1:1-3\nColossians 1:16-17\nHebrews 11:3\nPs 33:6"),
+        ("The Good Shepherd", "Ps 23\nJohn 10:11-16\nEzekiel 34:11-16\n1 Peter 2:25\nHebrews 13:20"),
+        ("Faith", "Hebrews 11:1-6\nRomans 10:17\nEphesians 2:8-9\nJames 2:17-18"),
+    ]
+
+    /// The book names a partly typed name in the verse list could be completed to (Tab completion).
+    func bookCompletions(_ typed: String) -> [String] { bible?.completions(for: typed) ?? [] }
+
+    /// Puts an example in the verse list and compares it. Edit → Undo puts back the list that was there.
+    func useExample(_ list: String) {
+        replaceList(with: list, actionName: "Use Example")
+    }
+
+    /// Replaces the verse list and compares it, undoably (and redoably).
+    private func replaceList(with list: String, actionName: String) {
+        let previous = input
+        input = list
+        compare()
+        guard previous != list else { return }
+        undoManager?.registerUndo(withTarget: self) { model in model.replaceList(with: previous, actionName: actionName) }
+        undoManager?.setActionName(actionName)
+    }
+
+    // MARK: Marking styles
+
+    /// The style the current marking matches, built-in or saved, if any.
+    var currentMarkingStyle: MarkingStyle? {
+        (MarkingStyle.builtIn + markingStyles).first { options.marksLike($0.options) }
+    }
+
+    /// Marks the verses as `style` does; Edit → Undo goes back.
+    func applyMarkingStyle(_ style: MarkingStyle) {
+        options = options.withMarking(from: style.options)
+        undoManager?.setActionName("Use Style “\(style.name)”")
+    }
+
+    /// Saves the current marking as a style named `name`, replacing a saved style of that name.
+    func saveMarkingStyle(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let style = MarkingStyle(name: name, options: options)
+        if let index = markingStyles.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            markingStyles[index] = MarkingStyle(id: markingStyles[index].id, name: name, options: options)
+        } else {
+            markingStyles.append(style)
+        }
+        saveMarkingStyles()
+    }
+
+    func deleteMarkingStyle(_ id: MarkingStyle.ID) {
+        markingStyles.removeAll { $0.id == id }
+        saveMarkingStyles()
+    }
+
+    private func saveMarkingStyles() {
+        if let data = try? JSONEncoder().encode(markingStyles) { defaults.set(data, forKey: Key.markingStyles) }
+    }
+
+    /// Shows what the compared list says about a word clicked in the preview. Clicks on anything that
+    /// isn't a word of the verses (a reference, a number, the key) are ignored.
+    func study(_ word: String, inVerse verse: Int? = nil) {
+        guard let comparison, let key = Comparison.keys(in: word).first, let count = comparison.counts[key] else { return }
+        let names = Dictionary(uniqueKeysWithValues: shownVerses.map { ($0.index, $0.reference) })
+        let verses = (comparison.references[key] ?? []).map { index in
+            (index, names[index] ?? { let v = comparison.verses[index].verse; return "\(v.book) \(v.chapter):\(v.number)" }())
+        }
+        studiedWord = WordStudy(word: word, key: key, count: count, verses: verses, clickedIn: verse)
+    }
+
+    /// Finds the studied word through the preview, one match at a time (⌘G for the next).
+    func findStudiedWord() {
+        guard let studiedWord else { return }
+        findText = studiedWord.word
+        findShown = true
+        findNext()
+    }
+}
