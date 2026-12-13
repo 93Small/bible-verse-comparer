@@ -35,13 +35,13 @@ extension AppModel {
         replaceList(with: list, actionName: "Use Example")
     }
 
-    /// Replaces the verse list and compares it, undoably (and redoably).
-    private func replaceList(with list: String, actionName: String) {
+    /// Replaces the verse list, undoably (and redoably), and compares it unless `compares` is false.
+    func replaceList(with list: String, actionName: String, compares: Bool = true) {
         let previous = input
         input = list
-        compare()
+        if compares { compare() }
         guard previous != list else { return }
-        undoManager?.registerUndo(withTarget: self) { model in model.replaceList(with: previous, actionName: actionName) }
+        undoManager?.registerUndo(withTarget: self) { model in model.replaceList(with: previous, actionName: actionName, compares: compares) }
         undoManager?.setActionName(actionName)
     }
 
@@ -97,5 +97,38 @@ extension AppModel {
         findText = studiedWord.word
         findShown = true
         findNext()
+    }
+
+    // MARK: Search the Bible
+
+    /// The loaded Bible's search index, built in the background the first time it's needed.
+    func bibleSearch() async -> BibleSearch? {
+        guard let bible else { return nil }
+        if let searchCache { return searchCache }
+        let search = await Task.detached(priority: .userInitiated) { BibleSearch(bible) }.value
+        // Another Bible may have loaded meanwhile; its index is built when asked for.
+        guard self.bible === bible else { return nil }
+        searchCache = search
+        return search
+    }
+
+    /// Adds verses found by Search the Bible to the end of the verse list, skipping verses it already
+    /// lists and joining consecutive verses into ranges. Edit → Undo takes them off again.
+    /// Returns how many verses were added.
+    @discardableResult func addToList(_ verses: [Verse]) -> Int {
+        let listed = Set(bible?.select(input).verses.map(\.reference) ?? [])
+        let new = verses.filter { !listed.contains($0.reference) }
+        guard !new.isEmpty else {
+            status = verses.count == 1 ? "That verse is already in the list." : "Those verses are already in the list."
+            return 0
+        }
+        var list = input
+        if !list.isEmpty && !list.hasSuffix("\n") { list += "\n" }
+        list += BibleSearch.referenceLines(new).joined(separator: "\n")
+        replaceList(with: list, actionName: "Add Verses", compares: false)
+        let skipped = verses.count - new.count
+        status = "Added \(new.count) \(new.count == 1 ? "verse" : "verses") to the list"
+            + (skipped > 0 ? " · \(skipped) already listed" : "")
+        return new.count
     }
 }

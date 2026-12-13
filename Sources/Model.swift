@@ -314,17 +314,18 @@ struct Comparison: Sendable {
             ns.substring(with: $0.range).lowercased().replacingOccurrences(of: "’", with: "'")
         }
     }
+    /// The words of a verse's text, each with its comparison key and where it is in the text.
+    static func words(in text: String) -> [Word] {
+        let ns = text as NSString
+        return wordRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map {
+            let value = ns.substring(with: $0.range)
+            return Word(text: value, key: value.lowercased().replacingOccurrences(of: "’", with: "'"), range: $0.range)
+        }
+    }
     init(_ verses: [Verse], outputLimit: Int? = nil, unit: ComparisonUnit = .words) {
         shown = 0..<min(max(outputLimit ?? verses.count, 0), verses.count)
         self.unit = unit
-        let regex = Comparison.wordRegex
-        let words = verses.map { verse -> [Word] in
-            let text = verse.text as NSString
-            return regex.matches(in: verse.text, range: NSRange(location: 0, length: text.length)).map {
-                let value = text.substring(with: $0.range)
-                return Word(text: value, key: value.lowercased().replacingOccurrences(of: "’", with: "'"), range: $0.range)
-            }
-        }
+        let words = verses.map { Comparison.words(in: $0.text) }
         var counts = [String: Int](), refs = [String: [Int]]()
         for (i, row) in words.enumerated() {
             var uniqueKeys = Set<String>()

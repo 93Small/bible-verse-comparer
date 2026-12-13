@@ -88,6 +88,9 @@ private struct AppMenuCommands: Commands {
                 .disabled(model == nil || model?.busy == true)
             Button("Restore Compared List") { model?.restoreComparedList() }
                 .disabled(model?.canRestoreComparedList != true)
+            Button("Search the Bible…", systemImage: "text.magnifyingglass") { model?.showingBibleSearch = true }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(model == nil)
             Toggle("Compare Automatically", isOn: Binding(get: { model?.autoCompare ?? false }, set: { model?.autoCompare = $0 }))
                 .disabled(model == nil)
             Menu("Examples", systemImage: "sparkles") {

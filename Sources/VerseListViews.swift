@@ -48,6 +48,10 @@ struct VerseListPane: View {
             HStack {
                 Text("Verses").font(.title2.bold())
                 Spacer()
+                Button { model.showingBibleSearch = true } label: { Image(systemName: "text.magnifyingglass") }
+                    .buttonStyle(.borderless)
+                    .help("Search the Bible for verses to add to the list (⇧⌘F)")
+                    .accessibilityLabel("Search the Bible")
                 Button { showingHelp.toggle() } label: { Image(systemName: "questionmark.circle") }
                     .buttonStyle(.borderless)
                     .help("How to write references")

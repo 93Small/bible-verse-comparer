@@ -291,6 +291,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// Bumped by Find… so the find bar takes the keyboard focus again even when it's already open.
     var findFocusRequests = 0
     var showingGoToVerse = false
+    /// Whether the Search the Bible sheet is shown.
+    var showingBibleSearch = false
     /// The word last clicked in the preview, shown in the study bar until it's closed.
     var studiedWord: WordStudy?
     /// The word index's letter sections ("A", "B", …), for the index bar.
@@ -304,7 +306,9 @@ enum ExportContent: String, CaseIterable, Identifiable {
     @ObservationIgnored var pendingVerseJump: Int?
 
     @ObservationIgnored let defaults: UserDefaults
-    @ObservationIgnored var bible: Bible?
+    @ObservationIgnored var bible: Bible? { didSet { if bible !== oldValue { searchCache = nil } } }
+    /// The loaded Bible's search index, built the first time Search the Bible is used.
+    @ObservationIgnored var searchCache: BibleSearch?
     /// The folder the current Bible was loaded from; nil while loading or after a failed load.
     var bibleFolder: URL?
     @ObservationIgnored let bundledFolder = Bundle.main.resourceURL?.appendingPathComponent("Bible Books")
