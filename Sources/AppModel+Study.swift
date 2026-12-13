@@ -135,5 +135,5 @@ extension AppModel {
     // MARK: Same word
 
     /// The choices of what counts as the same word that work with the loaded Bible.
-    var wordMatchingChoices: [WordMatching] { [.exact, .forms] }
+    var wordMatchingChoices: [WordMatching] { WordMatching.allCases }
 }

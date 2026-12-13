@@ -413,7 +413,7 @@ struct StudyBar: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "character.magnify").foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
-                Text("“\(study.word)” is used \(times(study.count)) in \(verses(study.verses.count)) of the \(model.comparison?.verses.count ?? 0) compared")
+                Text("\(subject) is used \(times(study.count)) in \(verses(study.verses.count)) of the \(model.comparison?.verses.count ?? 0) compared")
                     .fontWeight(.medium)
                     .textSelection(.enabled)
                 FlowLayout(horizontalSpacing: 10, verticalSpacing: 2) {
@@ -450,6 +450,13 @@ struct StudyBar: View {
         .background(Color.accentColor.opacity(0.06))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("About the word \(study.word)")
+    }
+
+    /// The word, saying what's counted when it's more than this spelling.
+    private var subject: String {
+        if StrongsIndex.isNumber(study.key) { return "“\(study.word)” (Strong’s \(StrongsIndex.display(study.key)), in any English word for it)" }
+        if model.comparison?.matching == .forms { return "“\(study.word)” (in any of its forms)" }
+        return "“\(study.word)”"
     }
 
     private func times(_ count: Int) -> String { count == 1 ? "once" : count == 2 ? "twice" : "\(count) times" }

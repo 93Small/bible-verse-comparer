@@ -227,8 +227,11 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// Whether the word index lists shared phrases, so the comparison has to find them even when they
     /// aren't marked.
     var indexNeedsPhrases: Bool { content == .concordance && options.concordanceOfPhrases }
-    /// What counts as the same word for the next comparison.
-    var activeMatching: WordMatching { options.wordMatching }
+    /// What counts as the same word for the next comparison. Only the built-in KJV has Strong's numbers;
+    /// with another Bible, words are matched by spelling instead.
+    var activeMatching: WordMatching { options.wordMatching == .strongs && !strongsAvailable ? .exact : options.wordMatching }
+    /// Whether the Bible in use has Strong's numbers (the built-in KJV).
+    var strongsAvailable: Bool { translation == .kjv }
     var activeUnit: ComparisonUnit {
         markPhrases || cardsNeedPhrases || indexNeedsPhrases ? .longestPhrases(minimum: longestPhraseMinimum) : .words
     }
@@ -639,12 +642,13 @@ enum ExportContent: String, CaseIterable, Identifiable {
                         return saved
                     }
                     let selection = PerformanceTrace.measure("Verse Selection") { bible.select(source) }
+                    let strongs = matching == .strongs ? StrongsIndex.shared : nil
                     guard selection.errors.isEmpty, !selection.verses.isEmpty else { return (selection, nil) }
                     let comparison = PerformanceTrace.measure("Comparison Build") {
                         switch limit {
-                        case nil: Comparison(selection.verses, unit: unit, matching: matching)
-                        case let limit? where limit.comparesWholeList: Comparison(selection.verses, outputLimit: limit.count, unit: unit, matching: matching)
-                        case let limit?: Comparison(Array(selection.verses.prefix(limit.count)), unit: unit, matching: matching)
+                        case nil: Comparison(selection.verses, unit: unit, matching: matching, strongs: strongs)
+                        case let limit? where limit.comparesWholeList: Comparison(selection.verses, outputLimit: limit.count, unit: unit, matching: matching, strongs: strongs)
+                        case let limit?: Comparison(Array(selection.verses.prefix(limit.count)), unit: unit, matching: matching, strongs: strongs)
                         }
                     }
                     recent.save(selection, comparison, for: key)

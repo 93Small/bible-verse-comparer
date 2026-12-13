@@ -329,10 +329,16 @@ struct Comparison: Sendable {
         }
     }
     /// Each verse's words, keyed for `matching`.
-    static func keyedWords(_ verses: [Verse], matching: WordMatching) -> [[Word]] {
+    static func keyedWords(_ verses: [Verse], matching: WordMatching, strongs: StrongsIndex? = nil) -> [[Word]] {
         switch matching {
-        case .exact, .strongs:
+        case .exact:
             return verses.map { words(in: $0.text) }
+        case .strongs:
+            return verses.map { verse in
+                let row = words(in: verse.text)
+                guard let numbers = strongs?.numbers(for: verse, wordCount: row.count) else { return row }
+                return zip(row, numbers).map { word, number in number.map(word.keyed) ?? word }
+            }
         case .forms:
             // A verse list repeats its words a lot, so each spelling is stemmed once.
             var stems = [String: String]()
@@ -364,11 +370,13 @@ struct Comparison: Sendable {
             return Word(text: value, key: value.lowercased().replacingOccurrences(of: "’", with: "'"), range: $0.range)
         }
     }
-    init(_ verses: [Verse], outputLimit: Int? = nil, unit: ComparisonUnit = .words, matching: WordMatching = .exact) {
+    /// `strongs` gives the Strong's numbers for `.strongs` matching; without it (or for a verse it doesn't
+    /// cover) words are matched by spelling.
+    init(_ verses: [Verse], outputLimit: Int? = nil, unit: ComparisonUnit = .words, matching: WordMatching = .exact, strongs: StrongsIndex? = nil) {
         shown = 0..<min(max(outputLimit ?? verses.count, 0), verses.count)
         self.unit = unit
         self.matching = matching
-        let words = Comparison.keyedWords(verses, matching: matching)
+        let words = Comparison.keyedWords(verses, matching: matching, strongs: strongs)
         var counts = [String: Int](), refs = [String: [Int]]()
         for (i, row) in words.enumerated() {
             var uniqueKeys = Set<String>()

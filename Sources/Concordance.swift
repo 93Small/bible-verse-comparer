@@ -87,7 +87,9 @@ struct Concordance: Sendable {
         let display: [String: String?] = formsOfKey.keys.reduce(into: [:]) { result, key in result[key] = shownForms(key).first }
         let entryNames: [String: String] = formsOfKey.keys.reduce(into: [:]) { result, key in
             let forms = shownForms(key).sorted { $0.count != $1.count ? $0.count < $1.count : $0 < $1 }
-            if !forms.isEmpty { result[key] = forms.joined(separator: ", ") }
+            guard !forms.isEmpty else { return }
+            let number = StrongsIndex.isNumber(key) ? " (\(StrongsIndex.display(key)))" : ""
+            result[key] = forms.joined(separator: ", ") + number
         }
         let unsorted: [Entry]
         if !(listsPhrases ?? (comparison.unit != .words)) || comparison.unit == .words {

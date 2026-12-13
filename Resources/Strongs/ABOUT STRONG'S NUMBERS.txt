@@ -1,0 +1,17 @@
+ABOUT STRONG'S NUMBERS
+
+"KJV Strongs.json" gives the Strong's number of each word of the built-in King James
+Version (Bible Books), so Marking > Same word > Original language (Strong's) can count
+words by the Hebrew or Greek word they translate.
+
+It was made from the King James Version with Strong's numbers published by eBible.org
+(eng-kjv, courtesy of the CrossWire Bible Society), which is in the public domain:
+https://ebible.org/find/details.php?id=eng-kjv
+
+Each verse of that edition was lined up word by word with the app's KJV text. A number
+given to a phrase ("the world", "he gave") goes to its main words ("world", "gave"),
+not to words like "the" and "he". Words with no number (mostly words like "the", "of"
+and "unto", and words the translators supplied) are matched by their spelling.
+
+Format: one entry per verse, its words' numbers in order, "-" for none; a word that
+translates two original words has both, joined by "+".

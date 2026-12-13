@@ -72,7 +72,9 @@ extension SettingsInspector {
                 .fixedSize()
                 .help("What counts as the same word when counting, marking, listing other verses and making the word index. Changing it compares the list again.")
             }
-            Text(model.options.wordMatching.summary.prefix(1).capitalized + model.options.wordMatching.summary.dropFirst() + ".")
+            Text(model.options.wordMatching == .strongs && !model.strongsAvailable
+                 ? "Only the built-in KJV has Strong’s numbers, so with this Bible words are matched by exact spelling."
+                 : model.options.wordMatching.summary.prefix(1).capitalized + model.options.wordMatching.summary.dropFirst() + ".")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 24)
