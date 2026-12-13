@@ -136,4 +136,17 @@ extension AppModel {
 
     /// The choices of what counts as the same word that work with the loaded Bible.
     var wordMatchingChoices: [WordMatching] { WordMatching.allCases }
+
+    // MARK: Related verses
+
+    /// The verses the Treasury of Scripture Knowledge gives for the verses in the list (as typed, compared
+    /// or not), found in the background; nil when there's no Bible or Treasury.
+    func relatedVerses() async -> [TreasuryOfScripture.Suggestion]? {
+        guard let bible else { return nil }
+        let input = input
+        return await Task.detached(priority: .userInitiated) {
+            guard let treasury = TreasuryOfScripture.shared else { return nil }
+            return treasury.suggestions(for: bible.select(input).verses, in: bible)
+        }.value
+    }
 }

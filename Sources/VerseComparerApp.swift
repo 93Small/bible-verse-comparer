@@ -95,6 +95,9 @@ private struct AppMenuCommands: Commands {
             Button("Search the Bible…", systemImage: "text.magnifyingglass") { model?.showingBibleSearch = true }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model == nil)
+            Button("Related Verses…", systemImage: "point.3.connected.trianglepath.dotted") { model?.showingRelatedVerses = true }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(model == nil || model?.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false)
             Toggle("Compare Automatically", isOn: Binding(get: { model?.autoCompare ?? false }, set: { model?.autoCompare = $0 }))
                 .disabled(model == nil)
             Menu("Examples", systemImage: "sparkles") {

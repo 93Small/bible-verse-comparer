@@ -43,6 +43,7 @@ struct ContentView: View {
         .focusedSceneValue(\.appModel, model)
         .sheet(isPresented: $model.showingGoToVerse) { GoToVerseSheet(model: model) }
         .sheet(isPresented: $model.showingBibleSearch) { BibleSearchSheet(model: model) }
+        .sheet(isPresented: $model.showingRelatedVerses) { RelatedVersesSheet(model: model) }
         .onAppear { model.undoManager = undoManager }
         .onChange(of: undoManager) { model.undoManager = undoManager }
         .onChange(of: settingsShown) { panelChanged(.settings) }

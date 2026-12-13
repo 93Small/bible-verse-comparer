@@ -301,6 +301,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var showingGoToVerse = false
     /// Whether the Search the Bible sheet is shown.
     var showingBibleSearch = false
+    /// Whether the Related Verses sheet is shown.
+    var showingRelatedVerses = false
     /// The word last clicked in the preview, shown in the study bar until it's closed.
     var studiedWord: WordStudy?
     /// The word index's letter sections ("A", "B", …), for the index bar.
