@@ -229,6 +229,7 @@ enum SettingsIndex {
         + entries(.verseLabels, [
             ("Number verses and cards (1. 2. 3.)", "numbering numbers order"),
             ("Bold numbers", "numbering bold"),
+            ("Show verse notes", "notes comments annotations remarks"),
             ("Use singular “Psalm” in references", "psalm psalms singular references"),
             ("Book name style", "book names abbreviations abbreviate full short references"),
             ("Maximum letters per book name", "book names abbreviation length letters"),

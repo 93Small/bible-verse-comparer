@@ -700,7 +700,7 @@ struct CardPreview: View {
                         size: model.options.ankiFrontSize
                     )
                     let back = docs.attributed(
-                        docs.card(model.options.cardBackContent, flashcard: flashcard),
+                        docs.cardBack(flashcard),
                         size: model.options.ankiBackSize
                     )
 

@@ -1098,6 +1098,12 @@ struct Options: Equatable, Codable {
     func opacity(separate: Double) -> Double { separateHighlightOpacities ? separate : highlightOpacity }
     /// Words and phrases to highlight, each list in its own color. The first list containing a word wins.
     var wordLists = [WordList]()
+    /// The user's notes, by verse reference ("John 3:16"), so a note follows its verse into any list and
+    /// translation. Shown under the verse in exports and on the backs of its flash cards. Like word lists,
+    /// they're the user's content and survive Reset All Settings.
+    var verseNotes = [String: String]()
+    /// Whether exports show the verse notes.
+    var includeNotes = true
     /// Leave out the cross-references of words whose count color is switched off (one color, or all).
     var referencesOnlyForColoredWords = true
     var htmlSize = 12.0, pdfSize = 12.0, rtfSize = 12.0

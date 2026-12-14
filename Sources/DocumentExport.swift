@@ -100,6 +100,7 @@ extension Documents {
     func htmlRuns(_ runs: [Run], links: Bool, verseData: Bool = false) -> String {
         runs.map { run in
             var value = escapeHTML(run.text)
+            if run.note { value = value.replacingOccurrences(of: "\n", with: "<br>") }
             if run.bold { value = "<strong>\(value)</strong>" }
             if run.italic { value = "<em>\(value)</em>" }
             if run.doubleUnderline { value = "<span style=\"text-decoration:underline double\">\(value)</span>" }
@@ -312,7 +313,7 @@ extension Documents {
             for flashcard in flashcards.prefix(verseLimit ?? .max) where !Task.isCancelled {
                 let reference = reference(flashcard.verseIndex)
                 try renderer.draw(card(options.cardFrontContent, flashcard: flashcard, numbered: true), reference: reference, destination: nil, forcePage: true, pointSize: options.pdfFrontSize, scaleToFit: options.flashcardScaling.scalesFront)
-                try renderer.draw(card(options.cardBackContent, flashcard: flashcard), reference: reference, destination: flashcard.destination, forcePage: true, pointSize: options.pdfBackSize, scaleToFit: options.flashcardScaling.scalesBack, side: .back)
+                try renderer.draw(cardBack(flashcard), reference: reference, destination: flashcard.destination, forcePage: true, pointSize: options.pdfBackSize, scaleToFit: options.flashcardScaling.scalesBack, side: .back)
             }
         } else {
             for index in outputVerses where !Task.isCancelled {

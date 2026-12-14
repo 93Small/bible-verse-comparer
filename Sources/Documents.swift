@@ -64,6 +64,8 @@ struct Run {
     var target: Int? = nil
     /// The word list (index into `Options.wordLists`) whose highlight goes behind this text.
     var list: Int? = nil
+    /// A verse note, on lines of its own under the verse (its line breaks are kept in HTML too).
+    var note = false
     /// Sub- and superscripts are both drawn at the reduced size.
     var small: Bool { subscripted || superscripted }
 
@@ -73,7 +75,7 @@ struct Run {
             && bold == other.bold && italic == other.italic && underline == other.underline
             && doubleUnderline == other.doubleUnderline && thickUnderline == other.thickUnderline
             && subscripted == other.subscripted && superscripted == other.superscripted
-            && target == other.target && list == other.list
+            && target == other.target && list == other.list && note == other.note
     }
 
     /// `runs` with neighbors that look alike joined and empty ones dropped: the same text, written
@@ -414,6 +416,24 @@ struct Documents {
         return cards
     }
 
+    /// Verse `index`'s note on a line of its own, gray and italic; nothing when it has none or notes are off.
+    func noteRuns(_ index: Int) -> [Run] {
+        guard options.includeNotes, let note = note(index) else { return [] }
+        return [Run(text: "\n" + note, color: .darkGray, italic: true, note: true)]
+    }
+
+    /// Verse `index`'s note, trimmed; nil when it has none.
+    func note(_ index: Int) -> String? {
+        guard !options.verseNotes.isEmpty else { return nil }
+        let note = options.verseNotes[comparison.verses[index].verse.reference]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return note.isEmpty ? nil : note
+    }
+
+    /// A flash card's back: its chosen content, then the notes of the verses it's about.
+    func cardBack(_ flashcard: Flashcard) -> [Run] {
+        card(options.cardBackContent, flashcard: flashcard) + flashcard.verseIndices.flatMap(noteRuns)
+    }
+
     func reference(_ index: Int) -> String {
         let verse = comparison.verses[index].verse
         return options.reference(for: verse)
@@ -675,7 +695,7 @@ struct Documents {
     }
     /// A verse as written in the Verses output: its heading and marked text, with look-alike runs joined.
     func full(_ index: Int) -> [Run] {
-        let make = { Run.merged(heading(index) + [Run(text: " ")] + verse(index)) }
+        let make = { Run.merged(heading(index) + [Run(text: " ")] + verse(index) + noteRuns(index)) }
         guard let markingCache else { return make() }
         return markingCache.cache.runs(index, generation: markingCache.generation, make: make)
     }

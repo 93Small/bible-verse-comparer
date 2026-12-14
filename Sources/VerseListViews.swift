@@ -57,6 +57,11 @@ struct VerseListPane: View {
                     .help("Related verses: what the Treasury of Scripture Knowledge gives for the verses in the list (⇧⌘R)")
                     .accessibilityLabel("Related verses")
                     .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button { model.showingNotes = true } label: { Image(systemName: "note.text") }
+                    .buttonStyle(.borderless)
+                    .help("Notes for the verses in the list, shown under them in exports (⌥⌘N)")
+                    .accessibilityLabel("Verse notes")
+                    .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button { showingHelp.toggle() } label: { Image(systemName: "questionmark.circle") }
                     .buttonStyle(.borderless)
                     .help("How to write references")

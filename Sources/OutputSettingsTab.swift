@@ -140,6 +140,13 @@ extension SettingsInspector {
                     Toggle("Bold numbers", isOn: $model.options.boldNumbers).padding(.leading, 20)
                 }
             }
+            HStack(spacing: 6) {
+                Toggle("Show verse notes", isOn: $model.options.includeNotes)
+                    .help("Shows your notes in gray under their verses, and on the backs of their flash cards.")
+                Button("Edit…") { model.showingNotes = true }
+                    .controlSize(.small)
+                    .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
             Toggle("Use singular “Psalm” in references", isOn: $model.options.singularPsalm)
                 .help("Uses the singular “Psalm” in verse references and cross-references.")
             Picker("Book name style", selection: $model.options.bookNameDisplay) {

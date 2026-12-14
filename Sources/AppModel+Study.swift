@@ -149,4 +149,27 @@ extension AppModel {
             return treasury.suggestions(for: bible.select(input).verses, in: bible)
         }.value
     }
+
+    // MARK: Notes
+
+    /// The verses of the list as typed (compared or not), for writing their notes.
+    func listVerses() -> [Verse] {
+        guard let bible else { return [] }
+        return bible.select(input).verses
+    }
+
+    /// Replaces the notes (by verse reference) and whether exports show them, as one undoable step.
+    /// Blank notes are dropped, and each is trimmed of blank lines and spaces at its ends.
+    func setNotes(_ notes: [String: String], include: Bool) {
+        let kept = notes.compactMapValues { note -> String? in
+            let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            return note.isEmpty ? nil : note
+        }
+        guard kept != options.verseNotes || include != options.includeNotes else { return }
+        var changed = options
+        changed.verseNotes = kept
+        changed.includeNotes = include
+        options = changed
+        undoManager?.setActionName("Edit Notes")
+    }
 }

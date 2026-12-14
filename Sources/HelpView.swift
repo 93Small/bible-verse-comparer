@@ -25,6 +25,10 @@ struct HelpView: View {
             "Verses → Related Verses… (⇧⌘R) shows the verses the Treasury of Scripture Knowledge gives for the words of the verses in your list. Those it gives for the most of your verses come first.",
             "Verses already in the list are skipped, verses in a row become one range, and Edit → Undo takes added verses off again.",
         ]),
+        Topic(title: "Verse notes", symbol: "note.text", paragraphs: [
+            "Verses → Verse Notes… (⌥⌘N), or the note button above the verse list, gives each verse of the list a note. It shows in gray italics under the verse in HTML, RTF and PDF, and on the back of the verse’s flash cards.",
+            "Notes are kept by reference, so a note on John 3:16 shows up in any list with John 3:16, in any translation. Reset All Settings keeps them. To leave them out of an export without losing them, turn off Show verse notes under References & Numbering.",
+        ]),
         Topic(title: "Translations and the same word", symbol: "character.book.closed", paragraphs: [
             "File → Translation, or the Bible menu at the bottom of the verse list, switches between the King James Version, the American Standard Version (1901), Young’s Literal Translation (1898) and the Berean Standard Bible, all public domain. The list is compared again in the new translation.",
             "Same word, in the Marking settings, decides what counts as one word: the exact spelling, every form of it (love, loved, loveth and loving are one word), or with the KJV the Hebrew or Greek word it translates, by Strong’s number. In John 21:15–17, “lovest” is two different Greek words; in 1 Corinthians 13 and 1 John 4, “charity” and “love” are one. Clicking a word shows its Hebrew or Greek word and Strong’s definition, and the word index names it: love, charity (G26 ἀγάπη agápē).",
@@ -58,7 +62,7 @@ struct HelpView: View {
             "Turn on “Title page with a key” in the Export settings to start with a page of its own: your title, the verses covered, and a key to what every color, underline and reference means. Flash cards get a title card instead, with the key on its back.",
         ]),
         Topic(title: "Keyboard shortcuts", symbol: "keyboard", paragraphs: [
-            "⇧⌘F Search the Bible · ⇧⌘R Related verses",
+            "⇧⌘F Search the Bible · ⇧⌘R Related verses · ⌥⌘N Verse notes",
             "⌘↩ Compare · ⌘P Print · ⌘E Export · ⌘O Open verse list · ⌘S Save verse list",
             "⌘F Find · ⌘G / ⇧⌘G Next / previous match · ⌘L Go to verse · ⌘[ Back",
             "⌘1 – ⌘3 Settings tabs · ⌃⌘I Show or hide settings · ⌥⌘1 – ⌥⌘3 Verses, flash cards, word index · ⌃⌘1 – ⌃⌘4 Formats",

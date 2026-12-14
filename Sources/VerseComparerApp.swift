@@ -98,6 +98,9 @@ private struct AppMenuCommands: Commands {
             Button("Related Verses…", systemImage: "point.3.connected.trianglepath.dotted") { model?.showingRelatedVerses = true }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(model == nil || model?.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false)
+            Button("Verse Notes…", systemImage: "note.text") { model?.showingNotes = true }
+                .keyboardShortcut("n", modifiers: [.command, .option])
+                .disabled(model == nil || model?.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false)
             Toggle("Compare Automatically", isOn: Binding(get: { model?.autoCompare ?? false }, set: { model?.autoCompare = $0 }))
                 .disabled(model == nil)
             Menu("Examples", systemImage: "sparkles") {

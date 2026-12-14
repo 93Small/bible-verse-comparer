@@ -35,6 +35,7 @@
 		B067AA4130CEDD09008DF855 /* Strongs.swift in Sources */ = {isa = PBXBuildFile; fileRef = B067AA4030CEDD09008DF855 /* Strongs.swift */; };
 		B067AA6530CEDDD7008DF855 /* RelatedVerses.swift in Sources */ = {isa = PBXBuildFile; fileRef = B067AA6430CEDDD7008DF855 /* RelatedVerses.swift */; };
 		B067AA6730CEDDE2008DF855 /* RelatedVersesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B067AA6630CEDDE2008DF855 /* RelatedVersesSheet.swift */; };
+		B067AA8F30CF9B1A008DF855 /* NotesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B067AA8E30CF9B1A008DF855 /* NotesSheet.swift */; };
 		B0789CF430B2270F00A2A2E5 /* Concordance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0789CF330B2270F00A2A2E5 /* Concordance.swift */; };
 		B0BE26E330C8190A000D39F6 /* SettingsInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */; };
 		B0BE26E530C8190B000D39F6 /* OutputSettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */; };
@@ -87,6 +88,7 @@
 		B067AA4030CEDD09008DF855 /* Strongs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Strongs.swift; sourceTree = "<group>"; };
 		B067AA6430CEDDD7008DF855 /* RelatedVerses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelatedVerses.swift; sourceTree = "<group>"; };
 		B067AA6630CEDDE2008DF855 /* RelatedVersesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelatedVersesSheet.swift; sourceTree = "<group>"; };
+		B067AA8E30CF9B1A008DF855 /* NotesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesSheet.swift; sourceTree = "<group>"; };
 		B0789CF330B2270F00A2A2E5 /* Concordance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Concordance.swift; sourceTree = "<group>"; };
 		B0BE26E230C8190A000D39F6 /* SettingsInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsInspector.swift; sourceTree = "<group>"; };
 		B0BE26E430C8190B000D39F6 /* OutputSettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSettingsTab.swift; sourceTree = "<group>"; };
@@ -167,6 +169,7 @@
 				B067AA4030CEDD09008DF855 /* Strongs.swift */,
 				B067AA6430CEDDD7008DF855 /* RelatedVerses.swift */,
 				B067AA6630CEDDE2008DF855 /* RelatedVersesSheet.swift */,
+				B067AA8E30CF9B1A008DF855 /* NotesSheet.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -320,6 +323,7 @@
 				B0789CF430B2270F00A2A2E5 /* Concordance.swift in Sources */,
 				B067AA6530CEDDD7008DF855 /* RelatedVerses.swift in Sources */,
 				B067AA4130CEDD09008DF855 /* Strongs.swift in Sources */,
+				B067AA8F30CF9B1A008DF855 /* NotesSheet.swift in Sources */,
 				B0E0127530A69D19001E771E /* VerseComparerApp.swift in Sources */,
 				B067AA0930CED8F4008DF855 /* DocumentExport.swift in Sources */,
 				B067AA1130CED933008DF855 /* AppModel+Export.swift in Sources */,

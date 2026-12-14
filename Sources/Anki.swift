@@ -75,7 +75,7 @@ enum Anki {
             let i = flashcard.verseIndex
             let reference = documents.reference(i)
             let front = documents.htmlRuns(documents.card(documents.options.cardFrontContent, flashcard: flashcard, numbered: true), links: false)
-            let back = documents.htmlRuns(documents.card(documents.options.cardBackContent, flashcard: flashcard), links: false)
+            let back = documents.htmlRuns(documents.cardBack(flashcard), links: false)
             let wordSuffix = (flashcard.focusWord?.text ?? flashcard.focusPhrase?.text).map { " — \($0)" } ?? ""
             let sortField = (documents.options.numberVerses ? "\(flashcard.number). " : "") + reference + wordSuffix
             let checksum = Insecure.SHA1.hash(data: Data(sortField.utf8)).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }

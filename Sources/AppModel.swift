@@ -99,8 +99,10 @@ enum ExportContent: String, CaseIterable, Identifiable {
     func restoreDefaults() {
         // Word lists are the user's content, like the verse list, so they survive a reset.
         let lists = options.wordLists
+        let notes = options.verseNotes
         options = Options()
         options.wordLists = lists
+        options.verseNotes = notes
         content = .verses
         format = .html
         filename = Self.defaultFilename
@@ -303,6 +305,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var showingBibleSearch = false
     /// Whether the Related Verses sheet is shown.
     var showingRelatedVerses = false
+    var showingNotes = false
     /// The word last clicked in the preview, shown in the study bar until it's closed.
     var studiedWord: WordStudy?
     /// The word index's letter sections ("A", "B", …), for the index bar.
