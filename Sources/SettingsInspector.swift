@@ -74,7 +74,7 @@ struct SettingsInspector: View {
                                 HiddenSettingsView(settings: hiddenSections, reveal: reveal)
                             }
                         } else {
-                            SettingsSearchResults(query: searchText, select: reveal)
+                            SettingsSearchResults(query: searchText, resolve: resolved, select: reveal)
                         }
                     }
                     .padding(12)
@@ -94,7 +94,13 @@ struct SettingsInspector: View {
         .font(.callout)
     }
 
+    /// Where a setting shows for the current contents: Same word sits by Index entries for a word index.
+    func resolved(_ destination: SettingsDestination) -> SettingsDestination {
+        destination == .sameWord && !verses ? .format : destination
+    }
+
     private func reveal(_ destination: SettingsDestination) {
+        let destination = resolved(destination)
         searchText = ""
         switch destination {
         case .format: tab = .output; formatOpen = true
@@ -325,6 +331,8 @@ enum SettingsIndex {
 
 struct SettingsSearchResults: View {
     let query: String
+    /// Where each setting shows for the current contents.
+    var resolve: (SettingsDestination) -> SettingsDestination = { $0 }
     let select: (SettingsDestination) -> Void
 
     private var matches: [SettingsIndex.Entry] { SettingsIndex.search(query) }
@@ -338,10 +346,11 @@ struct SettingsSearchResults: View {
             ForEach(matches) { entry in
                 Button { select(entry.destination) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: entry.destination.tab.systemImage).frame(width: 18)
+                        let place = resolve(entry.destination)
+                        Image(systemName: place.tab.systemImage).frame(width: 18)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.title).foregroundStyle(.primary)
-                            Text(entry.title == entry.destination.section ? entry.destination.tab.rawValue : "\(entry.destination.tab.rawValue) › \(entry.destination.section)")
+                            Text(entry.title == place.section ? place.tab.rawValue : "\(place.tab.rawValue) › \(place.section)")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()

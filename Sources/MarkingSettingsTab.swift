@@ -34,9 +34,12 @@ extension SettingsInspector {
             }
         }
         .settingsAnchor(.useColors, highlighted: highlighted)
-        Divider()
-        wordMatchingSection
-            .settingsAnchor(.sameWord, highlighted: highlighted)
+        // For a word index, what counts as one word decides what the index lists, so it's on the Export tab.
+        if verses {
+            Divider()
+            wordMatchingSection
+                .settingsAnchor(.sameWord, highlighted: highlighted)
+        }
         Divider()
         SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords,
                       help: "Color and style each word by how many times it occurs in the list.") { wordsSection }
@@ -72,20 +75,30 @@ extension SettingsInspector {
             HStack {
                 SectionTitle(title: "Same word", symbol: "equal.circle")
                 Spacer()
-                Picker("Same word", selection: $model.options.wordMatching) {
-                    ForEach(model.wordMatchingChoices) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-                .help("What counts as the same word when counting, marking, listing other verses and making the word index. Changing it compares the list again.")
+                wordMatchingPicker
             }
-            Text(model.options.wordMatching == .strongs && !model.strongsAvailable
-                 ? "Only the built-in KJV has Strong’s numbers, so with this Bible words are matched by exact spelling."
-                 : model.options.wordMatching.summary.prefix(1).capitalized + model.options.wordMatching.summary.dropFirst() + ".")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, 24)
+            wordMatchingCaption.padding(.leading, 24)
         }
+    }
+
+    /// The Same word choice. One setting, shown on the Marking tab for verses and flash cards and on the
+    /// Export tab (by Index entries) for a word index.
+    var wordMatchingPicker: some View {
+        Picker("Same word", selection: $model.options.wordMatching) {
+            ForEach(model.wordMatchingChoices) { Text($0.title).tag($0) }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("What counts as the same word when counting, marking, listing other verses and making the word index. Changing it compares the list again.")
+    }
+
+    /// What the chosen Same word means, or why Strong's numbers aren't used with this Bible.
+    var wordMatchingCaption: some View {
+        Text(model.options.wordMatching == .strongs && !model.strongsAvailable
+             ? "Only the built-in KJV has Strong’s numbers, so with this Bible words are matched by exact spelling."
+             : model.options.wordMatching.summary.prefix(1).capitalized + model.options.wordMatching.summary.dropFirst() + ".")
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The ranking in use, highest first, for the folded Priorities section.

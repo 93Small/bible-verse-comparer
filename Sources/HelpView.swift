@@ -31,7 +31,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Translations and the same word", symbol: "character.book.closed", paragraphs: [
             "File → Translation, or the Bible menu at the bottom of the verse list, switches between the King James Version, the American Standard Version (1901), Young’s Literal Translation (1898) and the Berean Standard Bible, all public domain. The list is compared again in the new translation.",
-            "Same word, in the Marking settings, decides what counts as one word: the exact spelling, every form of it (love, loved, loveth and loving are one word), or with the KJV the Hebrew or Greek word it translates, by Strong’s number. In John 21:15–17, “lovest” is two different Greek words; in 1 Corinthians 13 and 1 John 4, “charity” and “love” are one. Clicking a word shows its Hebrew or Greek word and Strong’s definition, and the word index names it: love, charity (G26 ἀγάπη agápē).",
+            "Same word, in the Marking settings (for a word index, on the Export tab by Index entries), decides what counts as one word: the exact spelling, every form of it (love, loved, loveth and loving are one word), or with the KJV the Hebrew or Greek word it translates, by Strong’s number. In John 21:15–17, “lovest” is two different Greek words; in 1 Corinthians 13 and 1 John 4, “charity” and “love” are one. Clicking a word shows its Hebrew or Greek word and Strong’s definition, and the word index names it: love, charity (G26 ἀγάπη agápē).",
         ]),
         Topic(title: "What the marking means", symbol: "paintpalette", paragraphs: [
             "Word frequency: words used once, twice or three times in the whole list are colored (blue, green, red by default). Words used four or more times stay black.",

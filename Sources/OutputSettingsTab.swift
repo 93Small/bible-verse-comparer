@@ -77,6 +77,15 @@ extension SettingsInspector {
                 .pickerStyle(.segmented)
                 .fixedSize()
                 .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses.")
+                // What counts as one entry: a spelling, every form of a word, or a Strong's number. The same
+                // setting as Marking → Same word, which shows there for verses and flash cards.
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text("Same word")
+                        wordMatchingPicker
+                    }
+                    wordMatchingCaption
+                }
                 if model.options.concordanceOfPhrases {
                     // The same setting as Marking → Shared phrases.
                     VStack(alignment: .leading, spacing: 2) {
