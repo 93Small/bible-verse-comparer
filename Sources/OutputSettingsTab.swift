@@ -8,13 +8,16 @@ extension SettingsInspector {
         ExportConfigurationSummary(model: model)
         Divider()
         SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
+            .settingsAnchor(.format, highlighted: highlighted)
         Divider()
         SettingsSection("References & Numbering", isExpanded: $verseLabelsOpen) { verseLabelsSection }
+            .settingsAnchor(.verseLabels, highlighted: highlighted)
         if makingCards {
             Divider()
             SettingsSection("Flash cards", summary: flashcardSummary, isExpanded: $flashcardsOpen) {
                 FlashcardSettingsView(model: model, phrases: phrases)
             }
+            .settingsAnchor(.flashcards, highlighted: highlighted)
         }
         if model.format == .pdf {
             Divider()
@@ -24,6 +27,7 @@ extension SettingsInspector {
                     textOutlineControls
                 }
             }
+            .settingsAnchor(.pageDesign, highlighted: highlighted)
         }
     }
 

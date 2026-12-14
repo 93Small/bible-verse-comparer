@@ -13,6 +13,7 @@ extension SettingsInspector {
             Divider()
         }
         MarkingStylePicker(model: model)
+            .settingsAnchor(.markingStyles, highlighted: highlighted)
         Divider()
         // The master color switch: off gives black-and-white output with every style kept.
         VStack(alignment: .leading, spacing: 4) {
@@ -32,14 +33,18 @@ extension SettingsInspector {
                     .padding(.leading, 24)
             }
         }
+        .settingsAnchor(.useColors, highlighted: highlighted)
         Divider()
         wordMatchingSection
+            .settingsAnchor(.sameWord, highlighted: highlighted)
         Divider()
         SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords,
                       help: "Color and style each word by how many times it occurs in the list.") { wordsSection }
+            .settingsAnchor(.rareWords, highlighted: highlighted)
         Divider()
         SwitchSection("Shared phrases", symbol: "text.quote", isOn: $model.markPhrases,
                       help: "Find the longest runs of words each verse shares with others, and mark them (highlighted by default), alongside or instead of words.") { phrasesSection }
+            .settingsAnchor(.phrases, highlighted: highlighted)
         if verses {
             Divider()
             SettingsSection("Unique verse sections", isExpanded: $uniqueOpen) {
@@ -50,12 +55,14 @@ extension SettingsInspector {
                                           matchesBeginnings: $model.options.uniqueEndingMatchesBeginning, colorsOn: model.options.useColors)
                 }
             }
+            .settingsAnchor(.uniqueWords, highlighted: highlighted)
         }
         if verses {
             Divider()
             SettingsSection("Marking priority", summary: prioritySummary, symbol: "list.number", isExpanded: $prioritiesOpen) {
                 PriorityOrderEditor(options: $model.options)
             }
+            .settingsAnchor(.priorities, highlighted: highlighted)
         }
     }
 

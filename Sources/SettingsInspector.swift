@@ -6,6 +6,10 @@ import AppKit
 struct SettingsInspector: View {
     @Bindable var model: AppModel
     @State private var searchText = ""
+    /// The section a search result or "Show" just led to, outlined for a moment so it's easy to spot.
+    @State var highlighted: SettingsDestination?
+    /// Where to scroll once the chosen section is on screen.
+    @State private var scrollTarget: SettingsDestination?
     @AppStorage(AppModel.Key.htmlPreviewMode) var htmlPreviewMode = HTMLPreviewMode.webPage
     @AppStorage(AppModel.Key.section("tab")) var tab = SettingsTab.output
     @AppStorage(AppModel.Key.section("format")) var formatOpen = true
@@ -43,7 +47,9 @@ struct SettingsInspector: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsSearchField(text: $searchText)
+            SettingsSearchField(text: $searchText) {
+                if let first = SettingsIndex.search(searchText).first { reveal(first.destination) }
+            }
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
             // The settings are split by task, so each tab is short enough to take in at a glance.
@@ -54,6 +60,7 @@ struct SettingsInspector: View {
             // The settings take the panel's width rather than asking for their own: otherwise the panel
             // widened toward the settings' unwrapped width each time a change redrew them.
             GeometryReader { geometry in
+              ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -73,6 +80,15 @@ struct SettingsInspector: View {
                     .padding(12)
                     .frame(width: geometry.size.width, alignment: .leading)
                 }
+                .onChange(of: scrollTarget) { _, target in
+                    guard let target else { return }
+                    scrollTarget = nil
+                    // After the tab and section have been laid out.
+                    Task { @MainActor in
+                        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .top) }
+                    }
+                }
+              }
             }
         }
         .font(.callout)
@@ -85,10 +101,16 @@ struct SettingsInspector: View {
         case .verseLabels: tab = .output; verseLabelsOpen = true
         case .flashcards: model.content = .flashcards; tab = .output; flashcardsOpen = true
         case .pageDesign: model.format = .pdf; tab = .output; pageDesignOpen = true
-        case .rareWords, .phrases: tab = .marking
+        case .markingStyles, .useColors, .sameWord, .rareWords, .phrases: tab = .marking
         case .uniqueWords: model.content = .verses; tab = .marking; uniqueOpen = true
         case .priorities: model.content = .verses; tab = .marking; prioritiesOpen = true
         case .wordLists: model.content = .verses; tab = .lists; wordListsOpen = true
+        }
+        scrollTarget = destination
+        highlighted = destination
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.6))
+            if highlighted == destination { withAnimation(.easeOut(duration: 0.4)) { highlighted = nil } }
         }
     }
 
@@ -96,12 +118,41 @@ struct SettingsInspector: View {
     @ViewBuilder var listsTab: some View {
         if verses {
             SettingsSection("Word lists", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
+                .settingsAnchor(.wordLists, highlighted: highlighted)
         }
     }
 }
 
+/// A place in the settings that search results and "hidden settings" lead to.
 enum SettingsDestination: Hashable {
-    case format, verseLabels, flashcards, pageDesign, rareWords, phrases, uniqueWords, priorities, wordLists
+    case format, verseLabels, flashcards, pageDesign, markingStyles, useColors, sameWord, rareWords, phrases,
+         uniqueWords, priorities, wordLists
+
+    /// The section's name, as its title reads.
+    var section: String {
+        switch self {
+        case .format: "Format"
+        case .verseLabels: "References & Numbering"
+        case .flashcards: "Flash cards"
+        case .pageDesign: "Page design"
+        case .markingStyles: "Marking styles"
+        case .useColors: "Use colors"
+        case .sameWord: "Same word"
+        case .rareWords: "Word frequency"
+        case .phrases: "Shared phrases"
+        case .uniqueWords: "Unique verse sections"
+        case .priorities: "Marking priority"
+        case .wordLists: "Word lists"
+        }
+    }
+
+    var tab: SettingsTab {
+        switch self {
+        case .format, .verseLabels, .flashcards, .pageDesign: .output
+        case .markingStyles, .useColors, .sameWord, .rareWords, .phrases, .uniqueWords, .priorities: .marking
+        case .wordLists: .lists
+        }
+    }
 }
 
 struct HiddenSetting: Identifiable {
@@ -111,13 +162,30 @@ struct HiddenSetting: Identifiable {
     var id: SettingsDestination { destination }
 }
 
+extension View {
+    /// Marks a settings section as a place search can scroll to, outlined while it's the one just found.
+    func settingsAnchor(_ destination: SettingsDestination, highlighted: SettingsDestination?) -> some View {
+        id(destination)
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .stroke(Color.accentColor, lineWidth: 2)
+                    .padding(-4)
+                    .opacity(highlighted == destination ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
 struct SettingsSearchField: View {
     @Binding var text: String
+    /// Return: open the first result.
+    var submit: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("Find a setting", text: $text).textFieldStyle(.plain)
+                .onSubmit(submit)
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain)
@@ -131,47 +199,149 @@ struct SettingsSearchField: View {
     }
 }
 
+/// Every setting by the words it's labeled with and the words someone might look for it by, so typing
+/// "underline" or "opacity" in the settings search finds the controls themselves, not just their section.
+enum SettingsIndex {
+    struct Entry: Identifiable, Hashable {
+        let title: String
+        let keywords: String
+        let destination: SettingsDestination
+        var id: String { "\(destination.section)/\(title)" }
+    }
+
+    private static func entries(_ destination: SettingsDestination, _ settings: [(String, String)]) -> [Entry] {
+        settings.map { Entry(title: $0.0, keywords: $0.1, destination: destination) }
+    }
+
+    static let entries: [Entry] =
+        entries(.format, [
+            ("Format", "file type output export pdf html rtf csv anki spreadsheet"),
+            ("Text size", "font size points pt larger smaller"),
+            ("Font", "typeface family serif pdf"),
+            ("Page size", "letter custom width height paper inches pdf"),
+            ("Let long verses continue onto the next page", "page break split pdf"),
+            ("Title page with a key", "title card cover legend key"),
+            ("Title", "heading name title page"),
+            ("Deck name", "anki deck filename"),
+            ("Index entries", "word index concordance words phrases"),
+            ("HTML preview style", "web page quick text preview html"),
+        ])
+        + entries(.verseLabels, [
+            ("Number verses and cards (1. 2. 3.)", "numbering numbers order"),
+            ("Bold numbers", "numbering bold"),
+            ("Use singular “Psalm” in references", "psalm psalms singular references"),
+            ("Book name style", "book names abbreviations abbreviate full short references"),
+            ("Maximum letters per book name", "book names abbreviation length letters"),
+        ])
+        + entries(.flashcards, [
+            ("Front and back", "card side content front back verse reference anki"),
+            ("Mark shared phrases on verse sides", "card phrases marking"),
+            ("Center text on both sides", "card center align"),
+            ("Scale text to fit card", "card fit scaling shrink grow size"),
+            ("Ignore chosen text sizes when scaling", "card fit scaling size"),
+            ("Create cards for phrases appearing", "card phrases twice times"),
+            ("Create cards for words appearing", "card words once twice times"),
+            ("Shortest phrase", "card phrase length minimum words"),
+        ])
+        + entries(.pageDesign, [
+            ("Background image", "image picture photo background pdf vector svg"),
+            ("Same background image on both sides", "background card back"),
+            ("Background image sizing", "background fit fill stretch scale actual size"),
+            ("Text outline", "outline halo shadow glow stroke border letters readability"),
+            ("Outline color", "outline color contrast black white"),
+            ("Outline transparency", "outline opacity transparency fainter"),
+            ("Outline thickness", "outline width thickness"),
+            ("Outline softness", "outline blur soft feather"),
+            ("Softness resolution", "outline blur quality rings smooth"),
+            ("Same outline on both sides", "outline card back"),
+        ])
+        + entries(.markingStyles, [
+            ("Marking style", "preset styles save saved marking"),
+            ("Save Current Marking as a Style", "preset save style"),
+        ])
+        + entries(.useColors, [
+            ("Use colors", "black and white grayscale print colour colors off"),
+        ])
+        + entries(.sameWord, [
+            ("Same word", "exact spelling word forms stemming love loved loveth strong's strongs hebrew greek original language matching"),
+        ])
+        + entries(.rareWords, [
+            ("Word frequency", "rare words once twice three times count mark"),
+            ("Word colors", "color colour text background highlight once twice three"),
+            ("Bold, italic and underline", "bold italic underline double style"),
+            ("Highlight opacity", "opacity transparency highlight strength background"),
+            ("Set each highlight's opacity separately", "opacity highlight separate"),
+            ("Occurrence numbers ¹²³", "count numbers superscript color-blind colour blind black and white key"),
+            ("Show cross-references", "cross references other verses links brackets"),
+            ("Cross-reference placement", "cross references end of verse after each word placement"),
+            ("Show earlier (<) or later (>) direction", "cross references direction arrows"),
+            ("Make cross-references clickable", "cross references links clickable"),
+        ])
+        + entries(.phrases, [
+            ("Shared phrases", "phrases repeated longest runs highlight mark"),
+            ("Shortest shared phrase", "phrase length minimum words"),
+            ("Phrase colors", "color colour highlight background twice three four times"),
+            ("Phrase bold, italic and underline", "bold italic underline thick style"),
+            ("Phrase highlight opacity", "opacity transparency highlight"),
+            ("Phrase occurrence numbers", "count numbers superscript"),
+            ("Phrase cross-references", "cross references other verses"),
+        ])
+        + entries(.uniqueWords, [
+            ("Opening words", "unique beginnings start underline divider slash"),
+            ("Closing words", "unique endings end underline divider slash"),
+            ("Same style as opening words", "unique endings match beginnings"),
+            ("Divider", "marker slash bar separator / |"),
+        ])
+        + entries(.priorities, [
+            ("Marking priority", "order overlap overlapping advanced precedence rank"),
+            ("Rank each count separately", "priority order split counts"),
+            ("Restore Default Order", "priority reset order"),
+        ])
+        + entries(.wordLists, [
+            ("Word lists", "custom lists names nouns verbs places people things highlight"),
+            ("Import Lists", "import text file list"),
+            ("New List", "create add list"),
+            ("Restore Built-in Lists", "built in place names nouns proper verbs people things"),
+            ("List color", "color colour highlight share same color"),
+            ("Edit Words and Phrases", "edit list words phrases"),
+        ])
+
+    /// The settings matching every word typed, in any order; those whose own name matches first.
+    static func search(_ query: String) -> [Entry] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return [] }
+        func has(_ text: String, _ word: String) -> Bool {
+            text.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+        let found = entries.filter { entry in
+            let text = "\(entry.title) \(entry.destination.section) \(entry.keywords)"
+            return words.allSatisfy { has(text, $0) }
+        }
+        let byTitle = found.filter { entry in words.allSatisfy { has(entry.title, $0) } }
+        return byTitle + found.filter { !byTitle.contains($0) }
+    }
+}
+
 struct SettingsSearchResults: View {
     let query: String
     let select: (SettingsDestination) -> Void
 
-    private struct Entry: Identifiable {
-        let title: String, detail: String, keywords: String
-        let tab: SettingsTab
-        let destination: SettingsDestination
-        var id: SettingsDestination { destination }
-    }
-
-    private static let entries = [
-        Entry(title: "Output format", detail: "File type, page, font and title", keywords: "pdf html rtf csv anki size deck", tab: .output, destination: .format),
-        Entry(title: "References & Numbering", detail: "Numbering, book names and reference wording", keywords: "number singular psalms abbreviation reference", tab: .output, destination: .verseLabels),
-        Entry(title: "Flash cards", detail: "Front, back, text size and scaling", keywords: "anki card side font fit center", tab: .output, destination: .flashcards),
-        Entry(title: "Page design", detail: "PDF backgrounds and text outline", keywords: "image background outline shadow halo border pdf", tab: .output, destination: .pageDesign),
-        Entry(title: "Word frequency", detail: "Mark words by how often they occur", keywords: "rare once twice three color style", tab: .marking, destination: .rareWords),
-        Entry(title: "Shared phrases", detail: "Find and mark repeated phrases", keywords: "phrase repeated longest", tab: .marking, destination: .phrases),
-        Entry(title: "Unique verse sections", detail: "Unique words, beginnings and endings", keywords: "unique beginning ending", tab: .marking, destination: .uniqueWords),
-        Entry(title: "Marking priority", detail: "Resolve overlapping markings", keywords: "advanced order overlap priority", tab: .marking, destination: .priorities),
-        Entry(title: "Word lists", detail: "Custom lists and highlight colors", keywords: "names nouns verbs custom", tab: .lists, destination: .wordLists)
-    ]
-
-    private var matches: [Entry] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Self.entries.filter { "\($0.title) \($0.detail) \($0.keywords)".localizedCaseInsensitiveContains(needle) }
-    }
+    private var matches: [SettingsIndex.Entry] { SettingsIndex.search(query) }
 
     var body: some View {
         if matches.isEmpty {
-            ContentUnavailableView("No Settings Found", systemImage: "magnifyingglass", description: Text("Try a word such as font, phrase, color or PDF."))
+            ContentUnavailableView("No Settings Found", systemImage: "magnifyingglass", description: Text("Try a word such as font, underline, opacity, outline or PDF."))
                 .frame(maxWidth: .infinity)
                 .padding(.top, 24)
         } else {
             ForEach(matches) { entry in
                 Button { select(entry.destination) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: entry.tab.systemImage).frame(width: 18)
+                        Image(systemName: entry.destination.tab.systemImage).frame(width: 18)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.title).foregroundStyle(.primary)
-                            Text(entry.detail).font(.caption).foregroundStyle(.secondary)
+                            Text(entry.title == entry.destination.section ? entry.destination.tab.rawValue : "\(entry.destination.tab.rawValue) › \(entry.destination.section)")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
