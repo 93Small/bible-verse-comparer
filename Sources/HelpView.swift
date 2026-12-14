@@ -45,6 +45,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Shared phrases", symbol: "text.quote", paragraphs: [
             "Turn on Shared phrases in the Marking settings to find the longest runs of words that verses have in common, highlighted by how many times they occur (twice to four times). Raise Shortest phrase to see only longer passages.",
+            "Phrases follow the Same word setting: with Word forms, “he loved the world” and “he loveth the world” are one phrase; with Strong’s numbers (KJV), so are “faith and love” and “faith and charity”.",
             "Words and phrases can be marked at the same time. Where they want the same color or underline, Marking priority decides which shows.",
         ]),
         Topic(title: "Marking styles and undo", symbol: "wand.and.stars", paragraphs: [

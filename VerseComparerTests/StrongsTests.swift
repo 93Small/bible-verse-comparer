@@ -71,6 +71,17 @@ struct StrongsTests {
         #expect(lexicon.entry("G99999") == nil)
     }
 
+    @Test func phrasesMatchByTheOriginalWords() throws {
+        // "faith and love" and "faith and charity" translate the same Greek words (G4102, G26).
+        let verses = bundledBible.select("1 Thessalonians 5:8\n1 Timothy 2:15").verses
+        func phrases(_ matching: WordMatching) -> [String] {
+            let comparison = Comparison(verses, unit: .longestPhrases(minimum: 2), matching: matching, strongs: StrongsIndex.shared)
+            return comparison.sharedRuns(in: 1).map { comparison.verses[1].words[$0.words].map(\.text).joined(separator: " ") }
+        }
+        #expect(phrases(.exact) == ["faith and"])
+        #expect(phrases(.strongs) == ["faith and charity and"])
+    }
+
     @Test func untaggedWordsKeepTheirSpelling() throws {
         let comparison = Comparison(bundledBible.select("Genesis 1:1").verses, matching: .strongs, strongs: try strongs())
         let words = comparison.verses[0].words

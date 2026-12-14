@@ -87,4 +87,17 @@ struct WordFormsTests {
         #expect(model.comparison?.counts[WordForms.stem("love")] == 5)
         #expect(model.status.contains("word forms"))
     }
+
+    @Test func phrasesMatchByWordForms() {
+        let verses = [
+            Verse(book: "Test", chapter: 1, number: 1, text: "For he loved the world and gave his life."),
+            Verse(book: "Test", chapter: 1, number: 2, text: "Yea, he loveth the world and giveth his life."),
+        ]
+        func phrases(_ matching: WordMatching) -> [String] {
+            let comparison = Comparison(verses, unit: .longestPhrases(minimum: 2), matching: matching)
+            return comparison.sharedRuns(in: 0).map { comparison.verses[0].words[$0.words].map(\.text).joined(separator: " ") }
+        }
+        #expect(phrases(.exact) == ["the world and", "his life"])
+        #expect(phrases(.forms) == ["he loved the world and gave his life"])
+    }
 }
