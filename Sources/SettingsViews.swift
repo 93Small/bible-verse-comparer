@@ -397,7 +397,7 @@ struct WordListsSection: View {
             }
             if model.missingBuiltInWordLists {
                 Button("Restore Built-in Lists") { model.addBuiltInWordLists() }
-                    .help("Place Names, Nouns, Proper Nouns, Verbs, Names of People and Names of Things, made from the KJV. They start switched off.")
+                    .help("Place Names, Nouns, Proper Nouns, Verbs, Names of People, Names of Things, Body Parts and Animals, made from the KJV. They start switched off.")
             }
             if model.options.wordLists.contains(where: { $0.builtIn != nil }) {
                 Label(WordList.builtInNote, systemImage: "info.circle")

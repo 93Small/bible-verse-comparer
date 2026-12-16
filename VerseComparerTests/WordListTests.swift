@@ -176,6 +176,9 @@ struct BuiltInWordListTests {
         #expect(try contains("Nouns", "abomination") && !contains("Nouns", "abideth"))
         #expect(try contains("Verbs", "abideth"))
         #expect(try contains("Body Parts", "hand") && contains("Body Parts", "heart") && contains("Body Parts", "eyes"))
+        #expect(try contains("Animals", "lamb") && contains("Animals", "lions") && contains("Animals", "dove") && contains("Animals", "serpent"))
+        // Words that are mostly verbs in the KJV are left out.
+        #expect(try !contains("Animals", "bear") && !contains("Animals", "fly") && !contains("Animals", "sow"))
     }
 
     @Test func builtInListsArePreloadedOnceAndCanBeRestored() async throws {
@@ -192,6 +195,30 @@ struct BuiltInWordListTests {
         // The add button brings back only the missing one.
         model.addBuiltInWordLists()
         #expect(model.options.wordLists.count == WordList.builtInNames.count)
+    }
+
+    @Test func listsAddedInLaterVersionsAreOfferedOnce() async throws {
+        // Someone who started with 1.0: the first six lists were added at first launch, and one removed.
+        let (_, defaults, name) = try freshModel()
+        defer { forgetDefaults(name) }
+        let old = AppModel(defaults: defaults, bibleFolder: nil)
+        for list in WordList.firstBuiltInNames.dropFirst() { if let made = WordList.builtInList(list, color: .yellow) { old.options.wordLists.append(made) } }
+        defaults.set(true, forKey: AppModel.Key.builtInWordListsAdded)
+        await old.finishPendingWork()
+
+        let updated = AppModel(defaults: defaults, bibleFolder: nil, preloadsWordLists: true)
+        let lists = updated.options.wordLists.compactMap(\.builtIn)
+        // Body Parts and Animals are new to them, switched off; Place Names, which they removed, stays removed.
+        #expect(lists.suffix(2) == ["Body Parts", "Animals"])
+        #expect(!lists.contains("Place Names"))
+        #expect(updated.options.wordLists.filter { $0.builtIn == "Animals" }.allSatisfy { !$0.enabled })
+
+        // Removing Animals now sticks too.
+        updated.removeWordList(try #require(updated.options.wordLists.first { $0.builtIn == "Animals" }).id)
+        await updated.finishPendingWork()
+        let relaunched = AppModel(defaults: defaults, bibleFolder: nil, preloadsWordLists: true)
+        #expect(!relaunched.options.wordLists.contains { $0.builtIn == "Animals" })
+        await relaunched.finishPendingWork()
     }
 
     @Test func listsCanShareOneColor() throws {

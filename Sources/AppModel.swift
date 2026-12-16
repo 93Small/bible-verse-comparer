@@ -80,6 +80,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
         static let markPhrases = "markPhrases", longestPhraseMinimum = "longestPhraseMinimum"
         /// Set once the built-in word lists have been offered, so deleting them sticks.
         static let builtInWordListsAdded = "builtInWordListsAdded"
+        /// The built-in word lists already offered, so one added in a later version is offered once too.
+        static let builtInWordListsOffered = "builtInWordListsOffered"
         static let htmlPreviewMode = "htmlPreviewMode"
         /// How much the preview is enlarged on screen (View → Zoom In/Out); exports keep their own sizes.
         static let previewZoom = "previewZoom"
@@ -475,10 +477,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         options.markPhrases = markPhrases
         recentLists = defaults.data(forKey: Key.recentLists).flatMap { try? JSONDecoder().decode([RecentList].self, from: $0) } ?? []
         markingStyles = defaults.data(forKey: Key.markingStyles).map(MarkingStyle.decodingSaved) ?? []
-        if preloadsWordLists && !defaults.bool(forKey: Key.builtInWordListsAdded) {
-            addBuiltInWordLists()
-            defaults.set(true, forKey: Key.builtInWordListsAdded)
-        }
+        if preloadsWordLists { offerNewBuiltInWordLists() }
         let hadBookmark = defaults.data(forKey: Key.bibleBookmark) != nil
         if let remembered = rememberedBibleFolder() {
             load(remembered, source: .remembered)

@@ -133,6 +133,33 @@ extension AppModel {
             if let list = WordList.builtInList(name, color: colors[options.wordLists.count % colors.count]) { options.wordLists.append(list) }
         }
     }
+    /// Adds (switched off) each built-in list the app hasn't offered before: all of them at first launch,
+    /// then any added in a later version, such as Animals. A list once offered and then removed stays
+    /// removed; Restore Built-in Lists brings it back.
+    func offerNewBuiltInWordLists() {
+        var offered: Set<String>
+        if let saved = defaults.stringArray(forKey: Key.builtInWordListsOffered) {
+            offered = Set(saved)
+        } else if defaults.bool(forKey: Key.builtInWordListsAdded) {
+            // Before this was kept: the lists were added once, at first launch. Those that came with 1.0
+            // were offered then; later ones were only offered if they're here now.
+            offered = Set(WordList.firstBuiltInNames).union(options.wordLists.compactMap(\.builtIn))
+        } else {
+            offered = []
+        }
+        let new = WordList.builtInNames.filter { !offered.contains($0) }
+        if !new.isEmpty {
+            let present = Set(options.wordLists.compactMap(\.builtIn))
+            let colors = WordList.defaultColors
+            for name in new where !present.contains(name) {
+                if let list = WordList.builtInList(name, color: colors[options.wordLists.count % colors.count]) { options.wordLists.append(list) }
+            }
+            offered.formUnion(new)
+        }
+        defaults.set(offered.sorted(), forKey: Key.builtInWordListsOffered)
+        defaults.set(true, forKey: Key.builtInWordListsAdded)
+    }
+
     var missingBuiltInWordLists: Bool {
         Set(WordList.builtInNames).isSubset(of: Set(options.wordLists.compactMap(\.builtIn))) == false
     }

@@ -630,7 +630,9 @@ struct WordList: Codable, Equatable, Identifiable {
     static let builtInNote = "The built-in lists were sorted automatically from the KJV, so some words may be missing or in the wrong list (about 580 rare names are only in Proper Nouns). Edit them freely."
 
     /// The lists that ship with the app, generated from the KJV (see Tools/make-word-lists.swift).
-    static let builtInNames = ["Place Names", "Nouns", "Proper Nouns", "Verbs", "Names of People", "Names of Things", "Body Parts"]
+    static let builtInNames = ["Place Names", "Nouns", "Proper Nouns", "Verbs", "Names of People", "Names of Things", "Body Parts", "Animals"]
+    /// The lists version 1.0 came with: every later one is new to someone who started with 1.0.
+    static let firstBuiltInNames = ["Place Names", "Nouns", "Proper Nouns", "Verbs", "Names of People", "Names of Things"]
 
     /// A built-in list from the app's resources, switched off until chosen.
     static func builtInList(_ name: String, color: NSColor, bundle: Bundle = .main) -> WordList? {
