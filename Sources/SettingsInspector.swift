@@ -310,7 +310,7 @@ enum SettingsIndex {
             ("New List", "create add list"),
             ("Restore Built-in Lists", "built in place names nouns proper verbs people things"),
             ("List color", "color colour highlight share same color"),
-            ("Word list color: Text or Background", "color colour text background highlight word lists style"),
+            ("Word list: highlight or color the text", "color colour text background highlight word lists style"),
             ("Edit Words and Phrases", "edit list words phrases"),
         ])
 

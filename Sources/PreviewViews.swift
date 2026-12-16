@@ -149,15 +149,16 @@ struct MarkingKey: View {
     private var listGroups: [(names: String, color: NSColor, text: Bool)] {
         // Word lists only highlight, so with every color off they don't mark anything.
         guard options.useColors else { return [] }
-        var order = [UUID](), names = [UUID: [String]](), colors = [UUID: NSColor]()
+        var order = [UUID](), names = [UUID: [String]](), colors = [UUID: NSColor](), text = [UUID: Bool]()
         for (index, list) in options.wordLists.enumerated() where list.enabled && !list.entries.isEmpty {
             let key = list.sharesColorWith ?? list.id
             if names[key] == nil { order.append(key) }
             names[key, default: []].append(list.name)
             let (color, opacity) = options.highlightColor(ofList: index)
-            colors[key] = options.wordListColorStyle == .text ? options.textColor(ofList: index) : color.withAlphaComponent(opacity)
+            colors[key] = options.colorsText(ofList: index) ? options.textColor(ofList: index) : color.withAlphaComponent(opacity)
+            text[key] = options.colorsText(ofList: index)
         }
-        return order.map { (names[$0]!.joined(separator: " + "), colors[$0]!, options.wordListColorStyle == .text) }
+        return order.map { (names[$0]!.joined(separator: " + "), colors[$0]!, text[$0]!) }
     }
 
     /// A count whose color is switched off is shown plain when it still has a marker, and left out otherwise.

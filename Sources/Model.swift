@@ -631,6 +631,9 @@ struct WordList: Codable, Equatable, Identifiable {
     var sharesColorWith: UUID? = nil
     /// The built-in list this came from, if any (its resource name).
     var builtIn: String? = nil
+    /// Whether the list colors its words (`.text`) or highlights them (`.highlight`, also nil: lists saved
+    /// before the choice existed). Optional so those lists still load. Lists sharing a color share this too.
+    var colorStyle: ColorStyle? = nil
 
     /// Shown with the built-in lists, which were sorted by software and so aren't authoritative.
     static let builtInNote = "The built-in lists were sorted automatically from the KJV, so some words may be missing or in the wrong list (about 580 rare names are only in Proper Nouns). Edit them freely."
@@ -771,12 +774,22 @@ extension Options {
 
     /// The color and opacity list `index` highlights in: its own, or the list it shares a color with.
     func highlightColor(ofList index: Int) -> (color: NSColor, opacity: Double) {
-        var list = wordLists[index]
-        if let leader = list.sharesColorWith, let shared = wordLists.first(where: { $0.id == leader }) { list = shared }
+        let list = colorLeader(ofList: index)
         return (list.color, list.opacity)
     }
 
-    /// The color list `index` colors its words in, with Color: Text: its color, solid, darkened just enough
+    /// Whether list `index` colors its words' text rather than highlighting them (a list sharing another's
+    /// color follows that list).
+    func colorsText(ofList index: Int) -> Bool { colorLeader(ofList: index).colorStyle == .text }
+
+    /// The list whose color list `index` uses: the one it shares with, else itself.
+    private func colorLeader(ofList index: Int) -> WordList {
+        let list = wordLists[index]
+        if let leader = list.sharesColorWith, let shared = wordLists.first(where: { $0.id == leader }) { return shared }
+        return list
+    }
+
+    /// The color list `index` colors its words in when it colors text: its color, solid, darkened just enough
     /// to read on white when it's a pale highlighter color (yellow and sand would hardly show as text).
     func textColor(ofList index: Int) -> NSColor {
         Self.readableOnWhite(highlightColor(ofList: index).color)
@@ -1129,8 +1142,6 @@ struct Options: Equatable, Codable {
     func opacity(separate: Double) -> Double { separateHighlightOpacities ? separate : highlightOpacity }
     /// Words and phrases to highlight, each list in its own color. The first list containing a word wins.
     var wordLists = [WordList]()
-    /// Whether word lists highlight their words (the default) or color the words themselves.
-    var wordListColorStyle = ColorStyle.highlight
     /// The user's notes, by verse reference ("John 3:16"), so a note follows its verse into any list and
     /// translation. Shown under the verse in exports and on the backs of its flash cards. Like word lists,
     /// they're the user's content and survive Reset All Settings.

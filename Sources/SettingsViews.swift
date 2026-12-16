@@ -350,18 +350,6 @@ struct WordListsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if !model.options.wordLists.isEmpty {
-                HStack {
-                    Text("Color")
-                    Picker("Word list color style", selection: $model.options.wordListColorStyle) {
-                        ForEach(ColorStyle.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                .help("Background highlights a list's words in its color. Text colors the words themselves instead (a pale color is darkened enough to read on white). Marking priority decides which color shows when a word is also counted.")
-            }
             if model.options.wordLists.isEmpty {
                 Text("Highlight your own words and phrases, each list in its own color. Import text files with one word or phrase per line, or start a new list and type it in.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -389,7 +377,8 @@ struct WordListsSection: View {
                             ColorPicker("Color for \(list.name)", selection: color(of: $list), supportsOpacity: true)
                                 .labelsHidden()
                                 .controlSize(.small)
-                                .help("The list's highlight; the color window's opacity slider makes it lighter.")
+                                .help("The list's color; the color window's opacity slider makes a highlight lighter.")
+                            styleButton(for: $list)
                         }
                         VStack(alignment: .leading, spacing: 1) {
                             TextField("Name", text: $list.name)
@@ -430,6 +419,23 @@ struct WordListsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// Switches a list between highlighting its words and coloring their text. A list sharing another's
+    /// color has no button: it follows that list.
+    private func styleButton(for list: Binding<WordList>) -> some View {
+        let text = list.wrappedValue.colorStyle == .text
+        return Button {
+            list.wrappedValue.colorStyle = text ? .highlight : .text
+        } label: {
+            Image(systemName: text ? "textformat" : "highlighter")
+                .frame(width: 18)
+        }
+        .buttonStyle(.borderless)
+        .help(text ? "Coloring the words’ text (a pale color is darkened to read on white) — click to highlight them instead"
+                   : "Highlighting the words — click to color their text instead")
+        .accessibilityLabel(text ? "\(list.wrappedValue.name) colors text" : "\(list.wrappedValue.name) highlights")
+        .accessibilityHint("Switches between highlighting the words and coloring their text")
     }
 
     private func leaderName(of list: WordList) -> String {
@@ -702,4 +708,5 @@ struct PDFFontPicker: View {
         .help("The typeface of the PDF: verses, flash cards and word indexes. Bold and italics use the same family.")
     }
 }
+
 

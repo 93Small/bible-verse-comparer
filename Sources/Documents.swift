@@ -156,10 +156,11 @@ struct Documents {
     let htmlTextColors: [String]
     let htmlHighlightColors: [String?]
     /// Word-list highlight colors (opacity applied), by list index, and the enabled lists' keys in order.
-    /// With Color: Text, lists color their words instead: those colors follow the RunColor ones in
-    /// `textColors` (see `colorIndex(of:)`), and lists add no highlight.
+    /// Lists set to color text color their words instead: those colors follow the RunColor ones in
+    /// `textColors` (see `colorIndex(of:)`), and those lists add no highlight.
     let listColors: [NSColor]
-    let listsColorText: Bool
+    /// By list index, whether the list colors its words' text rather than highlighting them.
+    let listColorsText: [Bool]
     let listKeys: [(list: Int, words: Set<String>, phrases: [[String]])]
     /// Where the PDF background images named in the options are stored.
     var backgroundStore = BackgroundStore.shared
@@ -203,8 +204,9 @@ struct Documents {
         set(.phraseFourTimes, phrase.fourTimes, faded(phrase.highlightFourTimes, phrase.opacity(separate: phrase.fourTimesOpacity)))
         set(.uniqueBeginning, options.uniqueBeginning.color, options.uniqueBeginning.color)
         set(.uniqueEnding, options.effectiveUniqueEnding.color, options.effectiveUniqueEnding.color)
-        listsColorText = options.wordListColorStyle == .text
-        let listText = listsColorText ? options.wordLists.indices.map { options.textColor(ofList: $0) } : []
+        listColorsText = options.wordLists.indices.map { options.colorsText(ofList: $0) }
+        // A slot for every list (unused by highlighting ones) keeps a list's slot at count + its index.
+        let listText = listColorsText.contains(true) ? options.wordLists.indices.map { options.textColor(ofList: $0) } : []
         textColors = text + listText
         highlightColors = highlight
         htmlTextColors = (text + listText).map(hex)
@@ -318,8 +320,8 @@ struct Documents {
     /// The color behind a run: its highlights layered bottom to top (lower priorities, then the top one,
     /// then a word list's), each partly transparent one blending with what's under it.
     func background(for run: Run) -> NSColor? {
-        // With Color: Text, a list colors its words rather than highlighting them.
-        if listsColorText, run.list != nil {
+        // A list that colors text colors its words rather than highlighting them.
+        if let list = run.list, listColorsText[list] {
             var run = run
             run.list = nil
             return background(for: run)
@@ -338,10 +340,10 @@ struct Documents {
         return Self.layered(layers.map(\.color))
     }
 
-    /// Where a run's text color is in `textColors`: its RunColor, or with Color: Text its word list's color
-    /// when Marking priority puts word lists above the run's own color (a plain word always takes it).
+    /// Where a run's text color is in `textColors`: its RunColor, or, when its word list colors text, the
+    /// list's color if Marking priority puts word lists above the run's own color (a plain word always takes it).
     func colorIndex(of run: Run) -> Int {
-        guard listsColorText, let list = run.list,
+        guard let list = run.list, listColorsText[list],
               run.color.priorityItem.map({ ranks(.lists, above: $0) }) ?? true else { return run.color.rawValue }
         return RunColor.allCases.count + list
     }

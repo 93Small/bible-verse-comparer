@@ -71,11 +71,12 @@ struct WordListTests {
         #expect(!html.contains("#b6eba5\"><u>God"), "not the twice highlight")
     }
 
-    /// With Color: Text, a list colors its words (a pale color darkened to read on white) instead of
+    /// A list set to color text colors its words (a pale color darkened to read on white) instead of
     /// highlighting them, in every format.
     @Test func listsCanColorTheTextInstead() {
-        var options = options([WordList(name: "Love", entries: ["loved"], color: Self.yellow)])
-        options.wordListColorStyle = .text
+        var love = WordList(name: "Love", entries: ["loved"], color: Self.yellow)
+        love.colorStyle = .text
+        let options = options([love])
         let documents = Documents(comparison: Self.comparison, options: options)
         guard let loved = documents.verse(0).first(where: { $0.text == "loved" }) else { Issue.record("no run for “loved”"); return }
         let index = documents.colorIndex(of: loved)
@@ -95,6 +96,39 @@ struct WordListTests {
         let c = color.usingColorSpace(.sRGB)!
         #expect(rtf.contains("\\red\(Int((c.redComponent * 255).rounded()))\\green\(Int((c.greenComponent * 255).rounded()))\\blue\(Int((c.blueComponent * 255).rounded()));"))
         #expect((try? documents.pdf()) != nil)
+    }
+
+    /// Each list chooses for itself; a list sharing another's color follows that list's choice.
+    @Test func eachListChoosesTextOrBackground() throws {
+        var love = WordList(name: "Love", entries: ["loved"], color: Self.yellow)
+        love.colorStyle = .text
+        let world = WordList(name: "World", entries: ["world"], color: Self.yellow)
+        var options = options([love, world])
+        var documents = Documents(comparison: Self.comparison, options: options)
+        let verse = documents.verse(0)
+        let loved = try #require(verse.first { $0.text == "loved" })
+        let worldRun = try #require(verse.first { $0.text == "world" })
+        #expect(documents.colorIndex(of: loved) == RunColor.allCases.count)
+        #expect(documents.background(for: loved) == nil)
+        #expect(documents.colorIndex(of: worldRun) == worldRun.color.rawValue, "World still highlights")
+        #expect(documents.background(for: worldRun) != nil)
+
+        options.wordLists[1].sharesColorWith = love.id
+        documents = Documents(comparison: Self.comparison, options: options)
+        let shared = try #require(documents.verse(0).first { $0.text == "world" })
+        #expect(documents.colorIndex(of: shared) == RunColor.allCases.count + 1, "follows Love, whose color it shares")
+        #expect(documents.background(for: shared) == nil)
+    }
+
+    /// Lists saved before the choice existed still load, and highlight as they did.
+    @Test func listsSavedBeforeTheChoiceStillHighlight() throws {
+        var list = WordList(name: "Old", entries: ["God"], color: Self.yellow)
+        list.colorStyle = nil
+        let saved = try JSONEncoder().encode([list])
+        #expect(!String(decoding: saved, as: UTF8.self).contains("colorStyle"))
+        let loaded = try JSONDecoder().decode([WordList].self, from: saved)
+        #expect(loaded == [list])
+        #expect(!options(loaded).colorsText(ofList: 0))
     }
 
     @Test func paleColorsAreDarkenedToReadAsText() {
