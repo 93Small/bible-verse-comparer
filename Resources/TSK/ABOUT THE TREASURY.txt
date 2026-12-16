@@ -1,6 +1,6 @@
 ABOUT THE TREASURY OF SCRIPTURE KNOWLEDGE
 
-"TSK.json" is the Treasury of Scripture Knowledge (R. A. Torrey's edition of the work
+"TSK.bin" is the Treasury of Scripture Knowledge (R. A. Torrey's edition of the work
 first published in the 1830s), which is in the public domain. For the words and phrases
 of each verse, it gives other verses on the same subject. Verses > Related Verses…
 (Shift-Command-R) shows the ones it gives for the verses in your list.
@@ -10,5 +10,5 @@ https://github.com/ariseshinestudio/TSK). Book abbreviations were written out in
 and about 200 references that don't exist in the KJV (typos in the source) were left
 out. Tools/tsk.py makes this file from tskxref.txt.
 
-Format: one entry per verse, its words or phrases in order, each with the references
-given for it.
+Format: a compact binary file (described at the top of Tools/tsk.py). For each verse
+that has entries, its words or phrases in order, each with the references given for it.

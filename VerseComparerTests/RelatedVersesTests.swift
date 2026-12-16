@@ -22,6 +22,17 @@ struct RelatedVersesTests {
         #expect(failing.isEmpty, "\(failing.prefix(10))")
     }
 
+    @Test func damagedFileIsRefused() throws {
+        let url = try #require(Bundle.main.resourceURL).appendingPathComponent("TSK/TSK.bin")
+        let data = try Data(contentsOf: url)
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("TSK-\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: copy) }
+        for damaged in [data.prefix(data.count / 2), data.dropFirst(4), data + Data([0])] {
+            try Data(damaged).write(to: copy)
+            #expect(throws: AppFailure.self) { try TreasuryOfScripture(contentsOf: copy) }
+        }
+    }
+
     @Test func suggestionsGivenForMoreVersesComeFirst() throws {
         let listed = bundledBible.select("John 3:16\nRomans 5:8").verses
         let suggestions = try treasury().suggestions(for: listed, in: bundledBible)
