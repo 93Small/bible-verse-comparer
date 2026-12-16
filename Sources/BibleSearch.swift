@@ -67,6 +67,15 @@ final class BibleSearch: Sendable {
     /// The loaded books in Bible order (then any others alphabetically), for choosing one to search.
     let books: [(key: String, name: String)]
 
+    /// About how many bytes the index keeps, not counting the Bible's own verses (for the tests'
+    /// check that it stays small): its arrays, plus each string and table entry at a typical cost.
+    var storedBytes: Int {
+        func size<T>(_ array: [T]) -> Int { array.count * MemoryLayout<T>.stride }
+        let strings = spellings.reduce(0) { $0 + 16 + $1.utf8.count } + stemIndex.keys.reduce(0) { $0 + 16 + $1.utf8.count }
+        return size(verses) + size(verseBooks) + size(wordStarts) + size(wordSpellings) + size(wordLocations)
+            + size(wordLengths) + size(spellingStems) + strings + (spellingIndex.count + stemIndex.count) * 40
+    }
+
     init(_ bible: Bible) {
         let keys = bible.books.keys.sorted {
             (Canon.position(ofBook: $0) ?? Int.max, $0) < (Canon.position(ofBook: $1) ?? Int.max, $1)

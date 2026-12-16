@@ -23,6 +23,12 @@ final class TreasuryOfScripture: Sendable {
     /// The KJV's names for the 66 books, for writing references.
     private let bookNames: [String]
 
+    /// About how many bytes the Treasury keeps (for the tests' check that it stays small).
+    var storedBytes: Int {
+        4 * (verseCodes.count + entryStarts.count + entryWords.count + referenceStarts.count + references.count)
+            + (words + bookNames).reduce(0) { $0 + 16 + $1.utf8.count }
+    }
+
     init(contentsOf url: URL) throws {
         let damaged = AppFailure("The Treasury of Scripture Knowledge file is damaged.")
         let data = try Data(contentsOf: url)
