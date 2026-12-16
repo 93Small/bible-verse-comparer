@@ -26,11 +26,18 @@ struct VerseListPane: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// Six lines of the verse box's font: its smallest height.
-    private static let minimumEditorHeight: CGFloat = {
-        let font = NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        return 6 * NSLayoutManager().defaultLineHeight(for: font) + 10
+    /// The height of a line in the verse box's font.
+    private static let lineHeight: CGFloat = {
+        NSLayoutManager().defaultLineHeight(for: NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular))
     }()
+    /// Six lines: the verse box's smallest height.
+    private static let minimumEditorHeight = 6 * lineHeight + 10
+    /// The list's lines and a few more to type into, so a short list doesn't leave an empty box with the
+    /// controls pushed to the bottom; a long one gets all the room there is.
+    private var fittedEditorHeight: CGFloat {
+        let lines = model.input.reduce(1) { $1.isNewline ? $0 + 1 : $0 }
+        return max(Self.minimumEditorHeight, CGFloat(lines + 3) * Self.lineHeight + 10)
+    }
 
     private var comparisonIsCurrent: Bool {
         model.comparison != nil && model.input == model.comparedInput
@@ -71,7 +78,7 @@ struct VerseListPane: View {
             Text("One reference or range per line. Your order is kept.").font(.caption).foregroundStyle(.secondary)
             VerseListEditor(text: $model.input, bookCompletions: model.bookCompletions,
                                 lineNotes: model.listCheck.flatMap { $0.source == model.input ? $0.lines : nil } ?? [:])
-                .frame(minHeight: Self.minimumEditorHeight, maxHeight: fillsHeight ? .infinity : Self.minimumEditorHeight)
+                .frame(minHeight: Self.minimumEditorHeight, maxHeight: fillsHeight ? fittedEditorHeight : Self.minimumEditorHeight)
                 .help("Type references, or drop text files of references here.")
                 .overlay(alignment: .topLeading) {
                     // An example in place of the empty list, as a text field's placeholder would show.
@@ -84,14 +91,23 @@ struct VerseListPane: View {
                     }
                 }
             ListCheckView(model: model)
+            // What the comparison counted, beyond the verses: "longest shared phrases of 3+ words".
+            if comparisonIsCurrent, model.error.isEmpty, !model.comparedNotes.isEmpty {
+                Text(model.comparedNotes)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 22)
+            }
             VStack(alignment: .leading, spacing: 4) {
-                Button(action: model.compare) {
+                let compare = Button(action: model.compare) {
                     Label(compareLabel.title, systemImage: compareLabel.symbol).frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
-                .buttonStyle(.borderedProminent)
                 .help("Compare the verse list (⌘↩)")
                 .disabled(model.busy || comparisonIsCurrent)
+                // Blue only when there's something to compare; once up to date it steps back.
+                if comparisonIsCurrent { compare.buttonStyle(.bordered) } else { compare.buttonStyle(.borderedProminent) }
                 if model.comparison != nil && model.input != model.comparedInput {
                     Button(action: model.restoreComparedList) {
                         Label("Restore Compared List", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
@@ -138,6 +154,8 @@ struct VerseListPane: View {
             .accessibilityValue(model.bibleFolderLabel)
         }
         .padding()
+        // The controls follow the list; any room left is below them.
+        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
     }
 }
 

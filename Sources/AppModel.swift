@@ -261,6 +261,15 @@ enum ExportContent: String, CaseIterable, Identifiable {
             ?? (options.titlePage && !title.isEmpty ? title : "\(count) \(count == 1 ? "reference" : "references")")
         return name + " · " + routineStatus
     }
+    /// What the last comparison found beyond the verse count: a limit, phrases, word forms, duplicates.
+    private(set) var comparedNotes = ""
+    /// The subtitle while the verse list is shown, which has the counts and what the comparison found
+    /// under it: just the list's name, if it has one (its file or title page title).
+    var windowSubtitleBesideList: String {
+        guard comparison != nil, !comparedInput.isEmpty else { return routineStatus }
+        let title = options.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return listFile?.deletingPathExtension().lastPathComponent ?? (options.titlePage && !title.isEmpty ? title : "")
+    }
     /// How many references a list has (one per line, or several separated by ";").
     nonisolated static func referenceCount(_ input: String) -> Int {
         input.components(separatedBy: .newlines).flatMap { $0.components(separatedBy: ";") }
@@ -702,6 +711,9 @@ enum ExportContent: String, CaseIterable, Identifiable {
             }
             status = "\(summary)\(unitNote)\(matchingNote)\(duplicates)"
             routineStatus = status
+            // Beside the verse list, which counts the verses itself, the subtitle needs only what it doesn't say.
+            comparedNotes = ((shown < total ? [summary] : []) + [unitNote, matchingNote, duplicates].filter { !$0.isEmpty }.map { String($0.dropFirst(3)) })
+                .joined(separator: " · ")
             refresh(immediately: true)
             // The limit may have changed while this compare ran (a new compare can't start until it ends).
             compareSettingsChanged()

@@ -357,32 +357,40 @@ struct WordListsSection: View {
             }
             ForEach($model.options.wordLists) { $list in
                 // The name gets the room; the count sits under it, and the rest is in the ⋯ menu.
-                HStack(spacing: 6) {
-                    Toggle("Highlight \(list.name)", isOn: $list.enabled).labelsHidden()
-                    if let index = model.options.wordLists.firstIndex(where: { $0.id == list.id }), list.sharesColorWith != nil {
-                        // Sharing another list's color: show it; the menu changes or ends the sharing.
-                        let shared = model.options.highlightColor(ofList: index)
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color(nsColor: shared.color.withAlphaComponent(shared.opacity)))
-                            .frame(width: 38, height: 20)
-                            .overlay { Image(systemName: "link").font(.caption).foregroundStyle(.black.opacity(0.6)) }
-                            .help("Shares the color of “\(leaderName(of: list))”")
-                    } else {
-                        ColorPicker("Color for \(list.name)", selection: color(of: $list), supportsOpacity: true)
-                            .labelsHidden()
-                            .help("The list's highlight; the color window's opacity slider makes it lighter.")
+                HStack(spacing: 8) {
+                    // A switch reads as on or off at a glance, and stays bright while the rest of an off list dims.
+                    Toggle("Highlight \(list.name)", isOn: $list.enabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .help(list.enabled ? "Highlighting “\(list.name)” — click to turn it off" : "Not highlighting “\(list.name)” — click to turn it on")
+                    HStack(spacing: 6) {
+                        if let index = model.options.wordLists.firstIndex(where: { $0.id == list.id }), list.sharesColorWith != nil {
+                            // Sharing another list's color: show it; the menu changes or ends the sharing.
+                            let shared = model.options.highlightColor(ofList: index)
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(Color(nsColor: shared.color.withAlphaComponent(shared.opacity)))
+                                .frame(width: 30, height: 16)
+                                .overlay { Image(systemName: "link").font(.caption).foregroundStyle(.black.opacity(0.6)) }
+                                .help("Shares the color of “\(leaderName(of: list))”")
+                        } else {
+                            ColorPicker("Color for \(list.name)", selection: color(of: $list), supportsOpacity: true)
+                                .labelsHidden()
+                                .controlSize(.small)
+                                .help("The list's highlight; the color window's opacity slider makes it lighter.")
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            TextField("Name", text: $list.name)
+                                .textFieldStyle(.plain)
+                                .accessibilityLabel("List name")
+                            Text(list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    VStack(alignment: .leading, spacing: 1) {
-                        TextField("Name", text: $list.name)
-                            .textFieldStyle(.plain)
-                            .accessibilityLabel("List name")
-                        Text(list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(list.enabled ? 1 : 0.6)
                     listMenu(for: list)
                 }
-                .opacity(list.enabled ? 1 : 0.6)
                 .popover(isPresented: Binding(get: { editing == list.id }, set: { if !$0 { editing = nil } }), arrowEdge: .leading) {
                     WordListEditor(list: $list)
                 }

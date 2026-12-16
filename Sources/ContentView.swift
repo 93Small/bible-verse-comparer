@@ -38,7 +38,10 @@ struct ContentView: View {
                 }
         }
         .navigationTitle("Bible Verse Comparer")
-        .navigationSubtitle(model.windowSubtitle)
+        // With the verse list showing its own counts, the subtitle leaves them out, and an unnamed list
+        // leaves the toolbar without the app's name, which only crowded the toolbar's controls.
+        .navigationSubtitle(versesShown ? model.windowSubtitleBesideList : model.windowSubtitle)
+        .modifier(ToolbarTitleRemoved(removed: versesShown && model.windowSubtitleBesideList.isEmpty))
         .frame(minWidth: 900, minHeight: 600)
         .focusedSceneValue(\.appModel, model)
         .sheet(isPresented: $model.showingGoToVerse) { GoToVerseSheet(model: model) }
@@ -133,6 +136,18 @@ struct MainToolbar: ToolbarContent {
             button.buttonStyle(.borderedProminent)
         } else {
             button
+        }
+    }
+}
+
+/// Takes the window's title out of the toolbar (it stays in the Window menu and Mission Control).
+private struct ToolbarTitleRemoved: ViewModifier {
+    let removed: Bool
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.toolbar(removing: removed ? .title : nil)
+        } else {
+            content
         }
     }
 }

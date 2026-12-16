@@ -891,6 +891,23 @@ struct WindowStatusTests {
         #expect(model.windowSubtitle == "Shepherd · 1 verse compared")
     }
 
+    /// Beside the verse list (which shows the counts and notes), the subtitle is only the list's name.
+    @Test func subtitleBesideTheListLeavesOutTheCounts() async throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults)
+        await model.finishPendingWork()
+        model.input = "Jn 3:16\nRom 5:8\nJn 3:16"
+        model.compare()
+        await model.finishPendingWork()
+        #expect(model.windowSubtitleBesideList == "")
+        #expect(model.comparedNotes == "1 duplicate removed")
+        model.options.titlePage = true
+        model.options.title = "Love"
+        #expect(model.windowSubtitleBesideList == "Love")
+    }
+
     @Test func subtitleAndStatusBar() async throws {
         let name = "VerseComparerTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
