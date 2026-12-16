@@ -127,10 +127,11 @@ struct MarkingKey: View {
                 }
                 // Lists sharing a color are shown together: "Place Names + Names of People".
                 ForEach(listGroups, id: \.names) { group in
+                    // Colored text is shown on white, as it is on the page.
                     Text(group.names)
-                        .foregroundStyle(.black)
+                        .foregroundStyle(group.text ? Color(nsColor: group.color) : .black)
                         .padding(.horizontal, 3)
-                        .background(Color(nsColor: group.color), in: RoundedRectangle(cornerRadius: 3))
+                        .background(group.text ? .white : Color(nsColor: group.color), in: RoundedRectangle(cornerRadius: 3))
                         .help("Words from \(group.names)")
                 }
             }
@@ -145,7 +146,7 @@ struct MarkingKey: View {
     }
 
     /// The enabled lists, grouped by the color they highlight in.
-    private var listGroups: [(names: String, color: NSColor)] {
+    private var listGroups: [(names: String, color: NSColor, text: Bool)] {
         // Word lists only highlight, so with every color off they don't mark anything.
         guard options.useColors else { return [] }
         var order = [UUID](), names = [UUID: [String]](), colors = [UUID: NSColor]()
@@ -154,9 +155,9 @@ struct MarkingKey: View {
             if names[key] == nil { order.append(key) }
             names[key, default: []].append(list.name)
             let (color, opacity) = options.highlightColor(ofList: index)
-            colors[key] = color.withAlphaComponent(opacity)
+            colors[key] = options.wordListColorStyle == .text ? options.textColor(ofList: index) : color.withAlphaComponent(opacity)
         }
-        return order.map { (names[$0]!.joined(separator: " + "), colors[$0]!) }
+        return order.map { (names[$0]!.joined(separator: " + "), colors[$0]!, options.wordListColorStyle == .text) }
     }
 
     /// A count whose color is switched off is shown plain when it still has a marker, and left out otherwise.

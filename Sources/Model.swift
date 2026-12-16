@@ -775,6 +775,29 @@ extension Options {
         if let leader = list.sharesColorWith, let shared = wordLists.first(where: { $0.id == leader }) { list = shared }
         return (list.color, list.opacity)
     }
+
+    /// The color list `index` colors its words in, with Color: Text: its color, solid, darkened just enough
+    /// to read on white when it's a pale highlighter color (yellow and sand would hardly show as text).
+    func textColor(ofList index: Int) -> NSColor {
+        Self.readableOnWhite(highlightColor(ofList: index).color)
+    }
+
+    /// `color`, solid, darkened toward black until its luminance is low enough to read as text on white;
+    /// a color already dark enough is unchanged.
+    static func readableOnWhite(_ color: NSColor) -> NSColor {
+        var c = (color.usingColorSpace(.sRGB) ?? .black).withAlphaComponent(1)
+        func luminance(_ c: NSColor) -> Double {
+            func linear(_ v: CGFloat) -> Double { let v = Double(v); return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent) + 0.0722 * linear(c.blueComponent)
+        }
+        // A luminance of 0.18 or less is at least 4.5:1 against white, the contrast body text needs.
+        var steps = 0
+        while luminance(c) > 0.18, steps < 30, let darker = c.blended(withFraction: 0.08, of: .black)?.usingColorSpace(.sRGB) {
+            c = darker
+            steps += 1
+        }
+        return c
+    }
 }
 
 enum ColorStyle: String, CaseIterable, Codable, Identifiable {
@@ -1106,6 +1129,8 @@ struct Options: Equatable, Codable {
     func opacity(separate: Double) -> Double { separateHighlightOpacities ? separate : highlightOpacity }
     /// Words and phrases to highlight, each list in its own color. The first list containing a word wins.
     var wordLists = [WordList]()
+    /// Whether word lists highlight their words (the default) or color the words themselves.
+    var wordListColorStyle = ColorStyle.highlight
     /// The user's notes, by verse reference ("John 3:16"), so a note follows its verse into any list and
     /// translation. Shown under the verse in exports and on the backs of its flash cards. Like word lists,
     /// they're the user's content and survive Reset All Settings.

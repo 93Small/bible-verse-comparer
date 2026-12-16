@@ -107,10 +107,11 @@ extension Documents {
             if run.thickUnderline { value = "<span style=\"text-decoration:underline;text-decoration-thickness:0.14em\">\(value)</span>" }
             if run.underline { value = "<u>\(value)</u>" }
             let css = run.backgroundsBelow.isEmpty && run.list == nil ? run.background.flatMap { htmlHighlightColors[$0.rawValue] } : background(for: run).map(Self.cssColor)
+            let color = colorIndex(of: run)
             // The page's text is black already, so plain text needs no styling of its own.
-            if run.color != .black || css != nil {
+            if color != RunColor.black.rawValue || css != nil {
                 let background = css.map { ";background-color:\($0)" } ?? ""
-                value = "<span style=\"color:\(htmlTextColors[run.color.rawValue])\(background)\">\(value)</span>"
+                value = "<span style=\"color:\(htmlTextColors[color])\(background)\">\(value)</span>"
             }
             if links, let target = run.target { value = "<a href=\"#verse-\(target)\">\(value)</a>" }
             else if verseData, let target = run.target { value = "<span data-verse=\"\(target)\">\(value)</span>" }
@@ -175,7 +176,7 @@ extension Documents {
         var result = ""
         func append(_ runs: [Run]) {
             for run in runs {
-                let color = run.color.rawValue + 1
+                let color = colorIndex(of: run) + 1
                 var value = escape(run.text)
                 if options.rtfLinks, let target = run.target { value = "{\\field{\\*\\fldinst HYPERLINK \\\\l \"verse\(target)\"}{\\fldrslt \(value)}}" }
                 let script = run.subscripted ? "\\sub" : run.superscripted ? "\\super" : ""
@@ -229,7 +230,7 @@ extension Documents {
         }
     }
     func attributes(_ run: Run, size: Double, fonts: [NSFont]) -> [NSAttributedString.Key: Any] {
-        var attrs: [NSAttributedString.Key: Any] = [.font: fonts[run.fontIndex], .foregroundColor: textColors[run.color.rawValue]]
+        var attrs: [NSAttributedString.Key: Any] = [.font: fonts[run.fontIndex], .foregroundColor: textColors[colorIndex(of: run)]]
         if let highlight = background(for: run) { attrs[.backgroundColor] = highlight }
         if run.doubleUnderline { attrs[.underlineStyle] = NSUnderlineStyle.double.rawValue }
         else if run.thickUnderline { attrs[.underlineStyle] = NSUnderlineStyle.thick.rawValue }

@@ -71,6 +71,40 @@ struct WordListTests {
         #expect(!html.contains("#b6eba5\"><u>God"), "not the twice highlight")
     }
 
+    /// With Color: Text, a list colors its words (a pale color darkened to read on white) instead of
+    /// highlighting them, in every format.
+    @Test func listsCanColorTheTextInstead() {
+        var options = options([WordList(name: "Love", entries: ["loved"], color: Self.yellow)])
+        options.wordListColorStyle = .text
+        let documents = Documents(comparison: Self.comparison, options: options)
+        guard let loved = documents.verse(0).first(where: { $0.text == "loved" }) else { Issue.record("no run for “loved”"); return }
+        let index = documents.colorIndex(of: loved)
+        #expect(index == RunColor.allCases.count, "the list's own text color, above the word's count color")
+        let color = documents.textColors[index]
+        #expect(color == Options.readableOnWhite(Self.yellow))
+        #expect(documents.background(for: loved) == nil, "no highlight")
+
+        let html = String(decoding: documents.html(), as: UTF8.self)
+        #expect(html.contains("color:\(hex(color))\">loved"))
+        #expect(!html.contains("background-color:#ffec69"))
+        let text = documents.attributed(documents.verse(0), size: 12)
+        let range = (text.string as NSString).range(of: "loved")
+        #expect(text.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor == color)
+        #expect(text.attribute(.backgroundColor, at: range.location, effectiveRange: nil) == nil)
+        let rtf = String(decoding: documents.rtf(), as: UTF8.self)
+        let c = color.usingColorSpace(.sRGB)!
+        #expect(rtf.contains("\\red\(Int((c.redComponent * 255).rounded()))\\green\(Int((c.greenComponent * 255).rounded()))\\blue\(Int((c.blueComponent * 255).rounded()));"))
+        #expect((try? documents.pdf()) != nil)
+    }
+
+    @Test func paleColorsAreDarkenedToReadAsText() {
+        let dark = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.6, alpha: 1)
+        #expect(Options.readableOnWhite(dark) == dark, "a dark color is kept as chosen")
+        let yellow = Options.readableOnWhite(Self.yellow).usingColorSpace(.sRGB)!
+        #expect(yellow.redComponent < 0.9 && yellow.redComponent > 0.4, "yellow is darkened, not turned black")
+        #expect(Options.readableOnWhite(Self.yellow.withAlphaComponent(0.3)).alphaComponent == 1, "text is solid")
+    }
+
     @Test func flashcardWordsAreHighlightedToo() throws {
         var options = options([WordList(name: "Names", entries: ["God"], color: Self.yellow)])
         options.cardFrontContent = .words

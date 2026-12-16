@@ -350,6 +350,18 @@ struct WordListsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
+            if !model.options.wordLists.isEmpty {
+                HStack {
+                    Text("Color")
+                    Picker("Word list color style", selection: $model.options.wordListColorStyle) {
+                        ForEach(ColorStyle.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                .help("Background highlights a list's words in its color. Text colors the words themselves instead (a pale color is darkened enough to read on white). Marking priority decides which color shows when a word is also counted.")
+            }
             if model.options.wordLists.isEmpty {
                 Text("Highlight your own words and phrases, each list in its own color. Import text files with one word or phrase per line, or start a new list and type it in.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -690,3 +702,4 @@ struct PDFFontPicker: View {
         .help("The typeface of the PDF: verses, flash cards and word indexes. Bold and italics use the same family.")
     }
 }
+

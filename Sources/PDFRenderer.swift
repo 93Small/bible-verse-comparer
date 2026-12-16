@@ -136,16 +136,16 @@ final class PDFRenderer {
             var index = line.startIndex
             var pieces = [(text: NSAttributedString, color: Int, origin: CGPoint)]()
             while index < line.endIndex {
-                let outlineColor = outline?.colors[line[index].run.color.rawValue]
+                let outlineColor = outline?.colors[documents.colorIndex(of: line[index].run)]
                 var end = index + 1
-                while end < line.endIndex, outline?.colors[line[end].run.color.rawValue] == outlineColor { end += 1 }
+                while end < line.endIndex, outline?.colors[documents.colorIndex(of: line[end].run)] == outlineColor { end += 1 }
                 let text = NSMutableAttributedString()
                 var width = CGFloat.zero
                 for part in line[index..<end] {
                     text.append(NSAttributedString(string: part.run.text, attributes: part.attributes))
                     width += part.width
                 }
-                pieces.append((text, line[index].run.color.rawValue, CGPoint(x: x, y: baseline)))
+                pieces.append((text, documents.colorIndex(of: line[index].run), CGPoint(x: x, y: baseline)))
                 x += width
                 index = end
             }
