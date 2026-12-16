@@ -34,7 +34,7 @@ struct RelatedVersesTests {
         #expect(counts == counts.sorted(by: >))
         // Listed verses are never suggested back.
         #expect(!suggestions.contains { $0.verses.allSatisfy { listed.map(\.reference).contains($0.reference) } })
-        #expect(shared.reason.hasPrefix("for “"))
+        #expect(shared.reason.hasPrefix("Linked from “"))
     }
 
     @MainActor @Test func addingSuggestionsAddsToTheList() async throws {

@@ -22,7 +22,7 @@ struct RelatedVersesSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Related Verses").font(.headline)
-            Text("Verses the Treasury of Scripture Knowledge gives for the words of the verses in your list. Those it gives for the most of your verses come first.")
+            Text("Cross-references for the verses in your list, from the Treasury of Scripture Knowledge, a classic 19th-century reference book. For each verse it points to other verses on the same words and subjects. A verse that several of your verses point to comes first.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -30,8 +30,8 @@ struct RelatedVersesSheet: View {
                     .textFieldStyle(.roundedBorder)
                 Picker("Show", selection: $minimum) {
                     Text("All").tag(1)
-                    Text("For 2+ of your verses").tag(2)
-                    Text("For 3+ of your verses").tag(3)
+                    Text("Linked from 2+ of your verses").tag(2)
+                    Text("Linked from 3+ of your verses").tag(3)
                 }
                 .fixedSize()
             }

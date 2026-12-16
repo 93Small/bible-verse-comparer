@@ -38,10 +38,10 @@ final class TreasuryOfScripture: Sendable {
         /// The listed verses pointing to it, each with the word or phrase it was given for.
         var sources: [(reference: String, word: String)]
         var id: String { reference }
-        /// "for “loved” in John 3:16 and “commendeth” in Romans 5:8"
+        /// "Linked from “loved” in John 3:16 and “commendeth” in Romans 5:8"
         var reason: String {
             let parts = sources.map { "“\($0.word)” in \($0.reference)" }
-            return "for " + (parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts.first ?? "")
+            return "Linked from " + (parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts.first ?? "")
         }
     }
 

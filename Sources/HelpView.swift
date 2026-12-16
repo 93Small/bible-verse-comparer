@@ -22,7 +22,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Finding verses", symbol: "magnifyingglass", paragraphs: [
             "Verses → Search the Bible… (⇧⌘F), or the magnifier above the verse list, finds verses anywhere in the Bible by their words: all of them, an exact phrase, or any one. End a word with * to match words starting that way (lov* finds love, loved, loveth), or turn on Word forms. Limit it to a testament or a book, select verses (or none for all) and add them to the list.",
-            "Verses → Related Verses… (⇧⌘R) shows the verses the Treasury of Scripture Knowledge gives for the words of the verses in your list. Those it gives for the most of your verses come first.",
+            "Verses → Related Verses… (⇧⌘R) lists cross-references for the verses in your list from the Treasury of Scripture Knowledge, a classic reference book that, for each verse, points to other verses on the same words and subjects. Each one says which of your verses links to it, and through which word (Linked from “loved” in John 3:16). A verse that several of your verses link to comes first.",
             "Verses already in the list are skipped, verses in a row become one range, and Edit → Undo takes added verses off again.",
         ]),
         Topic(title: "Verse notes", symbol: "note.text", paragraphs: [

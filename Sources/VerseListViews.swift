@@ -54,7 +54,7 @@ struct VerseListPane: View {
                     .accessibilityLabel("Search the Bible")
                 Button { model.showingRelatedVerses = true } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
                     .buttonStyle(.borderless)
-                    .help("Related verses: what the Treasury of Scripture Knowledge gives for the verses in the list (⇧⌘R)")
+                    .help("Related verses: cross-references for the verses in the list, from the Treasury of Scripture Knowledge (⇧⌘R)")
                     .accessibilityLabel("Related verses")
                     .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button { model.showingNotes = true } label: { Image(systemName: "note.text") }
