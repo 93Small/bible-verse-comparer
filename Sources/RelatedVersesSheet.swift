@@ -22,7 +22,7 @@ struct RelatedVersesSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Related Verses").font(.headline)
-            Text("Cross-references for the verses in your list, from the Treasury of Scripture Knowledge, a classic 19th-century reference book. For each verse it points to other verses on the same words and subjects. A verse that several of your verses point to comes first.")
+            Text("Verses that the *Treasury of Scripture Knowledge*, a classic cross-reference book, gives for the words of the verses in your list. Those linked from the most of your verses come first.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
