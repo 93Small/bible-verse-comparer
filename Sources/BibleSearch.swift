@@ -45,16 +45,25 @@ final class BibleSearch: Sendable {
     /// The most verses a search lists; the total is still counted beyond it.
     static let shownLimit = 2_000
 
-    private struct Row: Sendable {
-        let verse: Verse
-        let book: String
-        /// The book's place in the Bible, nil for a book that isn't one of the 66.
-        let position: Int?
-        let words: [Word]
-        /// Each word's stem, for matching word forms.
-        let stems: [String]
-    }
-    private let rows: [Row]
+    /// The index keeps each distinct spelling once and, for every word of the Bible, only its spelling's
+    /// number and where it is in its verse: about 13,000 strings and 8 bytes a word (some 790,000 words),
+    /// instead of three strings per word.
+    private let verses: [Verse]
+    /// Each verse's book, as an index into `bookKeys` (whose places in the Bible are in `bookPositions`).
+    private let verseBooks: [UInt16]
+    private let bookKeys: [String]
+    private let bookPositions: [Int?]
+    /// Verse `i`'s words are `wordStarts[i]..<wordStarts[i + 1]` in the arrays below.
+    private let wordStarts: [Int32]
+    /// Each word's spelling (an index into `spellings`) and its range in its verse's text.
+    private let wordSpellings: [Int32]
+    private let wordLocations: [UInt16]
+    private let wordLengths: [UInt16]
+    /// The distinct spellings (lowercased, as comparison keys), each one's stem's number, and lookups.
+    private let spellings: [String]
+    private let spellingStems: [Int32]
+    private let spellingIndex: [String: Int32]
+    private let stemIndex: [String: Int32]
     /// The loaded books in Bible order (then any others alphabetically), for choosing one to search.
     let books: [(key: String, name: String)]
 
@@ -63,34 +72,82 @@ final class BibleSearch: Sendable {
             (Canon.position(ofBook: $0) ?? Int.max, $0) < (Canon.position(ofBook: $1) ?? Int.max, $1)
         }
         books = keys.compactMap { key in bible.books[key]?.first.map { (key, $0.book) } }
-        // Each spelling is stemmed once (the Bible has about 13,000).
-        var stems = [String: String]()
-        rows = keys.flatMap { key in
-            let position = Canon.position(ofBook: key)
-            return (bible.books[key] ?? []).map { verse in
-                let words = Comparison.words(in: verse.text)
-                let wordStems = words.map { word in
-                    if let stem = stems[word.form] { return stem }
-                    let stem = WordForms.stem(word.form)
-                    stems[word.form] = stem
-                    return stem
-                }
-                return Row(verse: verse, book: key, position: position, words: words, stems: wordStems)
-            }
+        bookKeys = keys
+        bookPositions = keys.map(Canon.position(ofBook:))
+
+        /// One book's words, split on a core of its own: its own spellings, and its words as indices into them.
+        struct Chunk {
+            var spellings = [String](), index = [String: Int32]()
+            var words = [Int32](), locations = [UInt16](), lengths = [UInt16](), counts = [Int32]()
         }
+        let books = keys.map { bible.books[$0] ?? [] }
+        let chunks = Locked([Chunk?](repeating: nil, count: books.count))
+        DispatchQueue.concurrentPerform(iterations: books.count) { book in
+            var chunk = Chunk()
+            for verse in books[book] {
+                // Splitting a verse makes temporary Objective-C strings; free them as each verse is done.
+                let words = autoreleasepool { Comparison.words(in: verse.text) }
+                chunk.counts.append(Int32(words.count))
+                for word in words {
+                    let id: Int32
+                    if let known = chunk.index[word.form] { id = known } else {
+                        id = Int32(chunk.spellings.count)
+                        chunk.spellings.append(word.form)
+                        chunk.index[word.form] = id
+                    }
+                    chunk.words.append(id)
+                    // Verses are far shorter than 65,536 UTF-16 units.
+                    chunk.locations.append(UInt16(clamping: word.range.location))
+                    chunk.lengths.append(UInt16(clamping: word.range.length))
+                }
+            }
+            chunks.withLock { $0[book] = chunk }
+        }
+
+        // Join the books' spellings into one list, renumbering each book's words.
+        var spellings = [String](), spellingIndex = [String: Int32]()
+        var verses = [Verse](), verseBooks = [UInt16](), starts: [Int32] = [0]
+        var wordSpellings = [Int32](), locations = [UInt16](), lengths = [UInt16]()
+        for (book, chunk) in chunks.withLock({ $0 }).enumerated() {
+            guard let chunk else { continue }
+            let global = chunk.spellings.map { spelling -> Int32 in
+                if let known = spellingIndex[spelling] { return known }
+                let id = Int32(spellings.count)
+                spellings.append(spelling)
+                spellingIndex[spelling] = id
+                return id
+            }
+            wordSpellings += chunk.words.map { global[Int($0)] }
+            locations += chunk.locations
+            lengths += chunk.lengths
+            verses += books[book]
+            verseBooks += Array(repeating: UInt16(book), count: books[book].count)
+            for count in chunk.counts { starts.append(starts[starts.count - 1] + count) }
+        }
+        // Each spelling is stemmed once, for matching word forms.
+        var stemIndex = [String: Int32]()
+        spellingStems = spellings.map { spelling in
+            let stem = WordForms.stem(spelling)
+            if let known = stemIndex[stem] { return known }
+            let id = Int32(stemIndex.count)
+            stemIndex[stem] = id
+            return id
+        }
+        self.verses = verses
+        self.verseBooks = verseBooks
+        self.wordStarts = starts
+        self.wordSpellings = wordSpellings
+        self.wordLocations = locations
+        self.wordLengths = lengths
+        self.spellings = spellings
+        self.spellingIndex = spellingIndex
+        self.stemIndex = stemIndex
     }
 
     /// One word of a query: a whole word, the start of words (typed with a trailing `*`), or any form
     /// of a word (by its stem, when matching word forms).
     enum Term: Equatable, Sendable {
         case word(String), prefix(String), stem(String)
-        func matches(_ word: Word, stem: String) -> Bool {
-            switch self {
-            case .word(let spelling): word.form == spelling
-            case .prefix(let start): word.form.hasPrefix(start)
-            case .stem(let wanted): stem == wanted
-            }
-        }
         /// The term matching every form of its word.
         var anyForm: Term {
             if case .word(let spelling) = self { return .stem(WordForms.stem(spelling)) }
@@ -112,42 +169,63 @@ final class BibleSearch: Sendable {
     func search(_ query: String, match: Match, scope: Scope, wordForms: Bool = false, limit: Int = shownLimit) -> Result {
         let terms = wordForms ? Self.terms(query).map(\.anyForm) : Self.terms(query)
         guard !terms.isEmpty else { return .empty }
+        // Which spellings each term matches, worked out once, so checking a word is a lookup.
+        let masks = terms.map(mask)
         var hits = [Hit](), total = 0
-        for row in rows where Self.row(row, isIn: scope) {
-            guard let matched = Self.matches(terms, in: row.words, stems: row.stems, match: match) else { continue }
+        for verse in verses.indices where isIn(verse, scope) {
+            guard let matched = matches(masks, inVerse: verse, match: match) else { continue }
             total += 1
-            if hits.count < limit { hits.append(Hit(verse: row.verse, matched: matched)) }
+            if hits.count < limit { hits.append(Hit(verse: verses[verse], matched: matched)) }
         }
         return Result(hits: hits, total: total)
     }
 
-    private static func row(_ row: Row, isIn scope: Scope) -> Bool {
+    /// For each spelling, whether `term` matches it.
+    private func mask(_ term: Term) -> [Bool] {
+        var mask = [Bool](repeating: false, count: spellings.count)
+        switch term {
+        case .word(let spelling):
+            if let id = spellingIndex[spelling] { mask[Int(id)] = true }
+        case .prefix(let start):
+            for (id, spelling) in spellings.enumerated() where spelling.hasPrefix(start) { mask[id] = true }
+        case .stem(let stem):
+            if let wanted = stemIndex[stem] {
+                for (id, stemID) in spellingStems.enumerated() where stemID == wanted { mask[id] = true }
+            }
+        }
+        return mask
+    }
+
+    private func isIn(_ verse: Int, _ scope: Scope) -> Bool {
         switch scope {
         case .wholeBible: true
-        case .oldTestament: row.position.map { $0 < Canon.oldTestamentCount } ?? false
-        case .newTestament: row.position.map { $0 >= Canon.oldTestamentCount } ?? false
-        case .book(let key): row.book == key
+        case .oldTestament: bookPositions[Int(verseBooks[verse])].map { $0 < Canon.oldTestamentCount } ?? false
+        case .newTestament: bookPositions[Int(verseBooks[verse])].map { $0 >= Canon.oldTestamentCount } ?? false
+        case .book(let key): bookKeys[Int(verseBooks[verse])] == key
         }
     }
 
     /// The text ranges of the words that make a verse match, or nil when it doesn't.
-    private static func matches(_ terms: [Term], in words: [Word], stems: [String], match: Match) -> [NSRange]? {
+    private func matches(_ masks: [[Bool]], inVerse verse: Int, match: Match) -> [NSRange]? {
+        let words = Int(wordStarts[verse])..<Int(wordStarts[verse + 1])
+        func range(_ word: Int) -> NSRange { NSRange(location: Int(wordLocations[word]), length: Int(wordLengths[word])) }
+        func term(_ mask: [Bool], matches word: Int) -> Bool { mask[Int(wordSpellings[word])] }
         switch match {
         case .anyWord, .allWords:
-            var found = [Bool](repeating: false, count: terms.count), ranges = [NSRange]()
-            for (position, word) in words.enumerated() {
+            var found = [Bool](repeating: false, count: masks.count), ranges = [NSRange]()
+            for word in words {
                 var matched = false
-                for (i, term) in terms.enumerated() where term.matches(word, stem: stems[position]) { found[i] = true; matched = true }
-                if matched { ranges.append(word.range) }
+                for (i, mask) in masks.enumerated() where term(mask, matches: word) { found[i] = true; matched = true }
+                if matched { ranges.append(range(word)) }
             }
             let enough = match == .anyWord ? found.contains(true) : !found.contains(false)
             return enough ? ranges : nil
         case .phrase:
-            guard words.count >= terms.count else { return nil }
+            guard words.count >= masks.count else { return nil }
             var ranges = [NSRange]()
-            for start in 0...(words.count - terms.count)
-            where terms.indices.allSatisfy({ terms[$0].matches(words[start + $0], stem: stems[start + $0]) }) {
-                ranges += words[start..<start + terms.count].map(\.range)
+            for start in words.lowerBound...(words.upperBound - masks.count)
+            where masks.indices.allSatisfy({ term(masks[$0], matches: start + $0) }) {
+                ranges += (start..<start + masks.count).map(range)
             }
             return ranges.isEmpty ? nil : ranges
         }
