@@ -112,6 +112,31 @@ extension AppModel {
         return search
     }
 
+    // MARK: Memory pressure
+
+    private struct WeakModel { weak var model: AppModel? }
+    /// The models to tell when macOS is short of memory (one in the app; many in the tests).
+    private static var watchedModels = [WeakModel]()
+    private static var memoryPressureSource: DispatchSourceMemoryPressure?
+
+    /// Frees `model`'s rebuildable memory whenever macOS reports memory pressure.
+    static func watchMemoryPressure(_ model: AppModel) {
+        watchedModels.removeAll { $0.model == nil }
+        watchedModels.append(WeakModel(model: model))
+        guard memoryPressureSource == nil else { return }
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { AppModel.freeRebuildableMemory() } }
+        source.resume()
+        memoryPressureSource = source
+    }
+
+    /// Lets go of what's quick to rebuild the next time it's needed: each Bible's search index
+    /// (15 MB for the KJV, 0.2 s to rebuild) and the last list's repeated phrases.
+    static func freeRebuildableMemory() {
+        for watched in watchedModels { watched.model?.searchCache = nil }
+        Comparison.forgetSavedRuns()
+    }
+
     /// Adds verses found by Search the Bible to the end of the verse list, skipping verses it already
     /// lists and joining consecutive verses into ranges. Edit → Undo takes them off again.
     /// Returns how many verses were added.

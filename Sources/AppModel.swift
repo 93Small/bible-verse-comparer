@@ -490,6 +490,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         } else {
             error = "The built-in Bible wasn't found. Choose a Bible Books folder (File → Choose Bible Folder…)."
         }
+        Self.watchMemoryPressure(self)
     }
 
     isolated deinit {
