@@ -383,19 +383,22 @@ struct PreviewPane: View {
             // In a word index, a clicked reference opens its verse among the verses.
             let openVerse: ((Int) -> Void)? = model.content == .concordance ? { [model] index in model.openVerseFromIndex(index) } : nil
             switch model.format {
-            case .pdf: PDFPreview(data: model.pdfData, zoom: zoom, anchors: model.pdfAnchors, request: request, report: report, study: study)
+            case .pdf: PDFPreview(data: model.pdfData, content: model.content.rawValue, zoom: zoom, anchors: model.pdfAnchors, request: request, report: report, study: study)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The CSV concordance is previewed as its text.
             case .rtf, .csv: RichPreview(text: model.richText, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .anki: ScrollView { CardPreview(model: model).frame(maxWidth: .infinity, alignment: .leading) }
             case .html:
-                switch HTMLPreviewMode.effective(htmlPreviewMode) {
-                case .webPage: HTMLPreview(html: model.html, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .styledText: RichPreview(text: model.htmlStyled, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Group {
+                    switch HTMLPreviewMode.effective(htmlPreviewMode) {
+                    case .webPage: HTMLPreview(html: model.html, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
+                    case .styledText: RichPreview(text: model.htmlStyled, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The styled text is only made for the Quick text style, so switching to it makes it.
+                .onChange(of: htmlPreviewMode) { model.refresh(immediately: true) }
             }
         }
     }

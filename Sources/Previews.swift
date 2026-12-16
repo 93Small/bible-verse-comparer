@@ -68,19 +68,62 @@ struct HTMLPreview: NSViewRepresentable {
         var openVerse: ((Int) -> Void)?
         /// A jump asked for while the page was still loading, made once it has.
         var pendingScript: String?
+        /// Where the last page was scrolled, to return to once its replacement loads.
+        var pendingRestore: String?
+        /// Set while the place in the old page is being read, before the new one is loaded.
+        var capturing = false
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             // References in a word index are clickable here (not in the saved file), so they look it.
             if openVerse != nil {
                 run("var s = document.createElement('style'); s.textContent = '[data-verse]{cursor:pointer;text-decoration:underline dotted #999}[data-verse]:hover{text-decoration:underline}'; document.head.appendChild(s)")
             }
+            // A jump asked for meanwhile goes where it was asked to instead.
+            if let restore = pendingRestore, pendingScript == nil { run(restore) }
+            pendingRestore = nil
             if let script = pendingScript { pendingScript = nil; run(script) }
+        }
+
+        /// Loads the latest page, first noting the verse (or index letter) at the top of the old one, so a
+        /// changed setting keeps the reader's place rather than going back to the top. A page without that
+        /// verse or letter (such as the word index after the verses) starts at the top.
+        func load(_ html: String) {
+            self.html = html
+            history = []
+            guard let view, !capturing else { return }
+            guard view.url != nil, !view.isLoading else { view.loadHTMLString(html, baseURL: nil); return }
+            capturing = true
+            run("""
+            (function () {
+                if (window.scrollY < 1) return null;
+                var all = document.querySelectorAll('[id^="verse-"], [id^="section-"]');
+                for (var i = 0; i < all.length; i++) {
+                    var r = all[i].getBoundingClientRect();
+                    if (r.bottom > 0) return [all[i].id, r.top];
+                }
+                return null;
+            })()
+            """) { [weak self] result in
+                guard let self, let view = self.view else { return }
+                self.capturing = false
+                if let place = result as? [Any], let id = place.first as? String, let top = (place.last as? NSNumber)?.doubleValue,
+                   id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) {
+                    self.pendingRestore = "var e = document.getElementById('\(id)'); if (e) { window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - (\(top))) }"
+                } else {
+                    self.pendingRestore = nil
+                }
+                // The latest page, should it have changed again meanwhile.
+                view.loadHTMLString(self.html, baseURL: nil)
+            }
         }
 
         /// Runs a jump now, or once the page has loaded.
         func scroll(_ script: String) {
-            if view?.isLoading == true { pendingScript = script } else { run(script) }
+            if loading { pendingScript = script } else { run(script) }
         }
+
+        /// Whether a new page is on its way, so jumps wait for it.
+        var loading: Bool { capturing || view?.isLoading == true }
 
         func jump(toSection number: Int) {
             scroll("var e = document.getElementById('section-\(number)'); if (e) { e.scrollIntoView() }")
@@ -108,7 +151,7 @@ struct HTMLPreview: NSViewRepresentable {
 
         func jump(to index: Int) {
             let script = "var e = document.getElementById('verse-\(index)'); if (e) { e.scrollIntoView(); e.style.outline = '2px solid #9bbbaa'; setTimeout(function () { e.style.outline = '' }, 1500) }"
-            guard view?.isLoading != true else { pendingScript = script; return }
+            guard !loading else { pendingScript = script; return }
             run("window.scrollY") { [weak self] y in
                 self?.history.append((y as? Double) ?? 0)
                 self?.run(script)
@@ -170,7 +213,7 @@ struct HTMLPreview: NSViewRepresentable {
         coordinator.study = study
         coordinator.openVerse = openVerse
         if view.pageZoom != zoom { view.pageZoom = zoom }
-        if coordinator.html != html { coordinator.html = html; coordinator.history = []; view.loadHTMLString(html, baseURL: nil) }
+        if coordinator.html != html { coordinator.load(html) }
         guard let request, request.id != coordinator.handled else { return }
         coordinator.handled = request.id
         switch request.action {
@@ -190,6 +233,9 @@ struct HTMLPreview: NSViewRepresentable {
 
 struct PDFPreview: NSViewRepresentable {
     let data: Data?
+    /// What the pages show (the verses, the word index, flash cards…): when new pages show the same,
+    /// they open where the old ones were scrolled.
+    var content = ""
     var zoom = 1.0
     var anchors = [Int: PDFAnchor]()
     var request: PreviewRequest? = nil
@@ -199,10 +245,32 @@ struct PDFPreview: NSViewRepresentable {
 
     @MainActor class Coordinator: NSObject {
         var data: Data?
+        var content = ""
         var handled: UUID?
         var matches = [PDFSelection](), matchIndex = -1, matchQuery = ""
         var anchors = [Int: PDFAnchor]()
         var study: ((String, Int?) -> Void)?
+
+        /// Shows new pages. When they show the same content as the old ones (a setting changed), they
+        /// open at the page and point the old ones were scrolled to, rather than at the top.
+        func show(_ data: Data?, content: String, in view: PDFView) {
+            self.data = data
+            matches = []
+            matchQuery = ""
+            let sameContent = self.content == content
+            self.content = content
+            let place = view.currentDestination.flatMap { destination in
+                destination.page.flatMap { view.document?.index(for: $0) }.map { ($0, destination.point) }
+            }
+            view.document = data.flatMap(PDFDocument.init(data:))
+            // PDFView itself keeps the page number but goes to its top; other content starts at the first page.
+            guard let document = view.document, document.pageCount > 0 else { return }
+            if sameContent, let (number, point) = place, let page = document.page(at: min(number, document.pageCount - 1)) {
+                view.go(to: PDFDestination(page: page, at: point))
+            } else {
+                view.goToFirstPage(nil)
+            }
+        }
 
         /// A click (not a drag) on a word, outside links, studies it.
         @objc func clicked(_ gesture: NSClickGestureRecognizer) {
@@ -234,12 +302,7 @@ struct PDFPreview: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.anchors = anchors
         coordinator.study = study
-        if coordinator.data != data {
-            coordinator.data = data
-            coordinator.matches = []
-            coordinator.matchQuery = ""
-            view.document = data.flatMap(PDFDocument.init(data:))
-        }
+        if coordinator.data != data { coordinator.show(data, content: content, in: view) }
         // Actual size fits the page to the view; zooming scales from there.
         view.autoScales = zoom == 1
         if zoom != 1, view.document != nil { view.scaleFactor = view.scaleFactorForSizeToFit * zoom }
@@ -348,6 +411,69 @@ struct RichPreview: NSViewRepresentable {
             textView.showFindIndicator(for: target)
         }
 
+        /// Shows new text where the reader was in the old: as far through the same verse (or index letter)
+        /// at the top of the view, though a changed text size changes its height. Text without it starts at the top.
+        func replace(with text: NSAttributedString, in textView: NSTextView) {
+            let place = self.place(in: textView)
+            textView.textStorage?.setAttributedString(text)
+            history = []
+            matchQuery = ""
+            guard let place, let storage = textView.textStorage, let clip = textView.enclosingScrollView?.contentView else { return }
+            var target: NSRange?
+            storage.enumerateAttribute(place.key, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+                if value as? Int == place.value { target = range; stop.pointee = true }
+            }
+            var y = 0.0
+            if let target {
+                // Lay out the new text down past the verse, so the view is tall enough to scroll there.
+                let span = Self.span(of: target, key: place.key, in: textView, layingOut: true)
+                y = max(0, span.top + span.height * place.fraction + textView.textContainerOrigin.y)
+            }
+            clip.scroll(to: NSPoint(x: 0, y: y))
+            textView.enclosingScrollView?.reflectScrolledClipView(clip)
+        }
+
+        /// The last verse (or index letter) starting at or above the top of the view, and how far through it
+        /// the top is (0 at its heading, 1 at the next); nil at the very top.
+        private func place(in textView: NSTextView) -> (key: NSAttributedString.Key, value: Int, fraction: Double)? {
+            guard let storage = textView.textStorage, storage.length > 0, let layout = textView.layoutManager,
+                  let container = textView.textContainer, let clip = textView.enclosingScrollView?.contentView,
+                  clip.bounds.minY >= 1 else { return nil }
+            let top = clip.bounds.minY - textView.textContainerOrigin.y
+            let character = min(layout.characterIndexForGlyph(at: layout.glyphIndex(for: NSPoint(x: 0, y: top), in: container)), storage.length - 1)
+            for key in [NSAttributedString.Key.verseAnchor, .sectionAnchor] {
+                var found: (value: Int, range: NSRange)?
+                storage.enumerateAttribute(key, in: NSRange(location: 0, length: character + 1), options: .reverse) { value, range, stop in
+                    if let value = value as? Int { found = (value, range); stop.pointee = true }
+                }
+                if let found {
+                    let span = Self.span(of: found.range, key: key, in: textView, layingOut: false)
+                    return (key, found.value, span.height > 0 ? min(max((top - span.top) / span.height, 0), 1) : 0)
+                }
+            }
+            return nil
+        }
+
+        /// Where the verse (or letter) whose heading is `range` starts in the text, and its height down to the next.
+        private static func span(of range: NSRange, key: NSAttributedString.Key, in textView: NSTextView, layingOut: Bool) -> (top: Double, height: Double) {
+            guard let storage = textView.textStorage, let layout = textView.layoutManager, let container = textView.textContainer else { return (0, 0) }
+            var next = storage.length
+            storage.enumerateAttribute(key, in: NSRange(location: NSMaxRange(range), length: storage.length - NSMaxRange(range))) { value, found, stop in
+                if value != nil { next = found.location; stop.pointee = true }
+            }
+            if layingOut {
+                layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(next + 1, storage.length)))
+                textView.sizeToFit()
+            }
+            func top(_ location: Int) -> Double {
+                guard location < storage.length else { return layout.usedRect(for: container).maxY }
+                let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: location, length: 1), actualCharacterRange: nil)
+                return layout.boundingRect(forGlyphRange: glyphs, in: container).minY
+            }
+            let start = top(range.location)
+            return (start, top(next) - start)
+        }
+
         func back(in textView: NSTextView) {
             guard let point = history.popLast(), let scroll = textView.enclosingScrollView else { return NSSound.beep() }
             scroll.contentView.scroll(to: point)
@@ -403,10 +529,8 @@ struct RichPreview: NSViewRepresentable {
         // (cheap), then by content (the Anki card preview builds equal but new strings each time).
         if coordinator.shown !== text, let storage = (view.documentView as? NSTextView)?.textStorage {
             coordinator.shown = text
-            if !storage.isEqual(to: text) {
-                storage.setAttributedString(text)
-                coordinator.history = []
-                coordinator.matchQuery = ""
+            if !storage.isEqual(to: text), let textView = view.documentView as? NSTextView {
+                coordinator.replace(with: text, in: textView)
             }
         }
         guard let request, request.id != coordinator.handled, let textView = view.documentView as? NSTextView else { return }
