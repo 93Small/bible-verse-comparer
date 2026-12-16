@@ -567,14 +567,20 @@ struct Comparison: Sendable {
     /// comparison's time and doesn't depend on the shortest-phrase length: moving that slider only filters them.
     private static let lastRuns = Locked<(keys: [[String]], runs: [[RepeatedRun]])?>(nil)
 
+    /// Lets go of the last list's repeated runs (when memory is short); the next comparison finds them again.
+    static func forgetSavedRuns() { lastRuns.withLock { $0 = nil } }
+
+    /// The repeated runs of `keys`, reusing the last list's when it's the same. With `remember` false
+    /// (a part of a list), the last list's are kept rather than replaced.
+    static func repeatedRuns(_ keys: [[String]], remember: Bool = true) -> [[RepeatedRun]] {
+        if let saved = lastRuns.withLock({ $0?.keys == keys ? $0?.runs : nil }) { return saved }
+        let runs = repeatedRuns(keys, pairs: pairPositions(keys))
+        if remember { lastRuns.withLock { $0 = (keys, runs) } }
+        return runs
+    }
+
     static func longestPhrases(_ keys: [[String]], minimum: Int = 2) -> (candidates: [[[PhraseMark]]], whole: [[(words: Range<Int>, mark: PhraseMark)]]) {
-        let all: [[RepeatedRun]]
-        if let saved = lastRuns.withLock({ $0?.keys == keys ? $0?.runs : nil }) {
-            all = saved
-        } else {
-            all = repeatedRuns(keys, pairs: pairPositions(keys))
-            lastRuns.withLock { $0 = (keys, all) }
-        }
+        let all = repeatedRuns(keys)
         let runs = minimum <= 2 ? all : all.map { $0.filter { $0.length >= minimum } }
         var allCandidates = [[[PhraseMark]]](), allWhole = [[(words: Range<Int>, mark: PhraseMark)]]()
         for (verse, row) in keys.enumerated() {

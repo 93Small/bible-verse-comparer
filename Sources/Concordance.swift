@@ -111,39 +111,36 @@ struct Concordance: Sendable {
     /// The phrases a phrase comparison counts, in the shown verses: each word's longest repeated run.
     /// Each is shown as its words normally appear.
     private static func phraseEntries(_ comparison: Comparison, display: [String: String?]) -> [Entry] {
+        guard case .longestPhrases(let minimum) = comparison.unit else { return [] }
+        let minimumLength = Comparison.clampedLength(minimum)
         let rows = comparison.verses[comparison.shown].map { $0.words.map(\.key) }
-        // The phrases to index, grouped by length so each length is found with one pass over the verses.
-        var wanted = [Int: Set<String>]()
-        switch comparison.unit {
-        case .words: return []
-        case .longestPhrases(let minimum):
-            let minimum = Comparison.clampedLength(minimum)
-            let runs = Comparison.repeatedRuns(rows, pairs: Comparison.pairPositions(rows)).map { $0.filter { $0.length >= minimum } }
-            for (verse, row) in rows.enumerated() {
-                // Each word's longest repeated run (the earliest, on a tie), as in the verse exports.
-                for position in row.indices {
-                    let covering = runs[verse].filter { $0.start <= position && position < $0.start + $0.length }
-                    guard let run = covering.min(by: { $0.length != $1.length ? $0.length > $1.length : $0.start < $1.start }) else { continue }
-                    wanted[run.length, default: []].insert(row[run.start..<run.start + run.length].joined(separator: " "))
-                }
+        // The comparison found these runs already when every verse is shown, so they're usually reused.
+        let runs = Comparison.repeatedRuns(rows, remember: rows.count == comparison.verses.count)
+        // Each run lists the verse of every occurrence of its exact words, so the occurrences of a phrase
+        // are read off any run of it rather than searched for.
+        var found = [String: [Int]]()
+        for (verse, row) in rows.enumerated() {
+            // Each word's longest repeated run (the earliest, on a tie), as in the verse exports.
+            let sorted = runs[verse].filter { $0.length >= minimumLength }
+                .sorted { $0.length != $1.length ? $0.length > $1.length : $0.start < $1.start }
+            var covered = [Bool](repeating: false, count: row.count)
+            for run in sorted {
+                let words = run.start..<run.start + run.length
+                guard words.contains(where: { !covered[$0] }) else { continue }
+                for position in words { covered[position] = true }
+                let key = row[words].joined(separator: " ")
+                if found[key] == nil { found[key] = run.verses }
             }
         }
-        var found = [String: [Occurrence]]()
-        for (index, row) in rows.enumerated() {
-            var times = [String: Int]()
-            for (length, phrases) in wanted where length <= row.count {
-                for start in 0...(row.count - length) {
-                    let key = row[start..<start + length].joined(separator: " ")
-                    if phrases.contains(key) { times[key, default: 0] += 1 }
-                }
+        return found.map { key, occurrences in
+            // One occurrence per entry in `occurrences`, which is in compared order.
+            var verses = [Occurrence]()
+            for verse in occurrences {
+                if verses.last?.verse == verse { verses[verses.count - 1] = Occurrence(verse: verse, times: verses[verses.count - 1].times + 1) }
+                else { verses.append(Occurrence(verse: verse, times: 1)) }
             }
-            for (key, count) in times { found[key, default: []].append(Occurrence(verse: index, times: count)) }
-        }
-        return found.map { key, verses in
-            let count = verses.reduce(0) { $0 + $1.times }
             let words = key.split(separator: " ").map { display[String($0)].flatMap { $0 } ?? String($0) }
-            // Verses are visited in order, so each phrase's occurrences stay in compared order.
-            return Entry(word: words.joined(separator: " "), count: count, verses: verses.sorted { $0.verse < $1.verse })
+            return Entry(word: words.joined(separator: " "), count: occurrences.count, verses: verses)
         }
     }
 
