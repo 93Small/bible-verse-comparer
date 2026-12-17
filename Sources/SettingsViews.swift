@@ -59,12 +59,7 @@ struct SettingsSection<Content: View>: View {
                     .padding(.leading, 24)
             }
         }
-        .padding(10)
-        .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 9))
-        .overlay {
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(.separator.opacity(0.45), lineWidth: 1)
-        }
+        .settingsCard()
     }
 }
 
@@ -100,12 +95,19 @@ struct SwitchSection<Content: View>: View {
             }
             if isOn { content.padding(.leading, 24).padding(.top, 2) }
         }
-        .padding(10)
-        .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 9))
-        .overlay {
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(.separator.opacity(0.45), lineWidth: 1)
-        }
+        .settingsCard()
+    }
+}
+
+extension View {
+    /// The rounded, outlined box every settings section sits in.
+    func settingsCard() -> some View {
+        padding(10)
+            .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 9))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .stroke(.separator.opacity(0.45), lineWidth: 1)
+            }
     }
 }
 

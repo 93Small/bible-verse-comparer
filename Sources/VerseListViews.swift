@@ -45,9 +45,29 @@ struct VerseListPane: View {
 
     private var compareLabel: (title: String, symbol: String) {
         if model.busy { return ("Comparing…", "arrow.triangle.2.circlepath") }
-        if comparisonIsCurrent { return ("Up to Date", "checkmark.circle") }
         if model.comparison != nil { return ("Compare Again", "arrow.clockwise") }
         return ("Compare Verses", "arrow.left.arrow.right")
+    }
+
+    /// Compare (blue, as there's something to compare, or busy while comparing) and, after edits to a
+    /// compared list, Restore Compared List.
+    private var compareButtons: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(action: model.compare) {
+                Label(compareLabel.title, systemImage: compareLabel.symbol).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .help("Compare the verse list (⌘↩)")
+            .disabled(model.busy || comparisonIsCurrent)
+            if model.comparison != nil && model.input != model.comparedInput {
+                Button(action: model.restoreComparedList) {
+                    Label("Restore Compared List", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
+                }
+                .disabled(!model.canRestoreComparedList)
+                .help("Put back the verse list as it was last compared, discarding your edits since.")
+            }
+        }
     }
 
     private func content(fillsHeight: Bool) -> some View {
@@ -90,31 +110,25 @@ struct VerseListPane: View {
                             .allowsHitTesting(false)
                     }
                 }
-            ListCheckView(model: model)
-            // What the comparison counted, beyond the verses: "longest shared phrases of 3+ words".
-            if comparisonIsCurrent, model.error.isEmpty, !model.comparedNotes.isEmpty {
-                Text(model.comparedNotes)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 22)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                let compare = Button(action: model.compare) {
-                    Label(compareLabel.title, systemImage: compareLabel.symbol).frame(maxWidth: .infinity)
-                }
-                .controlSize(.large)
-                .help("Compare the verse list (⌘↩)")
-                .disabled(model.busy || comparisonIsCurrent)
-                // Blue only when there's something to compare; once up to date it steps back.
-                if comparisonIsCurrent { compare.buttonStyle(.bordered) } else { compare.buttonStyle(.borderedProminent) }
-                if model.comparison != nil && model.input != model.comparedInput {
-                    Button(action: model.restoreComparedList) {
-                        Label("Restore Compared List", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
+            if comparisonIsCurrent, !model.busy, model.error.isEmpty, let check = model.listCheck, check.errors.isEmpty {
+                // Nothing to do: one quiet status in place of the counts and a greyed-out Compare button.
+                // What the comparison found ("longest shared phrases of 3+ words") lines up under it.
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(check.references > 0 ? "Up to date · \(ListCheckView.summary(check))" : "Up to date")
+                        if !model.comparedNotes.isEmpty { Text(model.comparedNotes) }
                     }
-                    .disabled(!model.canRestoreComparedList)
-                    .help("Put back the verse list as it was last compared, discarding your edits since.")
+                    .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help("The preview shows this list. Edit it to compare again (⌘↩).")
+                .accessibilityElement(children: .combine)
+            } else {
+                ListCheckView(model: model)
+                compareButtons
             }
             // The less used choices, folded under one heading that says what's in effect.
             DisclosureGroup(isExpanded: $optionsOpen) {
@@ -275,14 +289,14 @@ struct ListCheckView: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         } else if let check = model.listCheck, check.references > 0 {
-            Label(summary(check), systemImage: "checkmark.circle")
+            Label(Self.summary(check), systemImage: "checkmark.circle")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
     /// "3 references · 12 verses · 1 duplicate"
-    private func summary(_ check: AppModel.ListCheck) -> String {
+    static func summary(_ check: AppModel.ListCheck) -> String {
         var parts = [check.references == 1 ? "1 reference" : "\(check.references) references",
                      check.verses == 1 ? "1 verse" : "\(check.verses) verses"]
         if check.duplicates > 0 { parts.append(check.duplicates == 1 ? "1 duplicate" : "\(check.duplicates) duplicates") }

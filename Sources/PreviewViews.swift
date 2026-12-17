@@ -86,24 +86,30 @@ struct MarkingKey: View {
     }
 
     var body: some View {
-        FlowLayout(horizontalSpacing: 14, verticalSpacing: 4) {
-            // The key's symbol, as on the title page setting.
-            Image(systemName: "list.bullet.below.rectangle").foregroundStyle(.secondary)
-            if showsWords {
-                keyGroup("Word frequency:", wordCounts, colored: options.useColors, highlight: options.colorStyle == .highlight, markers: options.countMarkers, underline: "double")
+        // Each group (a label and its samples) is one part, so a narrow window wraps between groups, never
+        // inside one. The disclosure label above already shows the key's symbol.
+        FlowLayout(horizontalSpacing: 18, verticalSpacing: 4) {
+            if showsWords, let group = keyGroup("Word frequency:", wordCounts, colored: options.useColors, highlight: options.colorStyle == .highlight,
+                                                markers: options.countMarkers, underline: "double") {
+                group
             }
-            if showsPhrases {
-                keyGroup("Shared phrases:", phraseCounts, colored: options.useColors, highlight: options.phraseMarking.colorStyle == .highlight,
-                         markers: options.phraseMarking.countMarkers, underline: "thick")
+            if showsPhrases, let group = keyGroup("Shared phrases:", phraseCounts, colored: options.useColors, highlight: options.phraseMarking.colorStyle == .highlight,
+                                                  markers: options.phraseMarking.countMarkers, underline: "thick") {
+                group
             }
             if content.showsVerses {
-                if options.uniqueBeginning.enabled {
-                    uniqueSample("opening words", options.uniqueBeginning, markerFirst: false)
-                        .help("The opening words that set a verse apart from the others.")
-                }
-                if options.uniqueEnding.enabled {
-                    uniqueSample("closing words", options.effectiveUniqueEnding, markerFirst: true)
-                        .help("The closing words that set a verse apart from the others.")
+                if options.uniqueBeginning.enabled || options.uniqueEnding.enabled {
+                    HStack(spacing: 8) {
+                        Text("Unique:").foregroundStyle(.secondary)
+                        if options.uniqueBeginning.enabled {
+                            uniqueSample("opening words", options.uniqueBeginning, markerFirst: false)
+                                .help("The opening words that set a verse apart from the others.")
+                        }
+                        if options.uniqueEnding.enabled {
+                            uniqueSample("closing words", options.effectiveUniqueEnding, markerFirst: true)
+                                .help("The closing words that set a verse apart from the others.")
+                        }
+                    }
                 }
                 // With every count's color box unchecked, references are hidden too unless the user keeps them.
                 let anyWordColor = options.colorOnce || options.colorTwice || options.colorThreeTimes
@@ -113,6 +119,7 @@ struct MarkingKey: View {
                 if wordReferences || phraseReferences {
                     let reference = sampleReference ?? "John 3:16"
                     HStack(spacing: 3) {
+                        Text("Other verses:").foregroundStyle(.secondary).padding(.trailing, 5)
                         if options.referencePlacement == .endOfVerse {
                             Text("verse.")
                             Text("[word: \(reference)]").font(.caption2).foregroundStyle(.secondary).baselineOffset(-3)
@@ -176,18 +183,18 @@ struct MarkingKey: View {
     }
 
     /// The counts of words or of phrases, each shown in its color (text or highlight) and style, with its
-    /// marker; a count whose color is off is shown plain when it still has a marker or a style.
-    @ViewBuilder private func keyGroup(_ title: String, _ counts: [KeyCount], colored: Bool, highlight: Bool, markers: Bool, underline: String) -> some View {
-        HStack(spacing: 8) {
+    /// marker; a count whose color is off is shown plain when it still has a marker or a style. Nil when no
+    /// count is marked at all, so a bare label doesn't seem to name whatever follows it.
+    private func keyGroup(_ title: String, _ counts: [KeyCount], colored: Bool, highlight: Bool, markers: Bool, underline: String) -> AnyView? {
+        let shown = counts.filter { (colored && $0.on) || markers || $0.style != .plain }
+        guard !shown.isEmpty else { return nil }
+        return AnyView(HStack(spacing: 8) {
             Text(title).foregroundStyle(.secondary)
-            ForEach(counts, id: \.number) { count in
-                let showsColor = colored && count.on
-                if showsColor || markers || count.style != .plain {
-                    sample(count, color: showsColor ? count : nil, highlight: highlight, markers: markers)
-                        .help(count.style.underline ? "Underlined (\(underline))" : "")
-                }
+            ForEach(shown, id: \.number) { count in
+                sample(count, color: colored && count.on ? count : nil, highlight: highlight, markers: markers)
+                    .help(count.style.underline ? "Underlined (\(underline))" : "")
             }
-        }
+        })
     }
 
     private func sample(_ count: KeyCount, color: KeyCount?, highlight: Bool, markers: Bool) -> some View {

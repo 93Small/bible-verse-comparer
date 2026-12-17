@@ -82,7 +82,7 @@ extension SettingsInspector {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text("Same word")
-                        wordMatchingPicker
+                        wordMatchingPicker.fixedSize()
                     }
                     wordMatchingCaption
                 }

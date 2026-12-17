@@ -12,34 +12,23 @@ extension SettingsInspector {
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
         }
-        MarkingStylePicker(model: model)
-            .settingsAnchor(.markingStyles, highlighted: highlighted)
-        Divider()
-        // The master color switch: off gives black-and-white output with every style kept.
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                SectionTitle(title: "Use colors", symbol: "paintpalette")
-                Spacer()
-                Toggle("Use colors", isOn: $model.options.useColors.animation(.easeInOut(duration: 0.15)))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .labelsHidden()
-                    .help("Turn every color off at once (word and phrase counts, opening and closing words, word lists) for black-and-white output. Bold, italics and underlines stay, and the colors below are kept for when it's back on.")
-            }
-            if !model.options.useColors {
-                Text("All colors are off. Bold, italics, underlines and count numbers still show; the color settings below come back when this is on.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 24)
-            }
-        }
-        .settingsAnchor(.useColors, highlighted: highlighted)
-        // For a word index, what counts as one word decides what the index lists, so it's on the Export tab.
-        if verses {
+        // The tab-wide choices share one card, like the sections below: the style, colors on or off, and
+        // (for verses) what counts as the same word.
+        VStack(alignment: .leading, spacing: 8) {
+            MarkingStylePicker(model: model)
+                .padding(.leading, 24)   // lines its symbol up with the section symbols under it
+                .settingsAnchor(.markingStyles, highlighted: highlighted)
             Divider()
-            wordMatchingSection
-                .settingsAnchor(.sameWord, highlighted: highlighted)
+            useColorsSection
+            // For a word index, what counts as one word decides what the index lists, so it's on the Export tab.
+            if verses {
+                Divider()
+                wordMatchingSection
+                    .settingsAnchor(.sameWord, highlighted: highlighted)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .settingsCard()
         Divider()
         SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords,
                       help: "Color and style each word by how many times it occurs in the list.") { wordsSection }
@@ -69,13 +58,36 @@ extension SettingsInspector {
         }
     }
 
+    /// The master color switch: off gives black-and-white output with every style kept.
+    var useColorsSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                SectionTitle(title: "Use colors", symbol: "paintpalette")
+                Spacer()
+                Toggle("Use colors", isOn: $model.options.useColors.animation(.easeInOut(duration: 0.15)))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .labelsHidden()
+                    .help("Turn every color off at once (word and phrase counts, opening and closing words, word lists) for black-and-white output. Bold, italics and underlines stay, and the colors below are kept for when it's back on.")
+            }
+            if !model.options.useColors {
+                Text("All colors are off. Bold, italics, underlines and count numbers still show; the color settings below come back when this is on.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 24)
+            }
+        }
+        .settingsAnchor(.useColors, highlighted: highlighted)
+    }
+
     /// What counts as the same word: exact spellings, word forms, or (with the KJV) Strong's numbers.
     @ViewBuilder var wordMatchingSection: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                SectionTitle(title: "Same word", symbol: "equal.circle")
-                Spacer()
-                wordMatchingPicker
+                // The title keeps its one line; the menu takes what's left (it's sized to its longest choice).
+                SectionTitle(title: "Same word", symbol: "equal.circle").fixedSize()
+                Spacer(minLength: 8)
+                wordMatchingPicker.frame(maxWidth: 180)
             }
             wordMatchingCaption.padding(.leading, 24)
         }
@@ -88,7 +100,6 @@ extension SettingsInspector {
             ForEach(model.wordMatchingChoices) { Text($0.title).tag($0) }
         }
         .labelsHidden()
-        .fixedSize()
         .help("What counts as the same word when counting, marking, listing other verses and making the word index. Changing it compares the list again.")
     }
 
