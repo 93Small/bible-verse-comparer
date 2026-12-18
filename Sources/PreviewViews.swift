@@ -350,7 +350,6 @@ struct ListChangedBar: View {
 
 struct PreviewPane: View {
     @Bindable var model: AppModel
-    @AppStorage(AppModel.Key.htmlPreviewMode) private var htmlPreviewMode = HTMLPreviewMode.webPage
     @AppStorage(AppModel.Key.previewZoom) private var zoom = 1.0
 
     var body: some View {
@@ -398,16 +397,10 @@ struct PreviewPane: View {
             case .rtf, .csv: RichPreview(text: model.richText, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .anki: ScrollView { CardPreview(model: model).frame(maxWidth: .infinity, alignment: .leading) }
-            case .html:
-                Group {
-                    switch HTMLPreviewMode.effective(htmlPreviewMode) {
-                    case .webPage: HTMLPreview(html: model.html, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
-                    case .styledText: RichPreview(text: model.htmlStyled, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
-                    }
-                }
+            // HTML is shown as styled text with the page's words, colors and size (exported files are the
+            // HTML itself). The app has no network permission, which WebKit needs to draw in the sandbox.
+            case .html: RichPreview(text: model.htmlStyled, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // The styled text is only made for the Quick text style, so switching to it makes it.
-                .onChange(of: htmlPreviewMode) { model.refresh(immediately: true) }
             }
         }
     }

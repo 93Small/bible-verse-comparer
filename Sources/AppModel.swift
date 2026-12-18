@@ -82,7 +82,6 @@ enum ExportContent: String, CaseIterable, Identifiable {
         static let builtInWordListsAdded = "builtInWordListsAdded"
         /// The built-in word lists already offered, so one added in a later version is offered once too.
         static let builtInWordListsOffered = "builtInWordListsOffered"
-        static let htmlPreviewMode = "htmlPreviewMode"
         /// How much the preview is enlarged on screen (View → Zoom In/Out); exports keep their own sizes.
         static let previewZoom = "previewZoom"
         static let limitVerses = "limitVerses", verseLimit = "verseLimit", limitComparesWholeList = "limitComparesWholeList"
@@ -91,7 +90,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         /// The built-in translation in use (KJV when not set), unless a chosen folder is.
         static let translation = "translation"
         /// Everything Reset All Settings resets. The verse list is the user's content, so it is kept.
-        static let resettable = [options, format, filename, content, versesShown, settingsShown, htmlPreviewMode, previewZoom, bibleBookmark, translation, limitVerses, verseLimit, limitComparesWholeList, autoCompare, markPhrases, longestPhraseMinimum]
+        static let resettable = [options, format, filename, content, versesShown, settingsShown, previewZoom, bibleBookmark, translation, limitVerses, verseLimit, limitComparesWholeList, autoCompare, markPhrases, longestPhraseMinimum]
             + sectionNames.map(section)
     }
 
@@ -283,8 +282,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// Where each verse starts in the PDF preview, for Go to Verse.
     var pdfAnchors = [Int: PDFAnchor]()
     var richText = NSAttributedString(string: "")
-    /// The HTML preview's content as styled text, for the "Styled text" HTML preview mode, which works
-    /// without WebKit (and so without the network permission WebKit needs in the sandbox).
+    /// The HTML preview's content as styled text: the HTML preview shows this, since the app has no
+    /// network permission, which WebKit needs to draw pages in the sandbox.
     var htmlStyled = NSAttributedString(string: "")
     var comparison: Comparison? { didSet { studiedWord = nil } }
     var comparedInput = ""
@@ -766,9 +765,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         guard format != .anki else { warnings = []; return }
         let slot = Slot(content: content, format: format)
         let key = RenderKey(comparison: comparisonID, options: options, slot: slot)
-        // The HTML preview's styled text is only made for the Quick text preview style.
-        let styledHTML = showsStyledHTML
-        if let cached = cachedPreviews[slot], cached.key == key, !(styledHTML && cached.output.lacksStyledText) {
+        if let cached = cachedPreviews[slot], cached.key == key {
             show(cached.output)
             return
         }
@@ -780,7 +777,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
             let cache = markingCache
             // A long list of verses (or of flash cards) shows its first screenful straight away, while the rest renders.
             if slot.content == .verses || slot.content == .flashcards, comparison.shown.count > Self.firstDrawVerses * 3 {
-                let first = Task.detached(priority: .userInitiated) { Self.render(comparison, options, slot, store, cache, styledHTML: styledHTML, verseLimit: Self.firstDrawVerses) }
+                let first = Task.detached(priority: .userInitiated) { Self.render(comparison, options, slot, store, cache, verseLimit: Self.firstDrawVerses) }
                 let early = await withTaskCancellationHandler { await first.value } onCancel: { first.cancel() }
                 guard !Task.isCancelled else { return }
                 if case .success(let rendered) = early {
@@ -790,7 +787,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
                         : "Showing the first \(Self.firstDrawVerses) of \(comparison.shown.count) verses while the rest are prepared…"
                 }
             }
-            let work = Task.detached(priority: .userInitiated) { Self.render(comparison, options, slot, store, cache, styledHTML: styledHTML) }
+            let work = Task.detached(priority: .userInitiated) { Self.render(comparison, options, slot, store, cache) }
             let output = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled else { return }
             previewNote = nil
@@ -819,25 +816,20 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// A rendered preview, plus the exact bytes to save when rendering already produced them.
     /// NSAttributedString is immutable here and only handed from the render task to the main actor.
     struct RenderOutput: @unchecked Sendable {
-        /// An HTML page comes with its styled text (for the Quick text preview style) only when that's shown.
-        enum Display { case html(String, styled: NSAttributedString?), rich(NSAttributedString), pdf(Data, anchors: [Int: PDFAnchor] = [:]) }
+        /// An HTML page comes with its styled text, which the preview shows.
+        enum Display { case html(String, styled: NSAttributedString), rich(NSAttributedString), pdf(Data, anchors: [Int: PDFAnchor] = [:]) }
         let display: Display
-        var lacksStyledText: Bool { if case .html(_, nil) = display { true } else { false } }
         let exportData: Data?
         var overflowing = [String]()
         /// A word index's letter sections, for the index bar's A–Z.
         var sections = [String]()
-    }
-    /// Whether the HTML preview shows styled text (the Quick text style, or a build that can't show web pages).
-    var showsStyledHTML: Bool {
-        HTMLPreviewMode.effective(defaults.string(forKey: Key.htmlPreviewMode).flatMap(HTMLPreviewMode.init(rawValue:)) ?? .webPage) == .styledText
     }
     /// How many verses a long list's quick first draw shows.
     nonisolated static let firstDrawVerses = 40
     /// While a long preview is still rendering after its first draw, a note saying so (nil otherwise).
     var previewNote: String?
 
-    private nonisolated static func render(_ comparison: Comparison, _ options: Options, _ slot: Slot, _ store: BackgroundStore, _ cache: MarkingCache, styledHTML: Bool, verseLimit: Int? = nil) -> Result<RenderOutput, Error> {
+    private nonisolated static func render(_ comparison: Comparison, _ options: Options, _ slot: Slot, _ store: BackgroundStore, _ cache: MarkingCache, verseLimit: Int? = nil) -> Result<RenderOutput, Error> {
         PerformanceTrace.measure("Preview Render") { Result {
             var documents = Documents(comparison: comparison, options: options)
             documents.backgroundStore = store
@@ -861,11 +853,11 @@ enum ExportContent: String, CaseIterable, Identifiable {
                 return RenderOutput(display: .rich(Documents.plainTextPreview(data)), exportData: data)
             case (.concordance, _):
                 let data = documents.concordanceHTML()
-                let styled = styledHTML ? documents.concordanceAttributed(size: options.htmlSize, links: true) : nil
+                let styled = documents.concordanceAttributed(size: options.htmlSize, links: true)
                 return RenderOutput(display: .html(String(decoding: data, as: UTF8.self), styled: styled), exportData: data, sections: documents.concordance().sections.map(\.title))
             case (.verses, _):
                 let data = documents.html()
-                let styled = styledHTML ? documents.preview(size: options.htmlSize) : nil
+                let styled = documents.preview(size: options.htmlSize)
                 return RenderOutput(display: .html(String(decoding: data, as: UTF8.self), styled: styled), exportData: data)
             }
         } }
@@ -884,7 +876,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         switch output.display {
         case .html(let page, let styled):
             if html != page { html = page }
-            if let styled, htmlStyled !== styled { htmlStyled = styled }
+            if htmlStyled !== styled { htmlStyled = styled }
         case .rich(let text): if richText !== text { richText = text }
         case .pdf(let data, let anchors):
             if pdfData != data { pdfData = data }

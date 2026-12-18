@@ -348,9 +348,9 @@ struct AppModelTests {
     }
 }
 
-@Suite("HTML preview modes")
+@Suite("HTML preview")
 @MainActor
-struct HTMLPreviewModeTests {
+struct HTMLPreviewTests {
     private func comparedModel(_ input: String, defaults: UserDefaults) async -> AppModel {
         let model = AppModel(defaults: defaults)
         await model.finishPendingWork()
@@ -360,12 +360,11 @@ struct HTMLPreviewModeTests {
         return model
     }
 
-    /// The styled-text preview carries the same content as the web page, at the HTML text size.
+    /// The HTML preview's styled text carries the same content as the page, at the HTML text size.
     @Test func htmlPreviewAlsoRendersStyledText() async throws {
         let name = "VerseComparerTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { forgetDefaults(name) }
-        defaults.set(HTMLPreviewMode.styledText.rawValue, forKey: AppModel.Key.htmlPreviewMode)
         let model = await comparedModel("Jn 3:16", defaults: defaults)
         model.options.htmlSize = 17
         await model.finishPendingWork()
@@ -380,35 +379,6 @@ struct HTMLPreviewModeTests {
         await model.finishPendingWork()
         #expect(model.htmlStyled.string.hasPrefix("Word Index"))
         #expect(model.htmlStyled.string.contains("loved (1): John 3:16"))
-    }
-
-    /// The web page style doesn't make styled text it won't show; switching to Quick text makes it.
-    @Test(.enabled(if: HTMLPreviewMode.webPagesAvailable)) func styledTextIsMadeOnlyWhenShown() async throws {
-        let name = "VerseComparerTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { forgetDefaults(name) }
-        defaults.set(HTMLPreviewMode.webPage.rawValue, forKey: AppModel.Key.htmlPreviewMode)
-        let model = await comparedModel("Jn 3:16", defaults: defaults)
-        #expect(model.html.contains("John 3:16"))
-        #expect(model.htmlStyled.length == 0)
-        defaults.set(HTMLPreviewMode.styledText.rawValue, forKey: AppModel.Key.htmlPreviewMode)
-        model.refresh(immediately: true)
-        await model.finishPendingWork()
-        #expect(model.htmlStyled.string.contains("John 3:16"))
-    }
-
-    @Test func webPageFallsBackWhenUnavailable() {
-        #expect(HTMLPreviewMode.effective(.styledText) == .styledText)
-        #expect(HTMLPreviewMode.effective(.webPage) == (HTMLPreviewMode.webPagesAvailable ? .webPage : .styledText))
-    }
-
-    @Test func restoreDefaultsResetsThePreviewMode() throws {
-        let name = "VerseComparerTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { forgetDefaults(name) }
-        defaults.set(HTMLPreviewMode.styledText.rawValue, forKey: AppModel.Key.htmlPreviewMode)
-        AppModel(defaults: defaults, bibleFolder: nil).restoreDefaults()
-        #expect(defaults.object(forKey: AppModel.Key.htmlPreviewMode) == nil)
     }
 }
 
@@ -861,7 +831,6 @@ struct RenamedLabelTests {
     @Test func renamedLabelsShowAndSave() throws {
         #expect(MarkingSource.words.title == "Word frequency")
         #expect(PriorityItem.wordsOnce.title == "Word frequency · once")
-        #expect(HTMLPreviewMode.styledText.title == "Quick text")
         var options = Options()
         options.priorityOrder = [.words, .phrases]
         let reloaded = try #require(Options.decodingWithDefaults(from: try JSONEncoder().encode(options)))

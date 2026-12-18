@@ -10,7 +10,6 @@ struct SettingsInspector: View {
     @State var highlighted: SettingsDestination?
     /// Where to scroll once the chosen section is on screen.
     @State private var scrollTarget: SettingsDestination?
-    @AppStorage(AppModel.Key.htmlPreviewMode) var htmlPreviewMode = HTMLPreviewMode.webPage
     @AppStorage(AppModel.Key.section("tab")) var tab = SettingsTab.output
     @AppStorage(AppModel.Key.section("format")) var formatOpen = true
     @AppStorage(AppModel.Key.section("flashcards")) var flashcardsOpen = true
@@ -230,7 +229,6 @@ enum SettingsIndex {
             ("Title", "heading name title page"),
             ("Deck name", "anki deck filename"),
             ("Index entries", "word index concordance words phrases"),
-            ("HTML preview style", "web page quick text preview html"),
         ])
         + entries(.verseLabels, [
             ("Number verses and cards (1. 2. 3.)", "numbering numbers order"),

@@ -111,7 +111,6 @@ extension SettingsInspector {
                         .help("The title at the top of the \(makingCards ? "title card" : "title page").")
                 }
             }
-            if model.format == .html { htmlPreviewControl }
             if model.format == .pdf {
                 PDFFontPicker(font: $model.options.pdfFont)
                 Picker("Page size", selection: customPageBinding) {
@@ -311,20 +310,6 @@ extension SettingsInspector {
                 Button("Choose Image…") { model.chooseBackground(back: back) }
                     .help("A photo (centered at its real size) or a PDF/SVG vector image (scaled to the page).")
             }
-        }
-    }
-
-    /// How HTML is previewed on screen (exported files are the same either way). Web page needs the
-    /// app's outgoing-network permission (Signing & Capabilities → App Sandbox → Outgoing Connections);
-    /// a build without it previews styled text and shows no choice, since the user can't change that.
-    @ViewBuilder var htmlPreviewControl: some View {
-        if HTMLPreviewMode.webPagesAvailable {
-            Picker("HTML preview style", selection: $htmlPreviewMode) {
-                ForEach(HTMLPreviewMode.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
-            .help("Web page shows the HTML exactly as a browser would. Quick text uses the app's own text view: same words, colors and size, without WebKit.")
         }
     }
 
