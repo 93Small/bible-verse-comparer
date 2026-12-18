@@ -31,6 +31,9 @@ struct PDFPreview: NSViewRepresentable {
     /// they open where the old ones were scrolled.
     var content = ""
     var zoom = 1.0
+    /// Flash cards: each card's front and back side by side, a card to a row, so a deck can be looked
+    /// through quickly rather than a page-sized card at a time.
+    var cardGrid = false
     var anchors = [Int: PDFAnchor]()
     var request: PreviewRequest? = nil
     var report: (String) -> Void = { _ in }
@@ -96,6 +99,11 @@ struct PDFPreview: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.anchors = anchors
         coordinator.study = study
+        let mode: PDFDisplayMode = cardGrid ? .twoUpContinuous : .singlePageContinuous
+        if view.displayMode != mode {
+            view.displayMode = mode
+            view.displaysAsBook = false   // pages 1 and 2 (a card's front and back) share a row
+        }
         if coordinator.data != data { coordinator.show(data, content: content, in: view) }
         // Actual size fits the page to the view; zooming scales from there.
         view.autoScales = zoom == 1

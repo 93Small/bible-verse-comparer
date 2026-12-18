@@ -108,12 +108,14 @@ struct MainToolbar: ToolbarContent {
             .labelStyle(.titleAndIcon)
             .fixedSize()
             .help("Verses: the compared verses, marked. Flash cards: a card per verse (or per word or phrase), as a PDF or an Anki deck. Word index (concordance): every word, or every shared phrase, with its count and where it occurs.")
+            // A menu rather than a row of buttons: up to six formats, of which one matters at a time.
             Picker("File Format", selection: $model.format) {
-                ForEach(model.content.formats) { Text($0.rawValue).tag($0) }
+                ForEach(model.content.formats) { Label($0.rawValue, systemImage: $0.systemImage).tag($0) }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
+            .labelStyle(.titleAndIcon)
             .fixedSize()
-            .help("The file type to preview and export.")
+            .help("The file type to preview and export: \(model.format.summary)")
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Button { model.print() } label: { Label("Print…", systemImage: "printer") }

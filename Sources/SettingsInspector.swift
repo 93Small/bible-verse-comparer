@@ -18,6 +18,8 @@ struct SettingsInspector: View {
     @AppStorage(AppModel.Key.section("wordLists")) var wordListsOpen = true
     @AppStorage(AppModel.Key.section("unique")) var uniqueOpen = true
     @AppStorage(AppModel.Key.section("priorities")) var prioritiesOpen = false
+    /// Shows the fine controls (SettingsIndex.advanced). Off, the tabs keep to what most people need.
+    @AppStorage(AppModel.Key.section("advanced")) var showsAdvanced = false
 
     /// Whether the content is built from the verses (verses or flash cards) rather than a concordance.
     var verses: Bool { model.content.showsVerses }
@@ -37,6 +39,8 @@ struct SettingsInspector: View {
             if !verses {
                 hidden.append(.init(name: "Unique verse sections", detail: "Available for Verses and Flash cards.", destination: .uniqueWords))
                 hidden.append(.init(name: "Marking priority", detail: "Available for Verses and Flash cards.", destination: .priorities))
+            } else if !showsAdvanced {
+                hidden.append(.init(name: "Marking priority", detail: "An advanced setting.", destination: .priorities))
             }
         case .lists:
             if !verses { hidden.append(.init(name: "Word lists", detail: "Available for Verses and Flash cards.", destination: .wordLists)) }
@@ -47,7 +51,7 @@ struct SettingsInspector: View {
     var body: some View {
         VStack(spacing: 0) {
             SettingsSearchField(text: $searchText) {
-                if let first = SettingsIndex.search(searchText).first { reveal(first.destination) }
+                if let first = SettingsIndex.search(searchText).first { reveal(first) }
             }
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
@@ -68,12 +72,16 @@ struct SettingsInspector: View {
                             case .marking: markingTab
                             case .lists: listsTab
                             }
+                            if tab != .lists {
+                                Divider()
+                                advancedToggle
+                            }
                             if !hiddenSections.isEmpty {
                                 if tab != .lists || verses { Divider() }
                                 HiddenSettingsView(settings: hiddenSections, reveal: reveal)
                             }
                         } else {
-                            SettingsSearchResults(query: searchText, resolve: resolved, select: reveal)
+                            SettingsSearchResults(query: searchText, resolve: resolved, select: { reveal($0) })
                         }
                     }
                     .padding(12)
@@ -98,8 +106,29 @@ struct SettingsInspector: View {
         destination == .sameWord && !verses ? .format : destination
     }
 
+    /// The switch for the fine controls, at the end of the Export and Marking tabs.
+    var advancedToggle: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle("Show advanced settings", isOn: $showsAdvanced.animation(.easeInOut(duration: 0.15)))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            Text(tab == .marking
+                 ? "Bold, italic and underline for each count, separate highlight opacities, cross-reference options and marking priority."
+                 : "Bold numbers, book name styles, page breaks and the text outline.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Opens a search result, showing the advanced settings first if it's one of them.
+    private func reveal(_ entry: SettingsIndex.Entry) {
+        if SettingsIndex.advanced.contains(entry.title) { showsAdvanced = true }
+        reveal(entry.destination)
+    }
+
     private func reveal(_ destination: SettingsDestination) {
         let destination = resolved(destination)
+        if destination == .priorities { showsAdvanced = true }
         searchText = ""
         switch destination {
         case .format: tab = .output; formatOpen = true
@@ -213,6 +242,16 @@ enum SettingsIndex {
         let destination: SettingsDestination
         var id: String { "\(destination.section)/\(title)" }
     }
+
+    /// The settings shown only with Show advanced settings on (by title); Marking priority is all advanced.
+    static let advanced: Set<String> = [
+        "Bold numbers", "Use singular “Psalm” in references", "Book name style", "Maximum letters per book name",
+        "Let long verses continue onto the next page",
+        "Text outline", "Outline color", "Outline transparency", "Outline thickness", "Outline softness", "Softness resolution", "Same outline on both sides",
+        "Bold, italic and underline", "Phrase bold, italic and underline", "Set each highlight's opacity separately",
+        "Cross-reference placement", "Show earlier (<) or later (>) direction", "Make cross-references clickable",
+        "Marking priority", "Rank each count separately", "Restore Default Order",
+    ]
 
     private static func entries(_ destination: SettingsDestination, _ settings: [(String, String)]) -> [Entry] {
         settings.map { Entry(title: $0.0, keywords: $0.1, destination: destination) }
@@ -335,7 +374,7 @@ struct SettingsSearchResults: View {
     let query: String
     /// Where each setting shows for the current contents.
     var resolve: (SettingsDestination) -> SettingsDestination = { $0 }
-    let select: (SettingsDestination) -> Void
+    let select: (SettingsIndex.Entry) -> Void
 
     private var matches: [SettingsIndex.Entry] { SettingsIndex.search(query) }
 
@@ -346,7 +385,7 @@ struct SettingsSearchResults: View {
                 .padding(.top, 24)
         } else {
             ForEach(matches) { entry in
-                Button { select(entry.destination) } label: {
+                Button { select(entry) } label: {
                     HStack(spacing: 10) {
                         let place = resolve(entry.destination)
                         Image(systemName: place.tab.systemImage).frame(width: 18)

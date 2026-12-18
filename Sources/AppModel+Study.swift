@@ -198,3 +198,43 @@ extension AppModel {
         undoManager?.setActionName("Edit Notes")
     }
 }
+
+/// A starting point for a common job, in one click: what to make, its format, and a built-in marking style.
+/// Every setting can still be changed afterwards.
+struct QuickSetup: Identifiable, Equatable {
+    let name: String
+    let symbol: String
+    let detail: String
+    let content: ExportContent
+    let format: ExportKind
+    let style: MarkingStyle
+    var id: String { name }
+
+    static let all: [QuickSetup] = {
+        let styles = MarkingStyle.builtIn
+        return [
+            QuickSetup(name: "Study", symbol: "book.pages", detail: "Marked verses with the other verses sharing each word, as a PDF.",
+                       content: .verses, format: .pdf, style: styles[0]),
+            QuickSetup(name: "Memorize", symbol: "rectangle.on.rectangle.angled", detail: "Printable flash cards, one verse to a card, front and back.",
+                       content: .flashcards, format: .pdf, style: styles[0]),
+            QuickSetup(name: "Anki deck", symbol: "rectangle.stack", detail: "The same flash cards as a deck for the Anki app.",
+                       content: .flashcards, format: .anki, style: styles[0]),
+            QuickSetup(name: "Print", symbol: "printer", detail: "Black-and-white verses with count numbers instead of colors.",
+                       content: .verses, format: .pdf, style: styles[4]),
+        ]
+    }()
+}
+
+extension AppModel {
+    /// Sets up a common job: its contents, format and marking style.
+    func applyQuickSetup(_ setup: QuickSetup) {
+        content = setup.content
+        format = setup.format
+        applyMarkingStyle(setup.style)
+    }
+
+    /// Whether the settings are what `setup` makes (its contents, format and marking style).
+    func matches(_ setup: QuickSetup) -> Bool {
+        content == setup.content && format == setup.format && currentMarkingStyle?.id == setup.style.id
+    }
+}

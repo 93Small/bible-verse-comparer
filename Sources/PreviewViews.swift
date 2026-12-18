@@ -392,7 +392,7 @@ struct PreviewPane: View {
             let openVerse: ((Int) -> Void)? = model.content == .concordance ? { [model] index in model.openVerseFromIndex(index) } : nil
             switch model.format {
             // PNG and SVG images are drawn from the same pages, so they're previewed as them.
-            case .pdf, .png, .svg: PDFPreview(data: model.pdfData, content: model.content.rawValue, zoom: zoom, anchors: model.pdfAnchors, request: request, report: report, study: study)
+            case .pdf, .png, .svg: PDFPreview(data: model.pdfData, content: model.content.rawValue, zoom: zoom, cardGrid: model.content == .flashcards, anchors: model.pdfAnchors, request: request, report: report, study: study)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The CSV concordance is previewed as its text.
             case .rtf, .csv: RichPreview(text: model.richText, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)

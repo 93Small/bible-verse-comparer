@@ -5,6 +5,7 @@ import AppKit
 extension SettingsInspector {
     /// The file: its format, page and font, and the flash cards' sides.
     @ViewBuilder var outputTab: some View {
+        QuickSetupView(model: model)
         ExportConfigurationSummary(model: model)
         Divider()
         SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
@@ -30,7 +31,10 @@ extension SettingsInspector {
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    textOutlineControls
+                    // Advanced, but kept in view while an outline is on.
+                    if showsAdvanced || model.options.textOutline || model.options.backTextOutline {
+                        textOutlineControls
+                    }
                 }
             }
             .settingsAnchor(.pageDesign, highlighted: highlighted)
@@ -159,7 +163,7 @@ extension SettingsInspector {
                     }
                 }
                 // A concordance is always one running list; flash cards are always one card per page.
-                if model.content == .verses {
+                if model.content == .verses && showsAdvanced {
                     Toggle("Let long verses continue onto the next page", isOn: $model.options.allowBreaks)
                 }
             }
@@ -176,7 +180,7 @@ extension SettingsInspector {
             if verses {
                 Toggle("Number verses and cards (1. 2. 3.)", isOn: $model.options.numberVerses)
                     .help("Puts 1., 2., 3. before each verse in the order of your list, and before each flash card's front.")
-                if model.options.numberVerses {
+                if model.options.numberVerses && (showsAdvanced || model.options.boldNumbers) {
                     Toggle("Bold numbers", isOn: $model.options.boldNumbers).padding(.leading, 20)
                 }
             }
@@ -187,6 +191,7 @@ extension SettingsInspector {
                     .controlSize(.small)
                     .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            if showsAdvanced {
             Toggle("Use singular “Psalm” in references", isOn: $model.options.singularPsalm)
                 .help("Uses the singular “Psalm” in verse references and cross-references.")
             Picker("Book name style", selection: $model.options.bookNameDisplay) {
@@ -204,6 +209,7 @@ extension SettingsInspector {
                     }
                 }
                 .help("Limits letters in the book name. A leading number, as in “1 Corinthians,” is preserved.")
+            }
             }
         }
     }
@@ -353,6 +359,38 @@ extension SettingsInspector {
             }
         }
         .fixedSize()
+    }
+}
+
+/// One-click starting points for common jobs, at the top of the Export tab. The one the settings
+/// currently match is shown selected; changing any setting afterwards is fine.
+struct QuickSetupView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Quick setup").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(0..<2, id: \.self) { row in
+                    GridRow {
+                        ForEach(QuickSetup.all[(row * 2)..<(row * 2 + 2)]) { setup in button(setup) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func button(_ setup: QuickSetup) -> some View {
+        let selected = model.matches(setup)
+        return Button { model.applyQuickSetup(setup) } label: {
+            Label(setup.name, systemImage: setup.symbol)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .tint(selected ? .accentColor : nil)
+        .controlSize(.regular)
+        .help("\(setup.detail) Uses the “\(setup.style.name)” marking style.")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

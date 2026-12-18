@@ -37,6 +37,30 @@ enum ExportKind: String, CaseIterable, Identifiable {
     var isPaged: Bool { self == .pdf || isPageImages }
     /// Saved as a folder of transparent pages, one file per page or card side (PNG and SVG).
     var isPageImages: Bool { self == .png || self == .svg }
+    /// The symbol beside the format's name in the toolbar's menu.
+    var systemImage: String {
+        switch self {
+        case .html: "globe"
+        case .pdf: "doc.richtext"
+        case .rtf: "doc.text"
+        case .anki: "rectangle.stack"
+        case .csv: "tablecells"
+        case .png: "photo"
+        case .svg: "scribble.variable"
+        }
+    }
+    /// What the format is for, in a few words (the toolbar's tooltip).
+    var summary: String {
+        switch self {
+        case .html: "a web page"
+        case .pdf: "pages to print or share"
+        case .rtf: "styled text for Pages or Word"
+        case .anki: "a deck for the Anki flash-card app"
+        case .csv: "a spreadsheet"
+        case .png: "transparent images of the pages"
+        case .svg: "transparent vector drawings of the pages"
+        }
+    }
 }
 
 /// What to export: the compared verses themselves, flash cards made from them, or a concordance of

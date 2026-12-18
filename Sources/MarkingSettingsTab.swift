@@ -49,7 +49,7 @@ extension SettingsInspector {
             }
             .settingsAnchor(.uniqueWords, highlighted: highlighted)
         }
-        if verses {
+        if verses && showsAdvanced {
             Divider()
             SettingsSection("Marking priority", summary: prioritySummary, symbol: "list.number", isExpanded: $prioritiesOpen) {
                 PriorityOrderEditor(options: $model.options)
@@ -195,8 +195,10 @@ extension SettingsInspector {
             // One aligned row per count: its name, color and style buttons. What's left unmarked, and the
             // group's underline, are in the rows' help rather than taking a line of their own.
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+                // Bold, italic and underline are advanced, but stay in view while a count uses them.
+                let styles = showsAdvanced || rows.contains { $0.style.wrappedValue != .plain }
                 ForEach(rows, id: \.title) { row in
-                    countRow(row, counted: counted, colorsOn: colorsOn, highlight: highlight, separateOpacity: highlight && separate.wrappedValue)
+                    countRow(row, counted: counted, colorsOn: colorsOn, highlight: highlight, separateOpacity: highlight && separate.wrappedValue, styles: styles)
                 }
             }
             .help(note)
@@ -220,8 +222,10 @@ extension SettingsInspector {
                 HStack(spacing: 6) {
                     Toggle(isOn: references) { Label("Show cross-references", systemImage: "textformat.subscript") }
                         .help("After each counted \(counted.dropLast()), lists the other compared verses that contain it, like [John 3:16].")
-                    ReferenceOptionsButton(model: model, counted: counted, onlyColored: onlyColored)
-                        .disabled(!references.wrappedValue)
+                    if showsAdvanced {
+                        ReferenceOptionsButton(model: model, counted: counted, onlyColored: onlyColored)
+                            .disabled(!references.wrappedValue)
+                    }
                 }
             }
         }
@@ -238,6 +242,8 @@ extension SettingsInspector {
             }
             .help("How strong every highlight is; lower lets more of the page show through.")
         }
+        // Advanced, but kept in view while it's on, so the separate sliders never appear unexplained.
+        if showsAdvanced || separate.wrappedValue {
         Toggle("Set each highlight's opacity separately", isOn: Binding(
             get: { separate.wrappedValue },
             set: { isSeparate in
@@ -245,18 +251,21 @@ extension SettingsInspector {
                 if isSeparate { for row in rows { row.opacity.wrappedValue = opacity.wrappedValue } }
                 separate.wrappedValue = isSeparate
             }))
+        }
     }
 
     /// A count's grid row: its name, its color checkbox and well (when colors are on) and its style
     /// buttons; with separate highlight opacities, that count's opacity slider on a row below.
-    @ViewBuilder func countRow(_ row: CountRow, counted: String, colorsOn: Bool, highlight: Bool, separateOpacity: Bool) -> some View {
+    @ViewBuilder func countRow(_ row: CountRow, counted: String, colorsOn: Bool, highlight: Bool, separateOpacity: Bool, styles: Bool) -> some View {
         GridRow {
             Text(row.title)
                 .accessibilityHidden(true)
             if colorsOn {
                 colorControls(row.title, isOn: row.isOn, color: highlight ? row.highlight : row.text, counted: counted)
             }
-            styleButtons(row.title, style: row.style, counted: counted)
+            if styles {
+                styleButtons(row.title, style: row.style, counted: counted)
+            }
         }
         if colorsOn && separateOpacity {
             GridRow {
