@@ -397,7 +397,7 @@ struct PreviewPane: View {
             // The CSV concordance is previewed as its text.
             case .rtf, .csv: RichPreview(text: model.richText, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .anki: ScrollView { CardPreview(model: model).frame(maxWidth: .infinity, alignment: .leading) }
+            case .anki: CardPreview(model: model)
             // HTML is shown as styled text with the page's words, colors and size (exported files are the
             // HTML itself). The app has no network permission, which WebKit needs to draw in the sandbox.
             case .html: RichPreview(text: model.htmlStyled, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)
@@ -646,89 +646,60 @@ struct CardPreview: View {
                     .foregroundStyle(.secondary)
                     .padding()
             } else {
-                let index = min(model.cardIndex, docs.flashcards.count - 1)
-                let flashcard = docs.flashcards[index]
-                VStack(spacing: 12) {
-                    HStack(spacing: 10) {
-                        Button { model.cardIndex = 0 } label: {
-                            Label("First card", systemImage: "chevron.left.to.line")
+                // Every card at once, a card to a row with its front and back side by side (like the PDF
+                // cards' preview), so a deck is looked through by scrolling. Rows are made as they scroll
+                // into view, so long decks stay quick.
+                let cards = docs.flashcards
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text(cards.count == 1 ? "1 card" : "\(cards.count) cards")
+                                    .font(.headline)
+                                Spacer()
+                                Picker("Previewed sides", selection: $shownSides) {
+                                    ForEach(ShownSides.allCases) { Text($0.rawValue).tag($0) }
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .fixedSize()
+                            }
+                            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                                ForEach(cards.indices, id: \.self) { number in
+                                    cell(docs, cards[number], number: number)
+                                        .id(number)
+                                }
+                            }
                         }
-                        .labelStyle(.iconOnly)
-                        .keyboardShortcut(.home, modifiers: [])
-                        .help("First card (Home)")
-                        .disabled(index == 0)
-                        Button { model.cardIndex = max(0, index - 1) } label: {
-                            Label("Previous card", systemImage: "chevron.left")
-                        }
-                        .labelStyle(.iconOnly)
-                        .keyboardShortcut(.leftArrow, modifiers: [])
-                        .help("Previous card (←)")
-                        .disabled(index == 0)
-
-                        // The card number can be typed, to go straight to a card.
-                        HStack(spacing: 4) {
-                            Text("Card")
-                            TextField("Card", value: Binding(get: { index + 1 }, set: { model.cardIndex = min(max($0, 1), docs.flashcards.count) - 1 }), format: .number)
-                                .frame(width: 48)
-                                .multilineTextAlignment(.trailing)
-                                .accessibilityLabel("Card number")
-                            Text("of \(docs.flashcards.count)")
-                        }
-                        .monospacedDigit()
-
-                        Button { model.cardIndex = min(docs.flashcards.count - 1, index + 1) } label: {
-                            Label("Next card", systemImage: "chevron.right")
-                        }
-                        .labelStyle(.iconOnly)
-                        .keyboardShortcut(.rightArrow, modifiers: [])
-                        .help("Next card (→)")
-                        .disabled(index + 1 == docs.flashcards.count)
-                        Button { model.cardIndex = docs.flashcards.count - 1 } label: {
-                            Label("Last card", systemImage: "chevron.right.to.line")
-                        }
-                        .labelStyle(.iconOnly)
-                        .keyboardShortcut(.end, modifiers: [])
-                        .help("Last card (End)")
-                        .disabled(index + 1 == docs.flashcards.count)
-
-                        Spacer()
-
-                        Picker("Previewed sides", selection: $shownSides) {
-                            ForEach(ShownSides.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
+                        .padding(16)
                     }
-
-                    let front = docs.attributed(
-                        docs.card(model.options.cardFrontContent, flashcard: flashcard, numbered: true),
-                        size: model.options.ankiFrontSize
-                    )
-                    let back = docs.attributed(
-                        docs.cardBack(flashcard),
-                        size: model.options.ankiBackSize
-                    )
-
-                    switch shownSides {
-                    case .front:
-                        CardSidePreview(title: "Front", text: front)
-                    case .back:
-                        CardSidePreview(title: "Back", text: back)
-                    case .both:
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .top, spacing: 12) {
-                                CardSidePreview(title: "Front", text: front)
-                                CardSidePreview(title: "Back", text: back)
-                            }
-                            VStack(spacing: 12) {
-                                CardSidePreview(title: "Front", text: front)
-                                CardSidePreview(title: "Back", text: back)
-                            }
-                        }
+                    .onAppear { if model.cardIndex > 0 { proxy.scrollTo(min(model.cardIndex, cards.count - 1), anchor: .top) } }
+                    // Go to Verse picks the verse's card.
+                    .onChange(of: model.cardIndex) { _, card in
+                        withAnimation { proxy.scrollTo(min(card, cards.count - 1), anchor: .top) }
                     }
                 }
-                .padding(16)
+            }
+        }
+    }
+
+    /// Both sides: a card to a row. One side: as many cards to a row as fit.
+    private var columns: [GridItem] {
+        shownSides == .both ? [GridItem(.flexible(), alignment: .top)] : [GridItem(.adaptive(minimum: 240), spacing: 12, alignment: .top)]
+    }
+
+    /// One card: its number, and the sides shown.
+    @ViewBuilder private func cell(_ docs: Documents, _ flashcard: Documents.Flashcard, number: Int) -> some View {
+        let front = { docs.attributed(docs.card(model.options.cardFrontContent, flashcard: flashcard, numbered: true), size: model.options.ankiFrontSize) }
+        let back = { docs.attributed(docs.cardBack(flashcard), size: model.options.ankiBackSize) }
+        let title = "Card \(number + 1)"
+        switch shownSides {
+        case .front: CardSidePreview(title: "\(title) · Front", text: front(), height: 150)
+        case .back: CardSidePreview(title: "\(title) · Back", text: back(), height: 150)
+        case .both:
+            HStack(alignment: .top, spacing: 12) {
+                CardSidePreview(title: "\(title) · Front", text: front(), height: 150)
+                CardSidePreview(title: "Back", text: back(), height: 150)
             }
         }
     }
@@ -737,6 +708,8 @@ struct CardPreview: View {
 struct CardSidePreview: View {
     let title: String
     let text: NSAttributedString
+    /// A fixed height (in the grid of cards, where long sides scroll inside); nil grows to fit at least 190.
+    var height: CGFloat? = nil
     @AppStorage(AppModel.Key.previewZoom) private var zoom = 1.0
 
     var body: some View {
@@ -748,7 +721,7 @@ struct CardSidePreview: View {
                 .padding(.vertical, 4)
                 .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
             RichPreview(text: text, zoom: zoom)
-                .frame(minWidth: 220, minHeight: 190)
+                .frame(minWidth: 220, minHeight: height ?? 190, maxHeight: height)
         }
         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
         .clipShape(RoundedRectangle(cornerRadius: 8))
