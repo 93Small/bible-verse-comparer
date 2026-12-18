@@ -251,7 +251,7 @@ enum SettingsIndex {
         + entries(.pageDesign, [
             ("Background image", "image picture photo background pdf vector svg"),
             ("Same background image on both sides", "background card back"),
-            ("Background image sizing", "background fit fill stretch scale actual size"),
+            ("Background image sizing", "background fit fill scale actual size width height"),
             ("Text outline", "outline halo shadow glow stroke border letters readability"),
             ("Outline color", "outline color contrast black white"),
             ("Outline transparency", "outline opacity transparency fainter"),

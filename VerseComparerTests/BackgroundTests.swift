@@ -173,7 +173,7 @@ struct BackgroundTests {
         #expect(try color(pdf, page: 0, at: CGPoint(x: 20, y: 200)) == "white")
     }
 
-    // MARK: Scale to fit and stretch to fit (photos and vectors)
+    // MARK: Scale to fit (photos and vectors)
 
     /// A 1000 × 1000 photo scaled to fit a 360 × 216 card → 216 × 216, centered (x 72–288).
     @Test func scaleToFitShowsTheWholePhoto() throws {
@@ -194,20 +194,17 @@ struct BackgroundTests {
         #expect(try color(pdf, page: 0, at: CGPoint(x: 20, y: 108)) == "white")
     }
 
-    /// Stretch to fit fills the whole card, even though the square photo has a different shape.
-    @Test func stretchToFitFillsThePage() throws {
-        let name = try store.importImage(from: try png(Self.red, pixels: 100, name: "stretch.png"))
-        let pdf = try render { $0.backgroundImage = name; $0.backgroundFit = .stretchToFit }
-        for point in [CGPoint(x: 3, y: 3), CGPoint(x: 357, y: 3), CGPoint(x: 3, y: 213), CGPoint(x: 357, y: 213)] {
-            #expect(try color(pdf, page: 0, at: point) == "red", "corner \(point)")
-        }
+    /// Settings saved with the removed Stretch to fit choice scale to fit instead; others load as saved.
+    @Test func stretchToFitSavedEarlierScalesToFit() throws {
+        let decoded = try JSONDecoder().decode([BackgroundFit].self, from: Data(#"["Stretch to fit", "Fit width"]"#.utf8))
+        #expect(decoded == [.scaleToFit, .fitWidth])
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode([BackgroundFit].self, from: Data(#"["Tile"]"#.utf8)) }
+        let options = try #require(Options.decodingWithDefaults(from: Data(#"{"backgroundFit": "Stretch to fit"}"#.utf8)))
+        #expect(options.backgroundFit == .scaleToFit)
     }
 
-    @Test func vectorsStretchAndScaleToo() throws {
+    @Test func vectorsScaleToo() throws {
         let name = try store.importImage(from: try vectorPDF(Self.green, size: CGSize(width: 50, height: 100), name: "tall-vector.pdf"))
-        let stretched = try render { $0.backgroundImage = name; $0.backgroundFit = .stretchToFit }
-        #expect(try color(stretched, page: 0, at: CGPoint(x: 3, y: 3)) == "green")
-        #expect(try color(stretched, page: 0, at: CGPoint(x: 357, y: 213)) == "green")
         // 50 × 100 scaled to fit 360 × 216 → 108 × 216, x 126–234.
         let scaled = try render { $0.backgroundImage = name; $0.backgroundFit = .scaleToFit }
         #expect(try color(scaled, page: 0, at: CGPoint(x: 130, y: 4)) == "green")
@@ -218,7 +215,6 @@ struct BackgroundTests {
     @Test func fitRectangles() {
         let page = CGSize(width: 360, height: 216), wide = CGSize(width: 100, height: 50)
         #expect(BackgroundFit.actualSize.rect(for: wide, on: page) == CGRect(x: 130, y: 83, width: 100, height: 50))
-        #expect(BackgroundFit.stretchToFit.rect(for: wide, on: page) == CGRect(x: 0, y: 0, width: 360, height: 216))
         #expect(BackgroundFit.scaleToFit.rect(for: wide, on: page) == CGRect(x: 0, y: 18, width: 360, height: 180))
         #expect(BackgroundFit.fitWidth.rect(for: wide, on: page) == CGRect(x: 0, y: 18, width: 360, height: 180))
         #expect(BackgroundFit.fitHeight.rect(for: wide, on: page) == CGRect(x: -36, y: 0, width: 432, height: 216))

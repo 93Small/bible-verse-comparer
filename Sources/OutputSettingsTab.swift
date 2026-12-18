@@ -192,7 +192,7 @@ extension SettingsInspector {
                 ForEach(BackgroundFit.allCases) { Text($0.rawValue).tag($0) }
             }
             .fixedSize()
-            .help("Actual size: the image's real size. Scale to fit: as large as possible while showing the whole image. Stretch to fit: fills the page exactly, changing the proportions if needed. Fit width / Fit height: the page's width or height. Always centered.")
+            .help("Actual size: the image's real size. Scale to fit: as large as possible while showing the whole image. Fit width / Fit height: the page's width or height. Always centered.")
             Text(Self.fitDescription(model.options.backgroundFit))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -289,7 +289,6 @@ extension SettingsInspector {
         switch fit {
         case .actualSize: "Centered at its real size; a large image is cropped by the page edges."
         case .scaleToFit: "As large as possible with the whole image showing; proportions kept."
-        case .stretchToFit: "Fills the page exactly; the image is distorted if its shape differs from the page."
         case .fitWidth: "Spans the page's width; proportions kept, so the top and bottom may be cropped."
         case .fitHeight: "Spans the page's height; proportions kept, so the sides may be cropped."
         }

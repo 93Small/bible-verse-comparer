@@ -8,18 +8,24 @@ enum BackgroundFit: String, Codable, CaseIterable, Identifiable {
     case actualSize = "Actual size"
     /// As large as possible while showing the whole image; proportions kept.
     case scaleToFit = "Scale to fit"
-    /// Exactly the page's size; proportions change if they don't match the page.
-    case stretchToFit = "Stretch to fit"
     /// The page's width or height; proportions kept, so the other direction may be cropped or have margins.
     case fitWidth = "Fit width", fitHeight = "Fit height"
     var id: String { rawValue }
+
+    /// "Stretch to fit" (which distorted the image) was removed; settings that chose it scale to fit.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        guard let fit = BackgroundFit(rawValue: raw == "Stretch to fit" ? BackgroundFit.scaleToFit.rawValue : raw) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown image size \(raw)"))
+        }
+        self = fit
+    }
 
     /// The rectangle, centered on the page, an image of `natural` size is drawn into.
     func rect(for natural: CGSize, on page: CGSize) -> CGRect {
         let size: CGSize
         switch self {
         case .actualSize: size = natural
-        case .stretchToFit: size = page
         case .scaleToFit, .fitWidth, .fitHeight:
             let factor: CGFloat
             switch self {
