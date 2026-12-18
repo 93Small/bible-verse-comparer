@@ -124,11 +124,11 @@ extension SettingsInspector {
         VStack(alignment: .leading, spacing: 7) {
             countMarkingGroup(
                 counted: "words",
-                colorStyle: $model.options.colorStyle, opacity: $model.options.highlightOpacity,
+                colorStyle: $model.options.colorStyle, opacity: $model.options.highlightOpacity, separate: $model.options.separateHighlightOpacities,
                 rows: [
-                    CountRow(title: "Used once", isOn: $model.options.colorOnce, text: \.blue, highlight: \.highlightOnce, style: $model.options.styleOnce),
-                    CountRow(title: "Used twice", isOn: $model.options.colorTwice, text: \.green, highlight: \.highlightTwice, style: $model.options.styleTwice),
-                    CountRow(title: "Used 3 times", isOn: $model.options.colorThreeTimes, text: \.red, highlight: \.highlightThreeTimes, style: $model.options.styleThreeTimes),
+                    CountRow(title: "Used once", isOn: $model.options.colorOnce, text: \.blue, highlight: \.highlightOnce, style: $model.options.styleOnce, opacity: $model.options.highlightOnceOpacity),
+                    CountRow(title: "Used twice", isOn: $model.options.colorTwice, text: \.green, highlight: \.highlightTwice, style: $model.options.styleTwice, opacity: $model.options.highlightTwiceOpacity),
+                    CountRow(title: "Used 3 times", isOn: $model.options.colorThreeTimes, text: \.red, highlight: \.highlightThreeTimes, style: $model.options.styleThreeTimes, opacity: $model.options.highlightThreeTimesOpacity),
                 ],
                 note: "Words used four or more times are left unmarked. Their underline is double.",
                 markers: $model.options.countMarkers, references: $model.options.showWordReferences,
@@ -150,11 +150,11 @@ extension SettingsInspector {
             .help("The shortest shared phrase that counts. Raise it to see only longer passages the verses have in common.")
             countMarkingGroup(
                 counted: "phrases",
-                colorStyle: $model.options.phraseMarking.colorStyle, opacity: $model.options.phraseMarking.opacity,
+                colorStyle: $model.options.phraseMarking.colorStyle, opacity: $model.options.phraseMarking.opacity, separate: $model.options.phraseMarking.separateOpacities,
                 rows: [
-                    CountRow(title: "Used twice", isOn: $model.options.phraseMarking.colorTwice, text: \.phraseMarking.twice, highlight: \.phraseMarking.highlightTwice, style: $model.options.phraseMarking.styleTwice),
-                    CountRow(title: "Used 3 times", isOn: $model.options.phraseMarking.colorThreeTimes, text: \.phraseMarking.threeTimes, highlight: \.phraseMarking.highlightThreeTimes, style: $model.options.phraseMarking.styleThreeTimes),
-                    CountRow(title: "Used 4 times", isOn: $model.options.phraseMarking.colorFourTimes, text: \.phraseMarking.fourTimes, highlight: \.phraseMarking.highlightFourTimes, style: $model.options.phraseMarking.styleFourTimes),
+                    CountRow(title: "Used twice", isOn: $model.options.phraseMarking.colorTwice, text: \.phraseMarking.twice, highlight: \.phraseMarking.highlightTwice, style: $model.options.phraseMarking.styleTwice, opacity: $model.options.phraseMarking.twiceOpacity),
+                    CountRow(title: "Used 3 times", isOn: $model.options.phraseMarking.colorThreeTimes, text: \.phraseMarking.threeTimes, highlight: \.phraseMarking.highlightThreeTimes, style: $model.options.phraseMarking.styleThreeTimes, opacity: $model.options.phraseMarking.threeTimesOpacity),
+                    CountRow(title: "Used 4 times", isOn: $model.options.phraseMarking.colorFourTimes, text: \.phraseMarking.fourTimes, highlight: \.phraseMarking.highlightFourTimes, style: $model.options.phraseMarking.styleFourTimes, opacity: $model.options.phraseMarking.fourTimesOpacity),
                 ],
                 note: "Phrases used only once, or five or more times, are left unmarked. Their underline is thick.",
                 markers: $model.options.phraseMarking.countMarkers, references: $model.options.phraseMarking.showReferences,
@@ -162,19 +162,20 @@ extension SettingsInspector {
         }
     }
 
-    /// One count's settings: its color switch, text and highlight colors, and style.
+    /// One count's settings: its color switch, text and highlight colors, style and highlight opacity.
     struct CountRow {
         let title: String
         let isOn: Binding<Bool>
         let text: WritableKeyPath<Options, NSColor>, highlight: WritableKeyPath<Options, NSColor>
         let style: Binding<CountStyle>
+        let opacity: Binding<Double>
     }
 
     /// The marking of words or of shared phrases: whether counts color the text or its background, a
-    /// row per count (color, style buttons), the highlight opacity, and one line of options
+    /// row per count (color, style buttons, opacity), the opacity controls, and one line of options
     /// (count numbers, other verses). Colors follow the master Colors switch and each row's checkbox.
     @ViewBuilder func countMarkingGroup(counted: String, colorStyle: Binding<ColorStyle>, opacity: Binding<Double>,
-                                                rows: [CountRow], note: String, markers: Binding<Bool>,
+                                                separate: Binding<Bool>, rows: [CountRow], note: String, markers: Binding<Bool>,
                                                 references: Binding<Bool>, onlyColored: Binding<Bool>) -> some View {
         let colorsOn = model.options.useColors
         let highlight = colorStyle.wrappedValue == .highlight
@@ -195,12 +196,14 @@ extension SettingsInspector {
             // group's underline, are in the rows' help rather than taking a line of their own.
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
                 ForEach(rows, id: \.title) { row in
-                    countRow(row, counted: counted, colorsOn: colorsOn, highlight: highlight)
+                    countRow(row, counted: counted, colorsOn: colorsOn, highlight: highlight, separateOpacity: highlight && separate.wrappedValue)
                 }
             }
             .help(note)
             if colorsOn && highlight {
-                opacityControl(opacity)
+                VStack(alignment: .leading, spacing: 4) {
+                    opacityControls(opacity: opacity, separate: separate, rows: rows)
+                }
             }
             countOptions(counted: counted, markers: markers, references: references, onlyColored: onlyColored)
         }
@@ -224,19 +227,29 @@ extension SettingsInspector {
         }
     }
 
-    /// One opacity for every highlight of the group (a lighter color makes one count paler).
-    func opacityControl(_ opacity: Binding<Double>) -> some View {
-        HStack {
-            Text("Opacity")
-            Slider(value: opacity, in: Options.highlightOpacityRange) { model.adjusting = $0 }.frame(width: 120)
-                .accessibilityLabel("Highlight opacity")
-            Text("\(Int((opacity.wrappedValue * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
+    /// One opacity for every highlight, or a checkbox to give each its own slider in its row.
+    @ViewBuilder func opacityControls(opacity: Binding<Double>, separate: Binding<Bool>, rows: [CountRow]) -> some View {
+        if !separate.wrappedValue {
+            HStack {
+                Text("Opacity")
+                Slider(value: opacity, in: Options.highlightOpacityRange) { model.adjusting = $0 }.frame(width: 120)
+                    .accessibilityLabel("Highlight opacity")
+                Text("\(Int((opacity.wrappedValue * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
+            }
+            .help("How strong every highlight is; lower lets more of the page show through.")
         }
-        .help("How strong every highlight is; lower lets more of the page show through. For one paler count, choose a lighter color for it.")
+        Toggle("Set each highlight's opacity separately", isOn: Binding(
+            get: { separate.wrappedValue },
+            set: { isSeparate in
+                // Each separate slider starts where the shared one was, so nothing changes until moved.
+                if isSeparate { for row in rows { row.opacity.wrappedValue = opacity.wrappedValue } }
+                separate.wrappedValue = isSeparate
+            }))
     }
 
-    /// A count's grid row: its name, its color checkbox and well (when colors are on) and its style buttons.
-    @ViewBuilder func countRow(_ row: CountRow, counted: String, colorsOn: Bool, highlight: Bool) -> some View {
+    /// A count's grid row: its name, its color checkbox and well (when colors are on) and its style
+    /// buttons; with separate highlight opacities, that count's opacity slider on a row below.
+    @ViewBuilder func countRow(_ row: CountRow, counted: String, colorsOn: Bool, highlight: Bool, separateOpacity: Bool) -> some View {
         GridRow {
             Text(row.title)
                 .accessibilityHidden(true)
@@ -244,6 +257,19 @@ extension SettingsInspector {
                 colorControls(row.title, isOn: row.isOn, color: highlight ? row.highlight : row.text, counted: counted)
             }
             styleButtons(row.title, style: row.style, counted: counted)
+        }
+        if colorsOn && separateOpacity {
+            GridRow {
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                HStack {
+                    Slider(value: row.opacity, in: Options.highlightOpacityRange) { model.adjusting = $0 }
+                        .accessibilityLabel("\(row.title) highlight opacity")
+                        .help("How strong the background for \(counted) \(row.title.lowercased()) is; lower lets more of the page show through.")
+                    Text("\(Int((row.opacity.wrappedValue * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
+                }
+                .gridCellColumns(2)
+                .disabled(!row.isOn.wrappedValue)
+            }
         }
     }
 

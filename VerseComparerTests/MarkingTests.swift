@@ -242,19 +242,23 @@ struct HighlightStyleTests {
         #expect(colored.firstIndex { $0.text == "In" }.map { colored[$0 + 1].background } == .some(nil), "text-color mode leaves spaces alone")
     }
 
-    @Test func oneOpacityCoversEveryHighlight() {
+    @Test func oneOpacityCoversEveryHighlightByDefault() {
         var options = Self.highlighted
+        #expect(!options.separateHighlightOpacities)
         options.highlightOpacity = 0.5
+        options.highlightTwiceOpacity = 0.9   // ignored until separate opacities are on
         let html = String(decoding: Documents(comparison: Self.comparison, options: options).html(), as: UTF8.self)
         #expect(html.contains("rgba(166,211,255,0.50)") && html.contains("rgba(182,235,165,0.50)") && html.contains("rgba(255,179,203,0.50)"))
     }
 
     @Test func highlightOpacityAppliesToEachColor() {
         var options = Self.highlighted
-        options.highlightOpacity = 0.5
+        options.separateHighlightOpacities = true
+        options.highlightTwiceOpacity = 0.5
         let documents = Documents(comparison: Self.comparison, options: options)
         let html = String(decoding: documents.html(), as: UTF8.self)
         #expect(html.contains("background-color:rgba(182,235,165,0.50)\">beta"), "twice at half strength")
+        #expect(html.contains("background-color:#a6d3ff"), "once stays solid")
         // RTF can't store transparency, so it gets the color blended with white: 182 → 218.5, 235 → 245, 165 → 210.
         let rtf = String(decoding: documents.rtf(), as: UTF8.self)
         #expect(rtf.contains("\\red219\\green245\\blue210;") || rtf.contains("\\red218\\green245\\blue210;"))
@@ -274,26 +278,7 @@ struct HighlightStyleTests {
     @Test func settingsSavedBeforeHighlightingKeepTextColor() throws {
         let options = try #require(Options.decodingWithDefaults(from: Data(#"{"pdfSize": 14}"#.utf8)))
         #expect(options.colorStyle == .text)
-        #expect(options.highlightOpacity == 1)
-    }
-
-    /// Settings saved when each count could have its own opacity keep their look on white: each count's
-    /// opacity goes into its color, and the shared opacity becomes solid.
-    @Test func separateOpacitiesSavedEarlierBecomeLighterColors() throws {
-        let saved = #"{"separateHighlightOpacities": true, "highlightOpacity": 0.8, "highlightTwice": [0.5, 1, 0], "highlightTwiceOpacity": 0.5, "#
-            + #""highlightOnceOpacity": 1, "phraseMarking": {"separateOpacities": true, "opacity": 0.3, "highlightFourTimes": [0, 0, 1], "fourTimesOpacity": 0.25}}"#
-        let options = try #require(Options.decodingWithDefaults(from: Data(saved.utf8)))
-        #expect(options.highlightOpacity == 1)
-        let twice = try #require(options.highlightTwice.usingColorSpace(.sRGB))
-        #expect(abs(twice.redComponent - 0.75) < 0.001 && abs(twice.greenComponent - 1) < 0.001 && abs(twice.blueComponent - 0.5) < 0.001)
-        #expect(options.highlightOnce == Options().highlightOnce, "a solid count keeps its color")
-        #expect(options.phraseMarking.opacity == 1)
-        let four = try #require(options.phraseMarking.highlightFourTimes.usingColorSpace(.sRGB))
-        #expect(abs(four.redComponent - 0.75) < 0.001 && abs(four.blueComponent - 1) < 0.001)
-
-        // One shared opacity (the switch off) is kept as it was.
-        let shared = try #require(Options.decodingWithDefaults(from: Data(#"{"highlightOpacity": 0.4, "highlightTwiceOpacity": 0.9}"#.utf8)))
-        #expect(shared.highlightOpacity == 0.4 && shared.highlightTwice == Options().highlightTwice)
+        #expect(options.highlightOpacity == 1 && !options.separateHighlightOpacities)
     }
 }
 

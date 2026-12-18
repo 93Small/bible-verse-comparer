@@ -74,15 +74,15 @@ struct MarkingKey: View {
         let label: String, number: Int, text: NSColor, highlight: NSColor, opacity: Double, on: Bool, style: CountStyle
     }
     private var wordCounts: [KeyCount] {
-        [KeyCount(label: "once", number: 1, text: options.blue, highlight: options.highlightOnce, opacity: options.highlightOpacity, on: options.colorOnce, style: options.styleOnce),
-         KeyCount(label: "twice", number: 2, text: options.green, highlight: options.highlightTwice, opacity: options.highlightOpacity, on: options.colorTwice, style: options.styleTwice),
-         KeyCount(label: "three times", number: 3, text: options.red, highlight: options.highlightThreeTimes, opacity: options.highlightOpacity, on: options.colorThreeTimes, style: options.styleThreeTimes)]
+        [KeyCount(label: "once", number: 1, text: options.blue, highlight: options.highlightOnce, opacity: options.opacity(separate: options.highlightOnceOpacity), on: options.colorOnce, style: options.styleOnce),
+         KeyCount(label: "twice", number: 2, text: options.green, highlight: options.highlightTwice, opacity: options.opacity(separate: options.highlightTwiceOpacity), on: options.colorTwice, style: options.styleTwice),
+         KeyCount(label: "three times", number: 3, text: options.red, highlight: options.highlightThreeTimes, opacity: options.opacity(separate: options.highlightThreeTimesOpacity), on: options.colorThreeTimes, style: options.styleThreeTimes)]
     }
     private var phraseCounts: [KeyCount] {
         let p = options.phraseMarking
-        return [KeyCount(label: "twice", number: 2, text: p.twice, highlight: p.highlightTwice, opacity: p.opacity, on: p.colorTwice, style: p.styleTwice),
-                KeyCount(label: "three times", number: 3, text: p.threeTimes, highlight: p.highlightThreeTimes, opacity: p.opacity, on: p.colorThreeTimes, style: p.styleThreeTimes),
-                KeyCount(label: "four times", number: 4, text: p.fourTimes, highlight: p.highlightFourTimes, opacity: p.opacity, on: p.colorFourTimes, style: p.styleFourTimes)]
+        return [KeyCount(label: "twice", number: 2, text: p.twice, highlight: p.highlightTwice, opacity: p.opacity(separate: p.twiceOpacity), on: p.colorTwice, style: p.styleTwice),
+                KeyCount(label: "three times", number: 3, text: p.threeTimes, highlight: p.highlightThreeTimes, opacity: p.opacity(separate: p.threeTimesOpacity), on: p.colorThreeTimes, style: p.styleThreeTimes),
+                KeyCount(label: "four times", number: 4, text: p.fourTimes, highlight: p.highlightFourTimes, opacity: p.opacity(separate: p.fourTimesOpacity), on: p.colorFourTimes, style: p.styleFourTimes)]
     }
 
     var body: some View {

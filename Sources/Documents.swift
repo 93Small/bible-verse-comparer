@@ -198,12 +198,12 @@ struct Documents {
         var highlight = [NSColor?](repeating: nil, count: RunColor.allCases.count)
         func set(_ slot: RunColor, _ color: NSColor, _ behind: NSColor?) { text[slot.rawValue] = color; highlight[slot.rawValue] = behind }
         set(.darkGray, .darkGray, nil)
-        set(.blue, options.blue, faded(options.highlightOnce, options.highlightOpacity))
-        set(.green, options.green, faded(options.highlightTwice, options.highlightOpacity))
-        set(.red, options.red, faded(options.highlightThreeTimes, options.highlightOpacity))
-        set(.phraseTwice, phrase.twice, faded(phrase.highlightTwice, phrase.opacity))
-        set(.phraseThreeTimes, phrase.threeTimes, faded(phrase.highlightThreeTimes, phrase.opacity))
-        set(.phraseFourTimes, phrase.fourTimes, faded(phrase.highlightFourTimes, phrase.opacity))
+        set(.blue, options.blue, faded(options.highlightOnce, options.opacity(separate: options.highlightOnceOpacity)))
+        set(.green, options.green, faded(options.highlightTwice, options.opacity(separate: options.highlightTwiceOpacity)))
+        set(.red, options.red, faded(options.highlightThreeTimes, options.opacity(separate: options.highlightThreeTimesOpacity)))
+        set(.phraseTwice, phrase.twice, faded(phrase.highlightTwice, phrase.opacity(separate: phrase.twiceOpacity)))
+        set(.phraseThreeTimes, phrase.threeTimes, faded(phrase.highlightThreeTimes, phrase.opacity(separate: phrase.threeTimesOpacity)))
+        set(.phraseFourTimes, phrase.fourTimes, faded(phrase.highlightFourTimes, phrase.opacity(separate: phrase.fourTimesOpacity)))
         set(.uniqueBeginning, options.uniqueBeginning.color, options.uniqueBeginning.color)
         set(.uniqueEnding, options.effectiveUniqueEnding.color, options.effectiveUniqueEnding.color)
         listColorsText = options.wordLists.indices.map { options.colorsText(ofList: $0) }
