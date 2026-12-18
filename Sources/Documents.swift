@@ -167,6 +167,8 @@ struct Documents {
     /// Writes only the first this many verses (or flash cards): a quick first draw of a long list's
     /// preview, shown while the whole document renders. Nil writes them all.
     var verseLimit: Int?
+    /// Also records the PDF's pages as SVG (`PDFResult.svgPages`), for SVG export.
+    var recordsSVG = false
     /// The verses the Verses output writes.
     var outputVerses: Range<Int> {
         guard let verseLimit else { return comparison.shown }

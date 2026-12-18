@@ -283,7 +283,7 @@ extension Documents {
         }
         return output
     }
-    struct PDFResult { let data: Data; let overflowing: [String]; var anchors = [Int: PDFAnchor]() }
+    struct PDFResult { let data: Data; let overflowing: [String]; var anchors = [Int: PDFAnchor](); var svgPages = [String]() }
     /// What goes on which page; PDFRenderer does the measuring, line breaking, fitting and drawing.
     func pdf() throws -> PDFResult {
         let renderer = try PDFRenderer(self)
@@ -324,18 +324,22 @@ extension Documents {
             }
         }
         renderer.close()
-        return PDFResult(data: renderer.data as Data, overflowing: renderer.overflow, anchors: renderer.anchors)
+        return PDFResult(data: renderer.data as Data, overflowing: renderer.overflow, anchors: renderer.anchors, svgPages: renderer.svgPages)
     }
 
     /// The concordance as a PDF, using the PDF page size and text size. It's a running list, so flash-card
     /// layout never applies and long reference lists simply continue onto the next page.
-    func concordancePDF() throws -> Data {
+    func concordancePDF() throws -> Data { try concordancePages().data }
+
+    /// The concordance's pages: the PDF, and the SVG pages when `recordsSVG` is on.
+    func concordancePages() throws -> PDFResult {
         var settings = options
         settings.flashcards = false
         settings.allowBreaks = true
         settings.pdfLinks = false
         var documents = Documents(comparison: comparison, options: settings)
         documents.backgroundStore = backgroundStore
+        documents.recordsSVG = recordsSVG
         let concordance = concordance()
         let size = settings.pdfSize
         let renderer = try PDFRenderer(documents)
@@ -352,6 +356,6 @@ extension Documents {
             }
         }
         renderer.close()
-        return renderer.data as Data
+        return PDFResult(data: renderer.data as Data, overflowing: [], svgPages: renderer.svgPages)
     }
 }

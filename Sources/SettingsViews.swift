@@ -678,7 +678,7 @@ struct ReferenceOptionsButton: View {
                     case .html: Toggle("Make cross-references clickable", isOn: $model.options.htmlLinks)
                     case .pdf: Toggle("Make cross-references clickable", isOn: $model.options.pdfLinks)
                     case .rtf: Toggle("Make cross-references clickable", isOn: $model.options.rtfLinks)
-                    case .anki, .csv, .png: EmptyView()
+                    case .anki, .csv, .png, .svg: EmptyView()
                     }
                 }
                 .padding()

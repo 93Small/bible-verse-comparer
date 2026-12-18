@@ -47,6 +47,10 @@ final class PDFRenderer {
     /// Each side's outline: flash-card backs can have their own (or none); every other page is a front.
     private typealias Outline = (spread: CGFloat, blur: CGFloat, opacity: CGFloat, colors: [CGColor], rings: Int)
     private let frontOutline: Outline?, backOutline: Outline?
+    /// The same pages as SVG, when the documents ask for them (SVG export).
+    private let svg: SVGPages?
+    /// The SVG pages drawn, once the renderer is closed (empty unless the documents record SVG).
+    var svgPages: [String] { svg?.pages ?? [] }
 
     init(_ documents: Documents) throws {
         let options = documents.options, size = options.pageSize
@@ -82,6 +86,7 @@ final class PDFRenderer {
         margin = min(54, size.width * 0.1, size.height * 0.1)
         available = size.width - margin * 2
         self.context = context
+        svg = documents.recordsSVG ? SVGPages(size: size) : nil
     }
 
     /// Finishes the PDF; safe to call more than once (pdf() also calls it on errors).
@@ -89,6 +94,7 @@ final class PDFRenderer {
         guard !closed else { return }
         if pageOpen { context.endPDFPage(); pageOpen = false }
         context.closePDF()
+        svg?.finishPage()
         closed = true
     }
 
@@ -125,7 +131,9 @@ final class PDFRenderer {
             for part in line {
                 if let highlight = documents.background(for: part.run) {
                     context.setFillColor(highlight.cgColor)
-                    context.fill(CGRect(x: x, y: baseline - CGFloat(pointSize) * 0.28, width: part.width, height: CGFloat(pointSize) * 1.18))
+                    let band = CGRect(x: x, y: baseline - CGFloat(pointSize) * 0.28, width: part.width, height: CGFloat(pointSize) * 1.18)
+                    context.fill(band)
+                    svg?.fill(band, color: highlight)
                 }
                 if options.pdfLinks, let target = part.run.target {
                     context.setDestination(Self.destinationName(target), for: CGRect(x: x, y: baseline - CGFloat(pointSize) / 4 - 2, width: part.width, height: CGFloat(pointSize)))
@@ -157,6 +165,7 @@ final class PDFRenderer {
             for piece in pieces {
                 context.textPosition = piece.origin
                 CTLineDraw(CTLineCreateWithAttributedString(piece.text as CFAttributedString), context)
+                svg?.text(piece.text, at: piece.origin)
             }
             baseline -= lineHeight
         }
@@ -208,11 +217,19 @@ final class PDFRenderer {
         CTLineDraw(border(width, outlineColor), context)
         context.endTransparencyLayer()
         context.restoreGState()
+        if let svg {
+            let rings = outline.blur > 0 ? stride(from: outline.rings, through: 1, by: -1).map { ring in
+                (width: width + 2 * outline.blur * SoftnessRings.reach * CGFloat(ring) / CGFloat(outline.rings),
+                 alpha: 1 - pow(1 - SoftnessRings.buildUp, 1 / CGFloat(outline.rings)))
+            } : []
+            svg.outline(text, at: origin, width: width, pointSize: pointSize, color: outlineColor, opacity: outline.opacity, rings: rings)
+        }
     }
 
     private func newPage(_ side: Side) {
         if pageOpen { context.endPDFPage() }
         context.beginPDFPage(nil)
+        svg?.newPage()
         pageCount += 1
         // The background goes down first, so the text is drawn on top of it.
         (side == .back ? backBackground : frontBackground)?.draw(in: context, page: size, fit: options.backgroundFit)
@@ -396,7 +413,7 @@ enum PNGPages {
 
     /// The images' file names, in page order and sorting in that order: "Name 01.png"…, or for flash
     /// cards (a front and a back page each) "Name 01 front.png", "Name 01 back.png"…
-    static func fileNames(_ name: String, count: Int, flashcards: Bool) -> [String] {
+    static func fileNames(_ name: String, count: Int, flashcards: Bool, ext: String = "png") -> [String] {
         let numbered = flashcards ? (count + 1) / 2 : count
         let digits = max(2, String(numbered).count)
         func padded(_ number: Int) -> String {
@@ -404,15 +421,181 @@ enum PNGPages {
             return String(repeating: "0", count: max(0, digits - text.count)) + text
         }
         return (0..<count).map { index in
-            flashcards ? "\(name) \(padded(index / 2 + 1)) \(index % 2 == 0 ? "front" : "back").png" : "\(name) \(padded(index + 1)).png"
+            flashcards ? "\(name) \(padded(index / 2 + 1)) \(index % 2 == 0 ? "front" : "back").\(ext)" : "\(name) \(padded(index + 1)).\(ext)"
         }
     }
 
-    /// Writes the images into a folder at `folder` (made if needed; same-named images are replaced).
-    static func write(_ images: [Data], named name: String, flashcards: Bool, to folder: URL) throws {
+    /// Writes the images (PNG, or SVG with `ext` "svg") into a folder at `folder` (made if needed; same-named images are replaced).
+    static func write(_ images: [Data], named name: String, flashcards: Bool, ext: String = "png", to folder: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for (image, file) in zip(images, fileNames(name, count: images.count, flashcards: flashcards)) {
+        for (image, file) in zip(images, fileNames(name, count: images.count, flashcards: flashcards, ext: ext)) {
             try image.write(to: folder.appendingPathComponent(file), options: .atomic)
         }
+    }
+}
+
+/// SVG pages recorded alongside a PDF's, drawn the same way: one SVG per page (or card side), with
+/// nothing behind the text, so it's transparent. The letters are traced as shapes, so the pages look
+/// the same in GIMP, Photoshop, Canva and browsers without needing the fonts.
+final class SVGPages {
+    private let size: CGSize
+    private(set) var pages = [String]()
+    private var body = ""
+    private var open = false
+    /// Each letter's shape, traced once per font and size: words repeat throughout a document.
+    private struct GlyphKey: Hashable { let font: String, size: CGFloat, glyph: CGGlyph }
+    private var glyphPaths = [GlyphKey: CGPath]()
+
+    init(size: CGSize) { self.size = size }
+
+    func newPage() {
+        finishPage()
+        body = ""
+        open = true
+    }
+
+    /// Ends the page being drawn, if there is one.
+    func finishPage() {
+        guard open else { return }
+        open = false
+        let width = Self.number(size.width), height = Self.number(size.height)
+        pages.append("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="\(width)pt" height="\(height)pt" viewBox="0 0 \(width) \(height)">
+        \(body)</svg>
+
+        """)
+    }
+
+    /// A filled rectangle (a highlight), in PDF coordinates (from the bottom left).
+    func fill(_ rect: CGRect, color: NSColor) {
+        guard let paint = Self.paint(color) else { return }
+        body += "<rect x=\"\(Self.number(rect.minX))\" y=\"\(Self.number(size.height - rect.maxY))\" width=\"\(Self.number(rect.width))\" height=\"\(Self.number(rect.height))\" fill=\"\(paint.color)\"\(Self.opacity("fill-opacity", paint.alpha))/>\n"
+    }
+
+    /// Text as CTLineDraw draws it with its baseline starting at `origin`: each run's letters filled in
+    /// its color, and its underline.
+    func text(_ text: NSAttributedString, at origin: CGPoint) {
+        for run in Self.runs(text) {
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            let color = (attributes[NSAttributedString.Key.foregroundColor] as? NSColor) ?? .black
+            guard let paint = Self.paint(color) else { continue }
+            let shapes = path(run, at: origin)
+            if !shapes.isEmpty {
+                body += "<path d=\"\(shapes)\" fill=\"\(paint.color)\"\(Self.opacity("fill-opacity", paint.alpha))/>\n"
+            }
+            if let style = attributes[NSAttributedString.Key.underlineStyle] as? Int, style != 0 {
+                underline(run, style: style, at: origin, paint: paint)
+            }
+        }
+    }
+
+    /// A text outline: the letters filled and traced with a border `width` wide (at `pointSize`; letters
+    /// of other sizes get a border in proportion, as Core Text draws it) in `color`. `rings` are its soft
+    /// edge, widest first, each fainter; all of it is grouped at `opacity`, so overlaps stay even.
+    func outline(_ text: NSAttributedString, at origin: CGPoint, width: CGFloat, pointSize: CGFloat, color: CGColor, opacity: CGFloat, rings: [(width: CGFloat, alpha: CGFloat)]) {
+        guard let paint = Self.paint(NSColor(cgColor: color) ?? .white) else { return }
+        let runs = Self.runs(text).map { run in
+            let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+            return (shapes: path(run, at: origin), scale: CTFontGetSize(font) / pointSize)
+        }.filter { !$0.shapes.isEmpty }
+        guard !runs.isEmpty else { return }
+        body += "<g\(Self.opacity("opacity", opacity)) fill=\"\(paint.color)\" stroke=\"\(paint.color)\" stroke-linejoin=\"round\" stroke-linecap=\"round\">\n"
+        for ring in rings + [(width, 1)] {
+            let alpha = Self.opacity("fill-opacity", ring.alpha) + Self.opacity("stroke-opacity", ring.alpha)
+            for run in runs {
+                body += "<path d=\"\(run.shapes)\" stroke-width=\"\(Self.number(ring.width * run.scale))\"\(alpha)/>\n"
+            }
+        }
+        body += "</g>\n"
+    }
+
+    private static func runs(_ text: NSAttributedString) -> [CTRun] {
+        CTLineGetGlyphRuns(CTLineCreateWithAttributedString(text as CFAttributedString)) as? [CTRun] ?? []
+    }
+
+    /// The run's letters as SVG path data, in SVG coordinates (from the top left).
+    private func path(_ run: CTRun, at origin: CGPoint) -> String {
+        let count = CTRunGetGlyphCount(run)
+        guard count > 0 else { return "" }
+        let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+        let name = CTFontCopyPostScriptName(font) as String, fontSize = CTFontGetSize(font)
+        var glyphs = [CGGlyph](repeating: 0, count: count), positions = [CGPoint](repeating: .zero, count: count)
+        CTRunGetGlyphs(run, CFRange(location: 0, length: 0), &glyphs)
+        CTRunGetPositions(run, CFRange(location: 0, length: 0), &positions)
+        var data = ""
+        for (glyph, position) in zip(glyphs, positions) {
+            let key = GlyphKey(font: name, size: fontSize, glyph: glyph)
+            let shape: CGPath
+            if let known = glyphPaths[key] {
+                shape = known
+            } else {
+                shape = CTFontCreatePathForGlyph(font, glyph, nil) ?? CGMutablePath()
+                glyphPaths[key] = shape
+            }
+            guard !shape.isEmpty else { continue }
+            // Placed at its position on the baseline, and turned upright for SVG's downward y.
+            let x = origin.x + position.x, y = size.height - (origin.y + position.y)
+            shape.applyWithBlock { pointer in
+                let element = pointer.pointee
+                func point(_ index: Int) -> String {
+                    let p = element.points[index]
+                    return Self.number(x + p.x) + " " + Self.number(y - p.y)
+                }
+                switch element.type {
+                case .moveToPoint: data += "M" + point(0)
+                case .addLineToPoint: data += "L" + point(0)
+                case .addQuadCurveToPoint: data += "Q" + point(0) + " " + point(1)
+                case .addCurveToPoint: data += "C" + point(0) + " " + point(1) + " " + point(2)
+                case .closeSubpath: data += "Z"
+                @unknown default: break
+                }
+            }
+        }
+        return data
+    }
+
+    /// A run's underline, as Core Text draws it: on the baseline's underline position, in the text's color.
+    private func underline(_ run: CTRun, style: Int, at origin: CGPoint, paint: (color: String, alpha: CGFloat)) {
+        let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+        var start = CGPoint.zero
+        CTRunGetPositions(run, CFRange(location: 0, length: 1), &start)
+        let width = CGFloat(CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), nil, nil, nil))
+        let thickness = max(0.5, CTFontGetUnderlineThickness(font))
+        let position = origin.y + CTFontGetUnderlinePosition(font)
+        let style = NSUnderlineStyle(rawValue: style)
+        let lines: [CGRect]
+        if style.contains(.double) {
+            lines = [CGRect(x: 0, y: position - thickness / 2, width: width, height: thickness),
+                     CGRect(x: 0, y: position - thickness * 2.5, width: width, height: thickness)]
+        } else {
+            let height = style.contains(.thick) ? thickness * 2 : thickness
+            lines = [CGRect(x: 0, y: position - height / 2, width: width, height: height)]
+        }
+        for line in lines {
+            body += "<rect x=\"\(Self.number(origin.x + start.x))\" y=\"\(Self.number(size.height - line.maxY))\" width=\"\(Self.number(line.width))\" height=\"\(Self.number(line.height))\" fill=\"\(paint.color)\"\(Self.opacity("fill-opacity", paint.alpha))/>\n"
+        }
+    }
+
+    /// A color as SVG takes it (sRGB "#rrggbb") and its opacity; nil when it's fully transparent.
+    private static func paint(_ color: NSColor) -> (color: String, alpha: CGFloat)? {
+        guard let srgb = color.usingColorSpace(.sRGB), srgb.alphaComponent > 0 else { return nil }
+        func byte(_ value: CGFloat) -> Int { Int((min(max(value, 0), 1) * 255).rounded()) }
+        return (String(format: "#%02x%02x%02x", byte(srgb.redComponent), byte(srgb.greenComponent), byte(srgb.blueComponent)), srgb.alphaComponent)
+    }
+
+    /// An opacity attribute, left out when solid.
+    private static func opacity(_ name: String, _ value: CGFloat) -> String {
+        value >= 1 ? "" : " \(name)=\"\(number(max(0, value), places: 3))\""
+    }
+
+    /// A coordinate rounded to hundredths of a point, without trailing zeros.
+    static func number(_ value: CGFloat, places: Int = 2) -> String {
+        let scale = places == 3 ? 1000.0 : 100.0
+        let rounded = (Double(value) * scale).rounded() / scale
+        if rounded == rounded.rounded() { return String(Int(rounded)) }
+        var text = String(format: places == 3 ? "%.3f" : "%.2f", rounded)
+        while text.hasSuffix("0") { text.removeLast() }
+        return text
     }
 }

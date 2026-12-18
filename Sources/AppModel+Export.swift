@@ -13,7 +13,8 @@ extension AppModel {
         let slot = Slot(content: selectedContent, format: selected)
         let key = RenderKey(comparison: comparisonID, options: options, slot: slot)
         let cached = cachedPreviews[slot]
-        let cachedData = cached?.key == key ? cached?.output.exportData : nil
+        // SVG pages are drawn again, since the preview's PDF doesn't hold them.
+        let cachedData = cached?.key == key && selected != .svg ? cached?.output.exportData : nil
         let cachedOverflow = cached?.key == key ? cached?.output.overflowing ?? [] : []
         let name = filename.trimmingCharacters(in: .whitespacesAndNewlines)
         let deckName = name.isEmpty ? Self.defaultFilename : name
@@ -21,11 +22,11 @@ extension AppModel {
         // A word index is named after its title: "… Word Index" or "… Phrase Index".
         let indexSuffix = comparison.unit != .words && options.concordanceOfPhrases ? " Phrase Index" : " Word Index"
         let baseName = selectedContent == .concordance ? deckName + indexSuffix : deckName
-        if selected == .png {
+        if selected.isPageImages {
             // A folder of images, one per page (or card side), named after it.
             panel.nameFieldStringValue = baseName
             panel.allowedContentTypes = [.folder]
-            panel.message = "The pages are saved as PNG images with a transparent background, in a new folder with this name."
+            panel.message = "The pages are saved as \(selected.rawValue) images with a transparent background, in a new folder with this name."
         } else {
             panel.nameFieldStringValue = baseName + "." + selected.ext
             panel.allowedContentTypes = [UTType(filenameExtension: selected.ext) ?? .data]
@@ -42,31 +43,34 @@ extension AppModel {
             let result = await Task.detached(priority: .userInitiated) {
                 PerformanceTrace.measure("Export") { Result { () throws -> (overflow: [String], images: Int) in
                     let data: Data
-                    var overflow = [String]()
+                    var overflow = [String](), svgPages = [String]()
                     if let cachedData {
                         data = cachedData
                         overflow = cachedOverflow
                     } else {
-                        var documents = Documents(comparison: comparison, options: selected == .png ? options.transparent : options)
+                        var documents = Documents(comparison: comparison, options: selected.isPageImages ? options.transparent : options)
                         documents.backgroundStore = store
+                        documents.recordsSVG = selected == .svg
                         documents.useMarkingCache(cache)
                         if selectedContent == .verses { documents.prepareMarking() }
                         switch (selectedContent, selected) {
                         case (.verses, .html): data = documents.html()
                         case (.verses, .rtf): data = documents.rtf()
-                        case (.verses, .pdf), (.flashcards, .pdf), (.verses, .png), (.flashcards, .png): let pdf = try documents.pdf(); data = pdf.data; overflow = pdf.overflowing
+                        case (.verses, .pdf), (.flashcards, .pdf), (.verses, .png), (.flashcards, .png), (.verses, .svg), (.flashcards, .svg):
+                            let pdf = try documents.pdf(); data = pdf.data; overflow = pdf.overflowing; svgPages = pdf.svgPages
                         case (.flashcards, .anki): data = try Anki.package(documents, deckName: deckName)
                         case (.concordance, .html): data = documents.concordanceHTML()
                         case (.concordance, .rtf): data = try documents.concordanceRTF()
-                        case (.concordance, .pdf), (.concordance, .png): data = try documents.concordancePDF()
+                        case (.concordance, .pdf), (.concordance, .png), (.concordance, .svg):
+                            let pages = try documents.concordancePages(); data = pages.data; svgPages = pages.svgPages
                         case (.concordance, .csv): data = documents.concordanceCSV()
                         case (.verses, .csv), (.verses, .anki), (.flashcards, .html), (.flashcards, .rtf), (.flashcards, .csv), (.concordance, .anki): throw AppFailure("\(selectedContent.rawValue) can't be exported as \(selected.rawValue).")
                         }
                     }
-                    if selected == .png {
-                        // The PNG pages are drawn from the transparent PDF.
-                        let images = try PNGPages.images(fromPDF: data)
-                        try PNGPages.write(images, named: url.lastPathComponent, flashcards: selectedContent == .flashcards, to: url)
+                    if selected.isPageImages {
+                        // PNG pages are drawn from the transparent PDF; SVG pages were drawn alongside it.
+                        let images = selected == .svg ? svgPages.map { Data($0.utf8) } : try PNGPages.images(fromPDF: data)
+                        try PNGPages.write(images, named: url.lastPathComponent, flashcards: selectedContent == .flashcards, ext: selected.ext, to: url)
                         return (overflow, images.count)
                     }
                     try data.write(to: url, options: .atomic)
@@ -77,7 +81,7 @@ extension AppModel {
             switch result {
             case .success(let (overflow, images)):
                 warnings = overflow
-                status = images > 0 ? "Saved \(images == 1 ? "1 PNG image" : "\(images) PNG images") in “\(url.lastPathComponent)”" : "Saved \(url.lastPathComponent)"
+                status = images > 0 ? "Saved \(images == 1 ? "1 \(selected.rawValue) image" : "\(images) \(selected.rawValue) images") in “\(url.lastPathComponent)”" : "Saved \(url.lastPathComponent)"
             case .failure(let error):
                 self.error = error.localizedDescription
                 status = "Export failed. Adjust settings and retry."
