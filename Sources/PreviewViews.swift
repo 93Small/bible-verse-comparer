@@ -391,7 +391,8 @@ struct PreviewPane: View {
             // In a word index, a clicked reference opens its verse among the verses.
             let openVerse: ((Int) -> Void)? = model.content == .concordance ? { [model] index in model.openVerseFromIndex(index) } : nil
             switch model.format {
-            case .pdf: PDFPreview(data: model.pdfData, content: model.content.rawValue, zoom: zoom, anchors: model.pdfAnchors, request: request, report: report, study: study)
+            // PNG images are drawn from the same pages, so they're previewed as them.
+            case .pdf, .png: PDFPreview(data: model.pdfData, content: model.content.rawValue, zoom: zoom, anchors: model.pdfAnchors, request: request, report: report, study: study)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The CSV concordance is previewed as its text.
             case .rtf, .csv: RichPreview(text: model.richText, zoom: zoom, request: request, report: report, study: study, openVerse: openVerse)

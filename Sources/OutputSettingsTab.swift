@@ -19,11 +19,17 @@ extension SettingsInspector {
             }
             .settingsAnchor(.flashcards, highlighted: highlighted)
         }
-        if model.format == .pdf {
+        if model.format.isPaged {
             Divider()
             SettingsSection("Page design", isExpanded: $pageDesignOpen) {
                 VStack(alignment: .leading, spacing: 7) {
-                    backgroundControls
+                    if model.format == .pdf {
+                        backgroundControls
+                    } else {
+                        Label("PNG images have a transparent background, so a background image isn't used. The text outline can keep the words readable on whatever you place them over.", systemImage: "checkerboard.rectangle")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     textOutlineControls
                 }
             }
@@ -42,7 +48,8 @@ extension SettingsInspector {
 
     var formatSummary: String {
         var parts = model.format == .anki ? [model.filename, model.format.rawValue] : [model.format.rawValue]
-        if model.format == .pdf { parts.append(model.options.usesCustomPage ? "Custom page" : "Letter") }
+        if model.format.isPaged { parts.append(model.options.usesCustomPage ? "Custom page" : "Letter") }
+        if model.format == .png { parts.append("transparent") }
         return parts.joined(separator: " · ")
     }
 
@@ -56,7 +63,12 @@ extension SettingsInspector {
             case .html: sizeControl("Text size", value: $model.options.htmlSize)
             case .csv: Text(model.options.concordanceOfPhrases ? "A spreadsheet of the phrases, their counts and their verses, for Excel or Numbers." : "A spreadsheet of every word, its count and its verses, for Excel or Numbers.")
                 .font(.caption).foregroundStyle(.secondary)
-            case .pdf:
+            case .pdf, .png:
+                if model.format == .png {
+                    Text("Each \(makingCards ? "card side" : "page") is saved as a PNG image (300 pixels per inch) with a transparent background, in a folder, for GIMP, Photoshop, Canva and other image tools. The layout follows these page settings.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !makingCards {
                     sizeControl("Text size", value: $model.options.pdfSize)
                 }
@@ -111,7 +123,7 @@ extension SettingsInspector {
                         .help("The title at the top of the \(makingCards ? "title card" : "title page").")
                 }
             }
-            if model.format == .pdf {
+            if model.format.isPaged {
                 PDFFontPicker(font: $model.options.pdfFont)
                 Picker("Page size", selection: customPageBinding) {
                     Text("Letter").tag(false)

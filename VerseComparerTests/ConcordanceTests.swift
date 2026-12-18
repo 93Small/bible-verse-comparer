@@ -136,9 +136,9 @@ struct ConcordanceAppTests {
     }
 
     @Test func formatsDependOnContent() {
-        #expect(ExportContent.verses.formats == [.html, .pdf, .rtf])
-        #expect(ExportContent.flashcards.formats == [.pdf, .anki])
-        #expect(ExportContent.concordance.formats == [.html, .pdf, .rtf, .csv])
+        #expect(ExportContent.verses.formats == [.html, .pdf, .rtf, .png])
+        #expect(ExportContent.flashcards.formats == [.pdf, .anki, .png])
+        #expect(ExportContent.concordance.formats == [.html, .pdf, .rtf, .csv, .png])
     }
 
     @Test func switchingContentKeepsOrReplacesTheFormat() async throws {

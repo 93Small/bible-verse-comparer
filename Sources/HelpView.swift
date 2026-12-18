@@ -59,7 +59,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Printing and exporting", symbol: "printer", paragraphs: [
             "File → Print… (⌘P) prints what's shown, laid out as its PDF. In the print dialog, the PDF menu also saves it as a PDF or opens it in Preview.",
-            "Export (⌘E) saves the preview as HTML, PDF, RTF, an Anki deck or CSV, depending on what's shown. Choose the format in the toolbar.",
+            "Export (⌘E) saves the preview as HTML, PDF, RTF, an Anki deck, CSV or PNG, depending on what's shown. Choose the format in the toolbar. PNG saves each page or card side as an image with a transparent background, in a folder, for GIMP, Photoshop, Canva and other image tools.",
             "Turn on “Title page with a key” in the Export settings to start with a page of its own: your title, the verses covered, and a key to what every color, underline and reference means. Flash cards get a title card instead, with the key on its back.",
         ]),
         Topic(title: "Keyboard shortcuts", symbol: "keyboard", paragraphs: [

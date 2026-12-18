@@ -1221,6 +1221,13 @@ struct Options: Equatable, Codable {
         sameOutlineBothSides = false
     }
     var usesCustomPage: Bool { flashcards ? flashcardCustomPage : customPage }
+    /// These settings for PNG pages: the same layout with nothing behind the text, so the page is transparent.
+    var transparent: Options {
+        var options = self
+        options.backgroundImage = nil
+        options.backBackgroundImage = nil
+        return options
+    }
     var pageSize: CGSize { usesCustomPage ? CGSize(width: width * 72, height: height * 72) : CGSize(width: 612, height: 792) }
 }
 extension Options {

@@ -1,5 +1,7 @@
 import AppKit
 import CoreText
+import ImageIO
+import UniformTypeIdentifiers
 
 /// A text outline's soft edge, drawn as shapes: rings of fading color, each the letters' own outline drawn
 /// wider. How strong they build up to next to the solid outline (60%), how far they reach for each point
@@ -347,5 +349,70 @@ final class PDFRenderer {
             throw AppFailure("\(reference) does not fit on one flash card even when scaled to 4 points. Increase the page size.")
         }
         return (lines, minimum)
+    }
+}
+
+/// PNG images of a PDF's pages with a transparent background (the pages have no fill of their own), which
+/// GIMP, Photoshop, Canva and other image tools open as transparent.
+enum PNGPages {
+    /// 300 pixels per inch: print quality, and sharp when scaled down in a design.
+    static let pixelsPerInch: CGFloat = 300
+
+    /// One PNG per page, in order.
+    static func images(fromPDF data: Data, pixelsPerInch: CGFloat = pixelsPerInch) throws -> [Data] {
+        guard let provider = CGDataProvider(data: data as CFData), let document = CGPDFDocument(provider), document.numberOfPages > 0 else {
+            throw AppFailure("The pages couldn't be prepared as images.")
+        }
+        let scale = pixelsPerInch / 72
+        return try (1...document.numberOfPages).map { number in
+            try Task.checkCancellation()
+            guard let page = document.page(at: number) else { throw AppFailure("Page \(number) couldn't be drawn.") }
+            let box = page.getBoxRect(.mediaBox)
+            let width = Int((box.width * scale).rounded()), height = Int((box.height * scale).rounded())
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                throw AppFailure("There isn't enough memory to draw page \(number) as an image.")
+            }
+            // A new bitmap is fully transparent; only the text, highlights and outlines are drawn on it.
+            context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+            context.interpolationQuality = .high
+            context.setShouldAntialias(true)
+            context.setAllowsFontSmoothing(false)   // smoothing assumes an opaque background behind the text
+            context.scaleBy(x: scale, y: scale)
+            context.translateBy(x: -box.minX, y: -box.minY)
+            context.drawPDFPage(page)
+            guard let image = context.makeImage() else { throw AppFailure("Page \(number) couldn't be drawn.") }
+            let output = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else {
+                throw AppFailure("PNG images can't be made on this Mac.")
+            }
+            // The resolution is recorded too, so the image opens at the page's size in print-aware apps.
+            CGImageDestinationAddImage(destination, image, [kCGImagePropertyDPIWidth: pixelsPerInch, kCGImagePropertyDPIHeight: pixelsPerInch] as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else { throw AppFailure("Page \(number) couldn't be saved as PNG.") }
+            return output as Data
+        }
+    }
+
+    /// The images' file names, in page order and sorting in that order: "Name 01.png"…, or for flash
+    /// cards (a front and a back page each) "Name 01 front.png", "Name 01 back.png"…
+    static func fileNames(_ name: String, count: Int, flashcards: Bool) -> [String] {
+        let numbered = flashcards ? (count + 1) / 2 : count
+        let digits = max(2, String(numbered).count)
+        func padded(_ number: Int) -> String {
+            let text = String(number)
+            return String(repeating: "0", count: max(0, digits - text.count)) + text
+        }
+        return (0..<count).map { index in
+            flashcards ? "\(name) \(padded(index / 2 + 1)) \(index % 2 == 0 ? "front" : "back").png" : "\(name) \(padded(index + 1)).png"
+        }
+    }
+
+    /// Writes the images into a folder at `folder` (made if needed; same-named images are replaced).
+    static func write(_ images: [Data], named name: String, flashcards: Bool, to folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (image, file) in zip(images, fileNames(name, count: images.count, flashcards: flashcards)) {
+            try image.write(to: folder.appendingPathComponent(file), options: .atomic)
+        }
     }
 }

@@ -25,8 +25,13 @@ enum PerformanceTrace {
 
 enum ExportKind: String, CaseIterable, Identifiable {
     case html = "HTML", pdf = "PDF", rtf = "RTF", anki = "Anki deck", csv = "CSV"
+    /// PNG images of the PDF's pages (one per page or card side) with a transparent background, for
+    /// image editors and design tools such as GIMP, Photoshop and Canva.
+    case png = "PNG"
     var id: String { rawValue }
     var ext: String { self == .anki ? "apkg" : rawValue.lowercased() }
+    /// Laid out in pages, with the PDF settings (font, page size, text sizes, card layout).
+    var isPaged: Bool { self == .pdf || self == .png }
 }
 
 /// What to export: the compared verses themselves, flash cards made from them, or a concordance of
@@ -48,9 +53,9 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// The formats each kind of content can be saved as.
     var formats: [ExportKind] {
         switch self {
-        case .verses: [.html, .pdf, .rtf]
-        case .flashcards: [.pdf, .anki]
-        case .concordance: [.html, .pdf, .rtf, .csv]
+        case .verses: [.html, .pdf, .rtf, .png]
+        case .flashcards: [.pdf, .anki, .png]
+        case .concordance: [.html, .pdf, .rtf, .csv, .png]
         }
     }
     /// Whether the content is built from the verses themselves (with their marking, word lists and
@@ -723,7 +728,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         let textSizes: [Double]
         switch format {
         case .html: textSizes = [options.htmlSize]
-        case .pdf: textSizes = content == .flashcards ? [options.pdfFrontSize, options.pdfBackSize] : [options.pdfSize]
+        case .pdf, .png: textSizes = content == .flashcards ? [options.pdfFrontSize, options.pdfBackSize] : [options.pdfSize]
         case .rtf: textSizes = [options.rtfSize]
         case .anki: textSizes = [options.ankiFrontSize, options.ankiBackSize]
         case .csv: textSizes = []
@@ -831,19 +836,20 @@ enum ExportContent: String, CaseIterable, Identifiable {
 
     private nonisolated static func render(_ comparison: Comparison, _ options: Options, _ slot: Slot, _ store: BackgroundStore, _ cache: MarkingCache, verseLimit: Int? = nil) -> Result<RenderOutput, Error> {
         PerformanceTrace.measure("Preview Render") { Result {
-            var documents = Documents(comparison: comparison, options: options)
+            // PNG pages are the PDF's, transparent: no background image behind the text.
+            var documents = Documents(comparison: comparison, options: slot.format == .png ? options.transparent : options)
             documents.backgroundStore = store
             documents.useMarkingCache(cache)
             documents.verseLimit = verseLimit
             if slot.content == .verses { documents.prepareMarking() }
             switch (slot.content, slot.format) {
             // Anki cards are previewed by the card preview, not rendered here.
-            case (.verses, .pdf), (.flashcards, _):
+            case (.verses, .pdf), (.verses, .png), (.flashcards, _):
                 let pdf = try documents.pdf()
                 return RenderOutput(display: .pdf(pdf.data, anchors: pdf.anchors), exportData: pdf.data, overflowing: pdf.overflowing)
             case (.verses, .rtf):
                 return RenderOutput(display: .rich(documents.preview()), exportData: nil)
-            case (.concordance, .pdf):
+            case (.concordance, .pdf), (.concordance, .png):
                 let data = try documents.concordancePDF()
                 return RenderOutput(display: .pdf(data), exportData: data, sections: documents.concordance().sections.map(\.title))
             case (.concordance, .rtf):

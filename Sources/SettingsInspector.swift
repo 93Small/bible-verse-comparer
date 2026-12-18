@@ -32,7 +32,7 @@ struct SettingsInspector: View {
         switch tab {
         case .output:
             if model.content != .flashcards { hidden.append(.init(name: "Flash cards", detail: "Available when Contents is Flash cards.", destination: .flashcards)) }
-            if model.format != .pdf { hidden.append(.init(name: "Page design", detail: "Available for PDF output.", destination: .pageDesign)) }
+            if !model.format.isPaged { hidden.append(.init(name: "Page design", detail: "Available for PDF and PNG output.", destination: .pageDesign)) }
         case .marking:
             if !verses {
                 hidden.append(.init(name: "Unique verse sections", detail: "Available for Verses and Flash cards.", destination: .uniqueWords))
@@ -220,10 +220,11 @@ enum SettingsIndex {
 
     static let entries: [Entry] =
         entries(.format, [
-            ("Format", "file type output export pdf html rtf csv anki spreadsheet"),
+            ("Format", "file type output export pdf html rtf csv anki png spreadsheet image"),
             ("Text size", "font size points pt larger smaller"),
             ("Font", "typeface family serif pdf"),
-            ("Page size", "letter custom width height paper inches pdf"),
+            ("Page size", "letter custom width height paper inches pdf png"),
+            ("PNG images (transparent background)", "png image transparent transparency gimp photoshop canva picture export"),
             ("Let long verses continue onto the next page", "page break split pdf"),
             ("Title page with a key", "title card cover legend key"),
             ("Title", "heading name title page"),

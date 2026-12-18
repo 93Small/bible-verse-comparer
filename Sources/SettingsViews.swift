@@ -230,10 +230,10 @@ struct FlashcardSettingsView: View {
                 .help("Show: verses on the cards are marked as in the Verses output, shared phrases included. Hide: only the word marking, without the shared phrases.")
             }
 
-            if model.format == .pdf {
+            if model.format.isPaged {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("PDF card layout", systemImage: "doc.richtext")
+                    Label("Card layout", systemImage: "doc.richtext")
                         .font(.subheadline.weight(.semibold))
                     Toggle("Center text on both sides", isOn: $model.options.centerFlashcards)
                     Picker("Scale text to fit card", selection: $model.options.flashcardScaling) {
@@ -249,11 +249,11 @@ struct FlashcardSettingsView: View {
     }
 
     private var frontSize: Binding<Double> {
-        model.format == .pdf ? $model.options.pdfFrontSize : $model.options.ankiFrontSize
+        model.format.isPaged ? $model.options.pdfFrontSize : $model.options.ankiFrontSize
     }
 
     private var backSize: Binding<Double> {
-        model.format == .pdf ? $model.options.pdfBackSize : $model.options.ankiBackSize
+        model.format.isPaged ? $model.options.pdfBackSize : $model.options.ankiBackSize
     }
 
     private var phraseFrequencyControls: some View {
@@ -678,7 +678,7 @@ struct ReferenceOptionsButton: View {
                     case .html: Toggle("Make cross-references clickable", isOn: $model.options.htmlLinks)
                     case .pdf: Toggle("Make cross-references clickable", isOn: $model.options.pdfLinks)
                     case .rtf: Toggle("Make cross-references clickable", isOn: $model.options.rtfLinks)
-                    case .anki, .csv: EmptyView()
+                    case .anki, .csv, .png: EmptyView()
                     }
                 }
                 .padding()

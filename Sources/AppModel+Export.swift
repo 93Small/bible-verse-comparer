@@ -20,8 +20,16 @@ extension AppModel {
         let panel = NSSavePanel()
         // A word index is named after its title: "… Word Index" or "… Phrase Index".
         let indexSuffix = comparison.unit != .words && options.concordanceOfPhrases ? " Phrase Index" : " Word Index"
-        panel.nameFieldStringValue = (selectedContent == .concordance ? deckName + indexSuffix : deckName) + "." + selected.ext
-        panel.allowedContentTypes = [UTType(filenameExtension: selected.ext) ?? .data]
+        let baseName = selectedContent == .concordance ? deckName + indexSuffix : deckName
+        if selected == .png {
+            // A folder of images, one per page (or card side), named after it.
+            panel.nameFieldStringValue = baseName
+            panel.allowedContentTypes = [.folder]
+            panel.message = "The pages are saved as PNG images with a transparent background, in a new folder with this name."
+        } else {
+            panel.nameFieldStringValue = baseName + "." + selected.ext
+            panel.allowedContentTypes = [UTType(filenameExtension: selected.ext) ?? .data]
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         // The name chosen is suggested next time (and names the next Anki deck), without a word index's suffix.
         var chosen = url.deletingPathExtension().lastPathComponent
@@ -32,38 +40,44 @@ extension AppModel {
         status = "Creating \(selected.rawValue)…"
         exportTask = Task {
             let result = await Task.detached(priority: .userInitiated) {
-                PerformanceTrace.measure("Export") { Result { () throws -> [String] in
+                PerformanceTrace.measure("Export") { Result { () throws -> (overflow: [String], images: Int) in
                     let data: Data
                     var overflow = [String]()
                     if let cachedData {
                         data = cachedData
                         overflow = cachedOverflow
                     } else {
-                        var documents = Documents(comparison: comparison, options: options)
+                        var documents = Documents(comparison: comparison, options: selected == .png ? options.transparent : options)
                         documents.backgroundStore = store
                         documents.useMarkingCache(cache)
                         if selectedContent == .verses { documents.prepareMarking() }
                         switch (selectedContent, selected) {
                         case (.verses, .html): data = documents.html()
                         case (.verses, .rtf): data = documents.rtf()
-                        case (.verses, .pdf), (.flashcards, .pdf): let pdf = try documents.pdf(); data = pdf.data; overflow = pdf.overflowing
+                        case (.verses, .pdf), (.flashcards, .pdf), (.verses, .png), (.flashcards, .png): let pdf = try documents.pdf(); data = pdf.data; overflow = pdf.overflowing
                         case (.flashcards, .anki): data = try Anki.package(documents, deckName: deckName)
                         case (.concordance, .html): data = documents.concordanceHTML()
                         case (.concordance, .rtf): data = try documents.concordanceRTF()
-                        case (.concordance, .pdf): data = try documents.concordancePDF()
+                        case (.concordance, .pdf), (.concordance, .png): data = try documents.concordancePDF()
                         case (.concordance, .csv): data = documents.concordanceCSV()
                         case (.verses, .csv), (.verses, .anki), (.flashcards, .html), (.flashcards, .rtf), (.flashcards, .csv), (.concordance, .anki): throw AppFailure("\(selectedContent.rawValue) can't be exported as \(selected.rawValue).")
                         }
                     }
+                    if selected == .png {
+                        // The PNG pages are drawn from the transparent PDF.
+                        let images = try PNGPages.images(fromPDF: data)
+                        try PNGPages.write(images, named: url.lastPathComponent, flashcards: selectedContent == .flashcards, to: url)
+                        return (overflow, images.count)
+                    }
                     try data.write(to: url, options: .atomic)
-                    return overflow
+                    return (overflow, 0)
                 } }
             }.value
             busy = false
             switch result {
-            case .success(let overflow):
+            case .success(let (overflow, images)):
                 warnings = overflow
-                status = "Saved \(url.lastPathComponent)"
+                status = images > 0 ? "Saved \(images == 1 ? "1 PNG image" : "\(images) PNG images") in “\(url.lastPathComponent)”" : "Saved \(url.lastPathComponent)"
             case .failure(let error):
                 self.error = error.localizedDescription
                 status = "Export failed. Adjust settings and retry."
