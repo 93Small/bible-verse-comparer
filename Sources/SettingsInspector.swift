@@ -223,6 +223,7 @@ enum SettingsIndex {
             ("Format", "file type output export pdf html rtf csv anki png svg spreadsheet image vector"),
             ("Text size", "font size points pt larger smaller"),
             ("Font", "typeface family serif pdf"),
+            ("Load a font file", "custom font load add import ttf otf ttc typeface file"),
             ("Page size", "letter custom width height paper inches pdf png svg"),
             ("PNG images (transparent background)", "png image transparent transparency gimp photoshop canva picture export"),
             ("SVG drawings (transparent background)", "svg vector drawing image transparent transparency gimp photoshop canva illustrator scalable export"),

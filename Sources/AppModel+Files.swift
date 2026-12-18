@@ -100,6 +100,43 @@ extension AppModel {
         setBackground(from: url, back: back)
     }
 
+    /// Lets the user pick font files (TrueType, OpenType or collections) for the pages. Several can be
+    /// chosen at once, such as a family's regular, bold and italic files.
+    func chooseFonts() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = FontStore.supportedTypes
+        panel.message = "Choose font files (.ttf, .otf or .ttc) for PDF, PNG and SVG pages. Choose a family's bold and italic files too, for bold and italic text."
+        guard panel.runModal() == .OK else { return }
+        loadFonts(from: panel.urls)
+    }
+
+    /// Copies the font files into the app's storage, makes them available, and uses the first one's family.
+    func loadFonts(from urls: [URL]) {
+        var chosen: String?
+        var failures = [String]()
+        for url in urls {
+            do {
+                let families = try fontStore.importFont(from: url)
+                chosen = chosen ?? families.first
+            } catch {
+                failures.append(error.localizedDescription)
+            }
+        }
+        loadedFonts = fontStore.fonts
+        if let chosen { options.pdfFont = chosen }
+        if !failures.isEmpty { error = failures.joined(separator: " ") }
+    }
+
+    /// Deletes a loaded font file; the pages go back to the default font if they were using it.
+    func removeFont(_ font: FontStore.LoadedFont) {
+        fontStore.remove(font)
+        loadedFonts = fontStore.fonts
+        if !InstalledFontCatalog.familySet.contains(options.pdfFont) { options.pdfFont = Options.defaultPDFFont }
+    }
+
     /// Loads one or more text files as word lists, optionally all in one color.
     func chooseWordLists() {
         let panel = NSOpenPanel()

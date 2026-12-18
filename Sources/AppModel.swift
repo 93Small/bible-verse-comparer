@@ -454,6 +454,9 @@ enum ExportContent: String, CaseIterable, Identifiable {
 
     /// Where chosen PDF background images are copied to; tests use their own folder.
     @ObservationIgnored let backgroundStore: BackgroundStore
+    /// Font files loaded for the pages (Load Font…), and what's in it.
+    @ObservationIgnored let fontStore: FontStore
+    var loadedFonts = [FontStore.LoadedFont]()
     /// Marked verses kept between renders, so a change to an output-only setting (format, size, font,
     /// page…) doesn't mark every verse again.
     @ObservationIgnored let markingCache = MarkingCache()
@@ -468,11 +471,16 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// `backgroundStore` defaults to the app's own store only with the app's own settings (`.standard`):
     /// a model with other settings, such as a test's, gets an empty store of its own, so tidying up its
     /// unused images (Reset All Settings, choosing an image) can never delete the user's.
-    init(defaults: UserDefaults = .standard, bibleFolder: URL? = Bundle.main.resourceURL?.appendingPathComponent("Bible Books"), backgroundStore: BackgroundStore? = nil, preloadsWordLists: Bool = false, comparesAtLaunch: Bool = false) {
+    init(defaults: UserDefaults = .standard, bibleFolder: URL? = Bundle.main.resourceURL?.appendingPathComponent("Bible Books"), backgroundStore: BackgroundStore? = nil, fontStore: FontStore? = nil, preloadsWordLists: Bool = false, comparesAtLaunch: Bool = false) {
         self.defaults = defaults
         comparesAfterLoading = comparesAtLaunch
         self.backgroundStore = backgroundStore ?? (defaults === UserDefaults.standard ? .shared
             : BackgroundStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("Backgrounds-\(UUID().uuidString)", isDirectory: true)))
+        // Like the backgrounds, the user's loaded fonts belong to the app's own settings only.
+        self.fontStore = fontStore ?? (defaults === UserDefaults.standard ? .shared
+            : FontStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("Fonts-\(UUID().uuidString)", isDirectory: true)))
+        self.fontStore.registerAll()
+        loadedFonts = self.fontStore.fonts
         input = defaults.string(forKey: Key.input) ?? Self.defaultInput
         var savedOptions = defaults.data(forKey: Key.options).flatMap(Options.decodingWithDefaults) ?? Options()
         if let lists = defaults.data(forKey: Key.wordLists).flatMap({ try? JSONDecoder().decode([WordList].self, from: $0) }) {

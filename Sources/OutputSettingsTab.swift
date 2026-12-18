@@ -128,7 +128,23 @@ extension SettingsInspector {
                 }
             }
             if model.format.isPaged {
-                PDFFontPicker(font: $model.options.pdfFont)
+                PDFFontPicker(font: $model.options.pdfFont, loaded: Array(Set(model.loadedFonts.flatMap(\.families))).sorted())
+                // On a row of their own, so the sidebar's width never cuts them short.
+                HStack {
+                    Button("Load Font…") { model.chooseFonts() }
+                        .help("Use a font file (.ttf, .otf or .ttc) that isn't installed on this Mac. It's copied into the app and works only here, for PDF, PNG and SVG pages.")
+                    if !model.loadedFonts.isEmpty {
+                        Menu("Remove") {
+                            ForEach(model.loadedFonts) { font in
+                                Button("\(font.fileName) (\(font.families.joined(separator: ", ")))") { model.removeFont(font) }
+                            }
+                        }
+                        .fixedSize()
+                        .help("Deletes a loaded font file from the app. Pages using it go back to Times New Roman.")
+                    }
+                }
+                .controlSize(.small)
+                .padding(.leading, 36)
                 Picker("Page size", selection: customPageBinding) {
                     Text("Letter").tag(false)
                     Text("Custom").tag(true)

@@ -686,20 +686,28 @@ struct ReferenceOptionsButton: View {
     }
 }
 
-/// The font of PDF exports: suggested book fonts first, then every font family installed on this Mac.
-/// Each name is shown in its own font, so the choice can be seen before it's made.
+/// The font of PDF exports: fonts the user loaded, suggested book fonts, then every font family on this
+/// Mac. Each name is shown in its own font, so the choice can be seen before it's made.
 struct PDFFontPicker: View {
     @Binding var font: String
-    private let installed = InstalledFontCatalog.families
+    /// The families of the loaded font files (Load Font…).
+    var loaded: [String] = []
+    private var installed: [String] { InstalledFontCatalog.families }
     private var suggested: [String] { Options.suggestedPDFFonts.filter(installed.contains) }
 
     var body: some View {
+        let installed = installed
         Picker("Font", selection: $font) {
+            if !loaded.isEmpty {
+                Section("Loaded fonts") {
+                    ForEach(loaded, id: \.self) { name in Text(name).font(.custom(name, size: 13)).tag(name) }
+                }
+            }
             Section("Suggested") {
                 ForEach(suggested, id: \.self) { name in Text(name).font(.custom(name, size: 13)).tag(name) }
             }
             Section("All fonts") {
-                ForEach(installed, id: \.self) { name in Text(name).tag(name) }
+                ForEach(installed.filter { !loaded.contains($0) }, id: \.self) { name in Text(name).tag(name) }
             }
             // A saved font that's since been removed stays selectable, so the menu still shows it.
             if !installed.contains(font) {
