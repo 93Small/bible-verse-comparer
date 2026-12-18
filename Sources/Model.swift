@@ -935,15 +935,13 @@ struct PhraseMarking: Equatable, Codable {
     @SRGBColor var highlightTwice = NSColor(srgbRed: 182/255, green: 235/255, blue: 165/255, alpha: 1)
     @SRGBColor var highlightThreeTimes = NSColor(srgbRed: 255/255, green: 179/255, blue: 203/255, alpha: 1)
     @SRGBColor var highlightFourTimes = NSColor(srgbRed: 215/255, green: 187/255, blue: 255/255, alpha: 1)
-    var opacity = 1.0, separateOpacities = false
-    var twiceOpacity = 1.0, threeTimesOpacity = 1.0, fourTimesOpacity = 1.0
+    /// How opaque the phrase highlights are, from `Options.highlightOpacityRange`; 1 is solid.
+    var opacity = 1.0
     var colorTwice = true, colorThreeTimes = true, colorFourTimes = true
     /// Bold, italics and a thick underline per count. (Word counts underline double, unique parts single.)
     var styleTwice = CountStyle(), styleThreeTimes = CountStyle(), styleFourTimes = CountStyle()
     var countMarkers = false
     var showReferences = true, referencesOnlyForColored = true
-
-    func opacity(separate: Double) -> Double { separateOpacities ? separate : opacity }
 }
 
 /// How verses on flash cards are marked when phrases are compared: like the verses, or without the
@@ -1133,13 +1131,9 @@ struct Options: Equatable, Codable {
     @SRGBColor var highlightTwice = NSColor(srgbRed: 182/255, green: 235/255, blue: 165/255, alpha: 1)
     @SRGBColor var highlightThreeTimes = NSColor(srgbRed: 255/255, green: 179/255, blue: 203/255, alpha: 1)
     /// How opaque the highlights are, from `highlightOpacityRange`; 1 is solid. One value covers every
-    /// highlight unless `separateHighlightOpacities` is on, when each count uses its own.
-    var highlightOpacity = 1.0, separateHighlightOpacities = false
-    var highlightOnceOpacity = 1.0, highlightTwiceOpacity = 1.0, highlightThreeTimesOpacity = 1.0
+    /// count (a lighter color makes one count paler).
+    var highlightOpacity = 1.0
     static let highlightOpacityRange = 0.1...1.0
-
-    /// The opacity a count's highlight actually uses (unclamped).
-    func opacity(separate: Double) -> Double { separateHighlightOpacities ? separate : highlightOpacity }
     /// Words and phrases to highlight, each list in its own color. The first list containing a word wins.
     var wordLists = [WordList]()
     /// The user's notes, by verse reference ("John 3:16"), so a note follows its verse into any list and
@@ -1289,6 +1283,29 @@ extension Options {
         "textShadow": "textOutline", "shadowTransparency": "outlineTransparency", "shadowSize": "outlineThickness",
         "shadowFade": "outlineSoftness", "shadowColorMode": "outlineColorMode", "shadowColor": "outlineColor",
     ]
+    /// Settings saved when each count could have its own highlight opacity keep their look on the page:
+    /// a count's opacity is mixed into its color (with white, as on paper), and the shared opacity becomes
+    /// solid. Settings that used one opacity for all are left as they are.
+    static func foldSeparateOpacities(into saved: inout [String: Any]) {
+        func fold(_ group: inout [String: Any], flag: String, shared: String, counts: [(color: String, opacity: String)]) {
+            defer { for key in [flag] + counts.map(\.opacity) { group.removeValue(forKey: key) } }
+            guard group[flag] as? Bool == true else { return }
+            for count in counts {
+                guard let rgb = group[count.color] as? [Double], rgb.count == 3, let raw = group[count.opacity] as? Double else { continue }
+                let opacity = min(max(raw, highlightOpacityRange.lowerBound), highlightOpacityRange.upperBound)
+                group[count.color] = rgb.map { $0 * opacity + (1 - opacity) }
+            }
+            group[shared] = 1.0
+        }
+        fold(&saved, flag: "separateHighlightOpacities", shared: "highlightOpacity",
+             counts: [("highlightOnce", "highlightOnceOpacity"), ("highlightTwice", "highlightTwiceOpacity"), ("highlightThreeTimes", "highlightThreeTimesOpacity")])
+        if var phrases = saved["phraseMarking"] as? [String: Any] {
+            fold(&phrases, flag: "separateOpacities", shared: "opacity",
+                 counts: [("highlightTwice", "twiceOpacity"), ("highlightThreeTimes", "threeTimesOpacity"), ("highlightFourTimes", "fourTimesOpacity")])
+            saved["phraseMarking"] = phrases
+        }
+    }
+
     static func decodingWithDefaults(from data: Data) -> Options? {
         guard var saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let defaults = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(Options())) as? [String: Any] else { return nil }
@@ -1305,6 +1322,7 @@ extension Options {
         for (old, new) in renamedKeys where saved[new] == nil {
             if let value = saved.removeValue(forKey: old) { saved[new] = value }
         }
+        foldSeparateOpacities(into: &saved)
         saved = saved.reduce(into: [:]) { result, entry in result[entry.key] = defaults[entry.key].map { merge($0, entry.value) } ?? entry.value }
         if let options = decode(defaults.merging(saved) { _, saved in saved }) { return options }
         // Something is damaged: take the saved entries one at a time, keeping each that still decodes.
@@ -1400,10 +1418,6 @@ extension Options {
         result.styleOnce = style.styleOnce; result.styleTwice = style.styleTwice; result.styleThreeTimes = style.styleThreeTimes
         result.highlightOnce = style.highlightOnce; result.highlightTwice = style.highlightTwice; result.highlightThreeTimes = style.highlightThreeTimes
         result.highlightOpacity = style.highlightOpacity
-        result.separateHighlightOpacities = style.separateHighlightOpacities
-        result.highlightOnceOpacity = style.highlightOnceOpacity
-        result.highlightTwiceOpacity = style.highlightTwiceOpacity
-        result.highlightThreeTimesOpacity = style.highlightThreeTimesOpacity
         // Whether phrases are marked follows the comparison, so a style keeps how they look but not that switch.
         let markPhrases = result.markPhrases
         result.phraseMarking = style.phraseMarking

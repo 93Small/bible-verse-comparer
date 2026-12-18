@@ -275,7 +275,6 @@ enum SettingsIndex {
             ("Word colors", "color colour text background highlight once twice three"),
             ("Bold, italic and underline", "bold italic underline double style"),
             ("Highlight opacity", "opacity transparency highlight strength background"),
-            ("Set each highlight's opacity separately", "opacity highlight separate"),
             ("Occurrence numbers ¹²³", "count numbers superscript color-blind colour blind black and white key"),
             ("Show cross-references", "cross references other verses links brackets"),
             ("Cross-reference placement", "cross references end of verse after each word placement"),
