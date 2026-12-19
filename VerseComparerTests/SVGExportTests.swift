@@ -46,6 +46,68 @@ struct SVGExportTests {
         #expect(paths.allSatisfy { ($0.attribute(forName: "d")?.stringValue ?? "").hasPrefix("M") })
     }
 
+    /// With Background → Image, each page embeds the background, sized and centered like the PDF's:
+    /// a PDF as a picture, an SVG as it is, a photo as JPEG.
+    @Test func backgroundImagesCanBeEmbedded() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SVGExportTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = BackgroundStore(folder: folder.appendingPathComponent("Store", isDirectory: true))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // A red 50 × 50 point PDF, an SVG and a JPEG photo.
+        let pdfFile = folder.appendingPathComponent("red.pdf")
+        var box = CGRect(x: 0, y: 0, width: 50, height: 50)
+        let context = try #require(CGContext(pdfFile as CFURL, mediaBox: &box, nil))
+        context.beginPDFPage(nil); context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); context.fill(box); context.endPDFPage(); context.closePDF()
+        let svgFile = folder.appendingPathComponent("blue.svg")
+        try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="blue"/></svg>"#.utf8).write(to: svgFile)
+        let photoFile = folder.appendingPathComponent("green.jpg")
+        let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 72, pixelsHigh: 36, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false,
+                                                   isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try #require(bitmap.representation(using: .jpeg, properties: [:])).write(to: photoFile)
+
+        func image(_ page: String) throws -> XMLElement? { Self.elements("image", in: try Self.root(page)).first }
+        func href(_ element: XMLElement?) -> String { element?.attribute(forName: "xlink:href")?.stringValue ?? element?.attribute(forName: "href")?.stringValue ?? "" }
+        func pages(_ options: Options) throws -> [String] {
+            var documents = Documents(comparison: Self.comparison, options: options.forPages(.svg))
+            documents.backgroundStore = store
+            documents.recordsSVG = true
+            return try documents.pdf().svgPages
+        }
+
+        var options = Options()
+        options.backgroundImage = try store.importImage(from: pdfFile)
+        options.backgroundFit = .scaleToFit
+        #expect(!options.svgBackground, "transparent by default")
+        #expect(try image(pages(options)[0]) == nil)
+
+        options.svgBackground = true
+        let page = try pages(options)
+        let pdfImage = try #require(try image(page[0]))
+        // Scaled to fit a Letter page: 612 points square, centered.
+        #expect(pdfImage.attribute(forName: "x")?.stringValue == "0" && pdfImage.attribute(forName: "y")?.stringValue == "90")
+        #expect(pdfImage.attribute(forName: "width")?.stringValue == "612" && pdfImage.attribute(forName: "height")?.stringValue == "612")
+        #expect(href(pdfImage).hasPrefix("data:image/png;base64,"))
+        // It goes under everything else on the page.
+        let root = try Self.root(page[0])
+        #expect((root.children?.first as? XMLElement)?.localName == "image")
+
+        // Flash cards: an SVG on the fronts, a photo on the backs.
+        options.flashcards = true
+        options.sameBackgroundBothSides = false
+        options.backgroundImage = try store.importImage(from: svgFile)
+        options.backBackgroundImage = try store.importImage(from: photoFile)
+        let cards = try pages(options)
+        let front = try #require(try image(cards[0])), back = try #require(try image(cards[1]))
+        #expect(href(front).hasPrefix("data:image/svg+xml;base64,"))
+        #expect(href(back).hasPrefix("data:image/jpeg;base64,"))
+        let embedded = try #require(Data(base64Encoded: String(href(front).dropFirst("data:image/svg+xml;base64,".count))))
+        #expect(String(decoding: embedded, as: UTF8.self).contains("fill=\"blue\""), "the SVG is embedded as it is")
+
+        // The choice is saved, separately from PNG's.
+        let restored = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(options)))
+        #expect(restored.svgBackground && !restored.pngBackground)
+    }
+
     @Test func highlightsAreRectanglesInTheirColors() throws {
         let page = try Self.pages(Options())[0]
         // Romans 5:8 and John 3:16 share words ("God", "love"…), which are highlighted.

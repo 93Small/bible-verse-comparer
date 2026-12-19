@@ -27,7 +27,7 @@ extension AppModel {
             // A folder of images, one per page (or card side), named after it.
             panel.nameFieldStringValue = baseName
             panel.allowedContentTypes = [.folder]
-            let background = selected == .png && options.pngBackground ? "with their background" : "with a transparent background"
+            let background = options.pageImagesHaveBackground(selected) ? "with their background" : "with a transparent background"
             panel.message = "The pages are saved as \(selected.rawValue) images \(background), in a new folder with this name. Use Save Study (⌘S) to keep editing later."
         } else {
             panel.nameFieldStringValue = baseName + "." + selected.ext

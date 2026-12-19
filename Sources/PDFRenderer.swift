@@ -49,6 +49,8 @@ final class PDFRenderer {
     private let frontOutline: Outline?, backOutline: Outline?
     /// The same pages as SVG, when the documents ask for them (SVG export).
     private let svg: SVGPages?
+    /// Each side's background as SVG pages embed it (only when recording SVG).
+    private let frontSVGBackground: (url: String, size: CGSize)?, backSVGBackground: (url: String, size: CGSize)?
     /// The SVG pages drawn, once the renderer is closed (empty unless the documents record SVG).
     var svgPages: [String] { svg?.pages ?? [] }
 
@@ -87,6 +89,10 @@ final class PDFRenderer {
         available = size.width - margin * 2
         self.context = context
         svg = documents.recordsSVG ? SVGPages(size: size) : nil
+        // SVG pages embed their background in every page file; it's prepared once.
+        let front = documents.recordsSVG ? try frontBackground?.svgEmbedding() : nil
+        frontSVGBackground = front
+        backSVGBackground = documents.recordsSVG && options.flashcards && !options.sameBackgroundBothSides ? try backBackground?.svgEmbedding() : front
     }
 
     /// Finishes the PDF; safe to call more than once (pdf() also calls it on errors).
@@ -233,6 +239,9 @@ final class PDFRenderer {
         pageCount += 1
         // The background goes down first, so the text is drawn on top of it.
         (side == .back ? backBackground : frontBackground)?.draw(in: context, page: size, fit: options.backgroundFit)
+        if let background = side == .back ? backSVGBackground : frontSVGBackground {
+            svg?.image(background.url, in: options.backgroundFit.rect(for: background.size, on: size))
+        }
         pageOpen = true
         top = size.height - margin
     }
@@ -461,10 +470,16 @@ final class SVGPages {
         let width = Self.number(size.width), height = Self.number(size.height)
         pages.append("""
         <?xml version="1.0" encoding="UTF-8"?>
-        <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="\(width)pt" height="\(height)pt" viewBox="0 0 \(width) \(height)">
+        <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="\(width)pt" height="\(height)pt" viewBox="0 0 \(width) \(height)">
         \(body)</svg>
 
         """)
+    }
+
+    /// An embedded image (a page background, as a data URL) filling `rect`, in PDF coordinates (from the
+    /// bottom left). The page crops whatever reaches past its edges.
+    func image(_ url: String, in rect: CGRect) {
+        body += "<image x=\"\(Self.number(rect.minX))\" y=\"\(Self.number(size.height - rect.maxY))\" width=\"\(Self.number(rect.width))\" height=\"\(Self.number(rect.height))\" preserveAspectRatio=\"none\" xlink:href=\"\(url)\"/>\n"
     }
 
     /// A filled rectangle (a highlight), in PDF coordinates (from the bottom left).

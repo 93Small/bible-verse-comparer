@@ -20,7 +20,7 @@ enum PreviewRenderer {
 
     static func render(_ comparison: Comparison, _ options: Options, _ slot: Slot, _ store: BackgroundStore, _ cache: MarkingCache, verseLimit: Int? = nil) -> Result<RenderOutput, Error> {
         PerformanceTrace.measure("Preview Render") { Result {
-            // PNG and SVG pages are the PDF's, transparent (no background image) unless PNG pages are set to have one.
+            // PNG and SVG pages are the PDF's, transparent (no background image) unless that format is set to have one.
             var documents = Documents(comparison: comparison, options: options.forPages(slot.format))
             documents.backgroundStore = store
             documents.useMarkingCache(cache)

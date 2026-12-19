@@ -258,10 +258,20 @@ struct Options: Equatable, Codable {
         get { savedPNGBackground ?? false }
         set { savedPNGBackground = newValue ? true : nil }
     }
+    /// The same for SVG pages, which embed the background image in each page.
+    private var savedSVGBackground: Bool?
+    var svgBackground: Bool {
+        get { savedSVGBackground ?? false }
+        set { savedSVGBackground = newValue ? true : nil }
+    }
+    /// Whether pages saved as `format` (PNG or SVG) have a background image.
+    func pageImagesHaveBackground(_ format: ExportKind) -> Bool {
+        format == .png ? pngBackground : format == .svg ? svgBackground : false
+    }
     /// These settings for pages saved as `format`: PNG and SVG pages leave out the background images
-    /// (transparent), except PNG pages with `pngBackground` on.
+    /// (transparent) unless that format is set to have them.
     func forPages(_ format: ExportKind) -> Options {
-        format == .svg || (format == .png && !pngBackground) ? transparent : self
+        format.isPageImages && !pageImagesHaveBackground(format) ? transparent : self
     }
     /// These settings for PNG pages: the same layout with nothing behind the text, so the page is transparent.
     var transparent: Options {

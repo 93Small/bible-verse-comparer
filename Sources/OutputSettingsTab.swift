@@ -26,25 +26,22 @@ extension SettingsInspector {
                 VStack(alignment: .leading, spacing: 7) {
                     if model.format == .pdf {
                         backgroundControls
-                    } else if model.format == .png {
-                        Picker("Background", selection: $model.options.pngBackground) {
+                    } else {
+                        let hasBackground = model.format == .png ? $model.options.pngBackground : $model.options.svgBackground
+                        Picker("Background", selection: hasBackground) {
                             Text("Transparent").tag(false)
                             Text("Image").tag(true)
                         }
                         .pickerStyle(.segmented)
                         .fixedSize()
-                        .help("Transparent leaves nothing behind the text, to place it over your own picture. Image puts a background image behind it, the same one as the PDF's.")
-                        if model.options.pngBackground {
+                        .help("Transparent leaves nothing behind the text, to place it over your own picture. Image puts a background image behind it, the same one as the PDF's\(model.format == .svg ? " (a PDF image is embedded as a 300 pixels per inch picture; SVG images stay sharp)" : "").")
+                        if hasBackground.wrappedValue {
                             backgroundControls
                         } else {
                             Label("Nothing is behind the text, so you can place it over whatever you like. The text outline can keep the words readable on it.", systemImage: "checkerboard.rectangle")
                                 .font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                    } else {
-                        Label("\(model.format.rawValue) images have a transparent background, so a background image isn't used. The text outline can keep the words readable on whatever you place them over.", systemImage: "checkerboard.rectangle")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                     // Advanced, but kept in view while an outline is on.
                     if showsAdvanced || model.options.textOutline || model.options.backTextOutline {
@@ -68,7 +65,7 @@ extension SettingsInspector {
     var formatSummary: String {
         var parts = model.format == .anki ? [model.filename, model.format.rawValue] : [model.format.rawValue]
         if model.format.isPaged { parts.append(model.options.usesCustomPage ? "Custom page" : "Letter") }
-        if model.format.isPageImages { parts.append(model.format == .png && model.options.pngBackground ? "background" : "transparent") }
+        if model.format.isPageImages { parts.append(model.options.pageImagesHaveBackground(model.format) ? "background" : "transparent") }
         return parts.joined(separator: " · ")
     }
 
@@ -88,7 +85,7 @@ extension SettingsInspector {
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if model.format == .svg {
-                    Text("Each \(makingCards ? "card side" : "page") is saved as an SVG drawing with a transparent background, in a folder, for GIMP, Photoshop, Canva and other design tools. The letters are drawn as shapes, so they stay sharp at any size and need no fonts, but can't be edited as text. The layout follows these page settings.")
+                    Text("Each \(makingCards ? "card side" : "page") is saved as an SVG drawing, transparent or with a background image (Page design), in a folder, for GIMP, Photoshop, Canva and other design tools. The letters are drawn as shapes, so they stay sharp at any size and need no fonts, but can't be edited as text. The layout follows these page settings.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

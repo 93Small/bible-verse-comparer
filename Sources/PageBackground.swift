@@ -94,11 +94,14 @@ struct PageBackground {
         case svg(NSImage)
     }
     private let content: Content
+    /// The file it was loaded from (an SVG is embedded in SVG pages as it is).
+    private let url: URL
 
     /// Bitmaps with more pixels than this would need hundreds of megabytes once decoded.
     static let maxPixels = 60_000_000
 
     init(contentsOf url: URL) throws {
+        self.url = url
         let name = url.lastPathComponent
         let type = UTType(filenameExtension: url.pathExtension)
         if type?.conforms(to: .pdf) == true {
@@ -157,5 +160,45 @@ struct PageBackground {
             image.draw(in: fit.rect(for: image.size, on: page))
             NSGraphicsContext.restoreGraphicsState()
         }
+    }
+
+    /// The image as SVG pages embed it, a data URL, with its natural size in points (sized by `fit` like
+    /// the PDF's). A photo is JPEG (PNG when it has transparency) with its rotation applied; an SVG is
+    /// embedded as it is, so it stays sharp; SVG can't hold a PDF, so a PDF's page is drawn at 300 pixels
+    /// per inch.
+    func svgEmbedding() throws -> (url: String, size: CGSize) {
+        switch content {
+        case .photo(let image, let size):
+            return (try Self.dataURL(image), size)
+        case .svg(let image):
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            return ("data:image/svg+xml;base64," + data.base64EncodedString(), image.size)
+        case .pdf(_, let pdfPage, let box):
+            // As many pixels as 300 per inch gives, within the photo limit.
+            let scale = min(300.0 / 72, (Double(Self.maxPixels) / Double(box.width * box.height)).squareRoot())
+            let width = max(1, Int((box.width * scale).rounded())), height = max(1, Int((box.height * scale).rounded()))
+            guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                throw AppFailure("The background image “\(url.lastPathComponent)” couldn't be drawn for SVG.")
+            }
+            context.scaleBy(x: CGFloat(width) / box.width, y: CGFloat(height) / box.height)
+            context.translateBy(x: -box.minX, y: -box.minY)
+            context.drawPDFPage(pdfPage)
+            guard let image = context.makeImage() else { throw AppFailure("The background image “\(url.lastPathComponent)” couldn't be drawn for SVG.") }
+            return (try Self.dataURL(image), box.size)
+        }
+    }
+
+    /// A bitmap as a data URL: JPEG when it's opaque (much smaller for photos), PNG when it has transparency.
+    private static func dataURL(_ image: CGImage) throws -> String {
+        let opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+        let type = opaque ? UTType.jpeg : UTType.png
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else {
+            throw AppFailure("A background image couldn't be prepared for SVG.")
+        }
+        CGImageDestinationAddImage(destination, image, opaque ? [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary : nil)
+        guard CGImageDestinationFinalize(destination) else { throw AppFailure("A background image couldn't be prepared for SVG.") }
+        return "data:\(type.preferredMIMEType ?? "image/png");base64," + (data as Data).base64EncodedString()
     }
 }
