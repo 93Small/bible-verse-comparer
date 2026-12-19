@@ -95,6 +95,19 @@ struct PNGExportTests {
         #expect(transparent.backgroundImage == nil && transparent.backBackgroundImage == nil)
         let page = try firstImage(transparent)
         #expect(page.alpha(x: 2, y: 2) == 0 && page.alpha(x: 2, y: center.y) == 0)
+
+        // Transparent is the default; PNG pages can be set to keep the background, SVG pages can't.
+        #expect(options.forPages(.png) == transparent && options.forPages(.svg) == transparent)
+        #expect(options.forPages(.pdf) == options)
+        options.pngBackground = true
+        #expect(options.forPages(.png) == options)
+        #expect(options.forPages(.svg).backgroundImage == nil)
+        let png = try firstImage(options.forPages(.png))
+        #expect(png.alpha(x: center.x, y: center.y) == 255, "the PNG page has its background")
+        // The choice is saved, and settings saved without it stay transparent.
+        let restored = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(options)))
+        #expect(restored.pngBackground)
+        #expect(!Options().pngBackground)
     }
 
     @Test func fileNamesSortInPageOrder() {

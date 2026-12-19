@@ -269,6 +269,7 @@ enum SettingsIndex {
             ("Load a font file", "custom font load add import ttf otf ttc typeface file"),
             ("Page size", "letter custom width height paper inches pdf png svg"),
             ("PNG images (transparent background)", "png image transparent transparency gimp photoshop canva picture export"),
+            ("PNG background image", "png background image picture photo transparent page design"),
             ("SVG drawings (transparent background)", "svg vector drawing image transparent transparency gimp photoshop canva illustrator scalable export"),
             ("Let long verses continue onto the next page", "page break split pdf"),
             ("Title page with a key", "title card cover legend key"),

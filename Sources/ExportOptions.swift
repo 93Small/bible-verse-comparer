@@ -251,6 +251,18 @@ struct Options: Equatable, Codable {
         sameOutlineBothSides = false
     }
     var usesCustomPage: Bool { flashcards ? flashcardCustomPage : customPage }
+    /// PNG pages are transparent unless this is on; then they have the PDF's background images. Optional
+    /// so studies saved before the choice existed still open (as transparent).
+    private var savedPNGBackground: Bool?
+    var pngBackground: Bool {
+        get { savedPNGBackground ?? false }
+        set { savedPNGBackground = newValue ? true : nil }
+    }
+    /// These settings for pages saved as `format`: PNG and SVG pages leave out the background images
+    /// (transparent), except PNG pages with `pngBackground` on.
+    func forPages(_ format: ExportKind) -> Options {
+        format == .svg || (format == .png && !pngBackground) ? transparent : self
+    }
     /// These settings for PNG pages: the same layout with nothing behind the text, so the page is transparent.
     var transparent: Options {
         var options = self

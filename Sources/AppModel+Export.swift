@@ -27,7 +27,8 @@ extension AppModel {
             // A folder of images, one per page (or card side), named after it.
             panel.nameFieldStringValue = baseName
             panel.allowedContentTypes = [.folder]
-            panel.message = "The pages are saved as \(selected.rawValue) images with a transparent background, in a new folder with this name. Use Save Study (⌘S) to keep editing later."
+            let background = selected == .png && options.pngBackground ? "with their background" : "with a transparent background"
+            panel.message = "The pages are saved as \(selected.rawValue) images \(background), in a new folder with this name. Use Save Study (⌘S) to keep editing later."
         } else {
             panel.nameFieldStringValue = baseName + "." + selected.ext
             panel.allowedContentTypes = [UTType(filenameExtension: selected.ext) ?? .data]
@@ -50,7 +51,7 @@ extension AppModel {
                         data = cachedData
                         overflow = cachedOverflow
                     } else {
-                        var documents = Documents(comparison: comparison, options: selected.isPageImages ? options.transparent : options)
+                        var documents = Documents(comparison: comparison, options: options.forPages(selected))
                         documents.backgroundStore = store
                         documents.recordsSVG = selected == .svg
                         documents.useMarkingCache(cache)

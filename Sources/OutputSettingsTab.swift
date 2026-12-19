@@ -26,6 +26,21 @@ extension SettingsInspector {
                 VStack(alignment: .leading, spacing: 7) {
                     if model.format == .pdf {
                         backgroundControls
+                    } else if model.format == .png {
+                        Picker("Background", selection: $model.options.pngBackground) {
+                            Text("Transparent").tag(false)
+                            Text("Image").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                        .help("Transparent leaves nothing behind the text, to place it over your own picture. Image puts a background image behind it, the same one as the PDF's.")
+                        if model.options.pngBackground {
+                            backgroundControls
+                        } else {
+                            Label("Nothing is behind the text, so you can place it over whatever you like. The text outline can keep the words readable on it.", systemImage: "checkerboard.rectangle")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     } else {
                         Label("\(model.format.rawValue) images have a transparent background, so a background image isn't used. The text outline can keep the words readable on whatever you place them over.", systemImage: "checkerboard.rectangle")
                             .font(.caption).foregroundStyle(.secondary)
@@ -53,7 +68,7 @@ extension SettingsInspector {
     var formatSummary: String {
         var parts = model.format == .anki ? [model.filename, model.format.rawValue] : [model.format.rawValue]
         if model.format.isPaged { parts.append(model.options.usesCustomPage ? "Custom page" : "Letter") }
-        if model.format.isPageImages { parts.append("transparent") }
+        if model.format.isPageImages { parts.append(model.format == .png && model.options.pngBackground ? "background" : "transparent") }
         return parts.joined(separator: " · ")
     }
 
@@ -69,7 +84,7 @@ extension SettingsInspector {
                 .font(.caption).foregroundStyle(.secondary)
             case .pdf, .png, .svg:
                 if model.format == .png {
-                    Text("Each \(makingCards ? "card side" : "page") is saved as a PNG image (300 pixels per inch) with a transparent background, in a folder, for GIMP, Photoshop, Canva and other image tools. The layout follows these page settings.")
+                    Text("Each \(makingCards ? "card side" : "page") is saved as a PNG image (300 pixels per inch), transparent or with a background image (Page design), in a folder, for GIMP, Photoshop, Canva and other image tools. The layout follows these page settings.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if model.format == .svg {
