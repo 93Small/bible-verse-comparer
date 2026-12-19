@@ -131,7 +131,8 @@ extension AppModel {
                     throw AppFailure("Choose the custom Bible folder “\(study.customFolder ?? "")” first, then reopen the study.")
                 }
             }
-            let restored = try study.restoredOptions(in: backgroundStore)
+            var restored = try study.restoredOptions(in: backgroundStore)
+            restored.wordLists = WordList.removingStrayEntries(restored.wordLists)
             beginStudy()
             studyFile = url
             studyCreated = study.created

@@ -90,7 +90,7 @@ struct AppDefaults {
     func loadOptions(for settings: AppDefaults) -> Options {
         var savedOptions = defaults.data(forKey: Key.options).flatMap(Options.decodingWithDefaults) ?? Options()
         if let lists = defaults.data(forKey: Key.wordLists).flatMap({ try? JSONDecoder().decode([WordList].self, from: $0) }) {
-            savedOptions.wordLists = lists
+            savedOptions.wordLists = WordList.removingStrayEntries(lists)
         }
         savedOptions.flashcards = settings.content == .flashcards
         savedOptions.markPhrases = settings.markPhrases

@@ -2640,7 +2640,6 @@ nurse
 nursing
 nurture
 nuts
-O
 oak
 oaks
 oar

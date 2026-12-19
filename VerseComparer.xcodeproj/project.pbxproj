@@ -125,7 +125,7 @@
 		B0E6ACD030D5F95E00BDE1C9 /* PreviewRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewRenderer.swift; sourceTree = "<group>"; };
 		B0E6ACD230D5F97B00BDE1C9 /* PreferencesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesStore.swift; sourceTree = "<group>"; };
 		B0E6ACD430D5FAF800BDE1C9 /* StudyFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyFile.swift; sourceTree = "<group>"; };
-		B0E6ACD630D5FD6800BDE1C9 /* StudyGuidance.swift */ = {isa = PBXFileReference; path = StudyGuidance.swift; sourceTree = "<group>"; };
+		B0E6ACD630D5FD6800BDE1C9 /* StudyGuidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyGuidance.swift; sourceTree = "<group>"; };
 		B0F41CC530B9123800E10892 /* PageBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageBackground.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 

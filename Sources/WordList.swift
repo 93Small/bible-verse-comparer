@@ -51,6 +51,20 @@ struct WordList: Codable, Equatable, Identifiable {
     /// The lists version 1.0 came with: every later one is new to someone who started with 1.0.
     static let firstBuiltInNames = ["Place Names", "Nouns", "Proper Nouns", "Verbs", "Names of People", "Names of Things"]
 
+    /// Entries the built-in lists shipped with by mistake: "I." matched every "I" as a place or proper
+    /// noun, and "O" every "O LORD" as a noun. They're left out of lists saved before the fix.
+    static let strayBuiltInEntries: [String: Set<String>] = ["Place Names": ["I."], "Proper Nouns": ["I."], "Nouns": ["O"]]
+
+    /// The lists without the stray built-in entries (only in lists that came from the built-in ones).
+    static func removingStrayEntries(_ lists: [WordList]) -> [WordList] {
+        lists.map { list in
+            guard let name = list.builtIn, let stray = strayBuiltInEntries[name] else { return list }
+            var fixed = list
+            fixed.entries.removeAll(where: stray.contains)
+            return fixed
+        }
+    }
+
     /// A built-in list from the app's resources, switched off until chosen.
     static func builtInList(_ name: String, color: NSColor, bundle: Bundle = .main) -> WordList? {
         guard let url = bundle.url(forResource: name, withExtension: "txt", subdirectory: "Word Lists"),

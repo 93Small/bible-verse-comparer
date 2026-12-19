@@ -154,11 +154,13 @@ struct CountStyle: Equatable, Codable, Sendable {
 struct PhraseMarking: Equatable, Codable {
     /// Highlights by default, so phrases show behind word colors when both are marked.
     var colorStyle = ColorStyle.highlight
-    @SRGBColor var twice = NSColor(srgbRed: 24/255, green: 129/255, blue: 74/255, alpha: 1)
-    @SRGBColor var threeTimes = NSColor(srgbRed: 197/255, green: 42/255, blue: 49/255, alpha: 1)
+    // Families of their own (orange, teal, purple), so a phrase never shares a color with a word count
+    // (blue, green, red), as text or as highlight.
+    @SRGBColor var twice = NSColor(srgbRed: 178/255, green: 94/255, blue: 0/255, alpha: 1)
+    @SRGBColor var threeTimes = NSColor(srgbRed: 0/255, green: 122/255, blue: 122/255, alpha: 1)
     @SRGBColor var fourTimes = NSColor(srgbRed: 124/255, green: 58/255, blue: 160/255, alpha: 1)
-    @SRGBColor var highlightTwice = NSColor(srgbRed: 182/255, green: 235/255, blue: 165/255, alpha: 1)
-    @SRGBColor var highlightThreeTimes = NSColor(srgbRed: 255/255, green: 179/255, blue: 203/255, alpha: 1)
+    @SRGBColor var highlightTwice = NSColor(srgbRed: 255/255, green: 214/255, blue: 165/255, alpha: 1)
+    @SRGBColor var highlightThreeTimes = NSColor(srgbRed: 160/255, green: 226/255, blue: 215/255, alpha: 1)
     @SRGBColor var highlightFourTimes = NSColor(srgbRed: 215/255, green: 187/255, blue: 255/255, alpha: 1)
     var opacity = 1.0, separateOpacities = false
     var twiceOpacity = 1.0, threeTimesOpacity = 1.0, fourTimesOpacity = 1.0

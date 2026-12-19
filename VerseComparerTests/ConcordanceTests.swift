@@ -224,7 +224,7 @@ struct PhraseConcordanceTests {
         let html = String(decoding: documents.concordanceHTML(), as: UTF8.self)
         #expect(html.contains("<h1>Phrase Index</h1>"))
         #expect(html.contains("in the beginning</strong>"))
-        #expect(html.contains("background-color:#b6eba5"), "shared twice: the twice highlight")
+        #expect(html.contains("background-color:#ffd6a5"), "shared twice: the twice highlight")
         let csv = String(decoding: documents.concordanceCSV(), as: UTF8.self)
         #expect(csv.hasPrefix("\u{FEFF}Phrase,Occurrences,Verses,References"))
         #expect(csv.contains("in the beginning,2,2,Test 1:1; Test 1:2"))
