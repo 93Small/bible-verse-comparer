@@ -448,7 +448,7 @@ struct WordListsSection: View {
     private func listMenu(for list: WordList) -> some View {
         let others = model.options.wordLists.filter { $0.id != list.id && $0.sharesColorWith == nil }
         return Menu {
-            Button("Edit Words and Phrases…") { editing = list.id }
+            Button("Edit Words, Phrases & Markers…") { editing = list.id }
             Menu("Color") {
                 if list.sharesColorWith != nil {
                     Button("Use Its Own Color") { model.useOwnColor(list.id) }
@@ -483,6 +483,47 @@ struct WordListsSection: View {
     }
 }
 
+struct CustomMarkerEditor: View {
+    @Binding var markers: CustomMarkers
+
+    private func marker(_ key: WritableKeyPath<CustomMarkers, String?>) -> Binding<String> {
+        Binding(get: { markers[keyPath: key] ?? "" }, set: { markers[keyPath: key] = $0.isEmpty ? nil : $0 })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Grid(alignment: .leading) {
+                GridRow {
+                    Text("Superscript")
+                    TextField("e.g. A", text: marker(\.superscriptText))
+                        .accessibilityLabel("Superscript")
+                }
+                GridRow {
+                    Text("Subscript")
+                    TextField("e.g. 1", text: marker(\.subscriptText))
+                        .accessibilityLabel("Subscript")
+                }
+            }
+            .frame(width: 280)
+            Toggle("Bookend words and phrases", isOn: $markers.bookends.enabled)
+            if markers.bookends.enabled {
+                HStack {
+                    TextField("Opening", text: $markers.bookends.opening)
+                        .accessibilityLabel("Opening bookend")
+                    Text("match")
+                    TextField("Closing", text: $markers.bookends.closing)
+                        .accessibilityLabel("Closing bookend")
+                }
+                .frame(width: 280)
+            }
+            Text("Bookends surround each match. Superscripts and subscripts follow it, even with colors off.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 280, alignment: .leading)
+        }
+    }
+}
+
 /// Edits a list's words, one per line. Changes apply when the editor closes, so typing isn't interrupted.
 struct WordListEditor: View {
     @Binding var list: WordList
@@ -491,6 +532,8 @@ struct WordListEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Name", text: $list.name).font(.headline)
+            CustomMarkerEditor(markers: $list.markers)
+            Divider().frame(width: 280)
             Text("One word or phrase per line. Case and punctuation don't matter.").font(.caption).foregroundStyle(.secondary)
             if list.builtIn != nil {
                 Text(WordList.builtInNote).font(.caption).foregroundStyle(.secondary)

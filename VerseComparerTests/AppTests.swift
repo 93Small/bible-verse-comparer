@@ -330,7 +330,8 @@ struct AppModelTests {
         model.restoreDefaults()
         await model.finishPendingWork()
         #expect(model.bibleFolderLabel == "KJV (built in)")
-        #expect(model.status.hasPrefix("Settings restored to defaults · 31102 verses"))
+        #expect(model.bible?.verses.count == 31_102)
+        #expect(model.ready && model.comparedInput == model.input)
         #expect(defaults.data(forKey: AppModel.Key.bibleBookmark) == nil)
     }
 
@@ -570,10 +571,10 @@ struct AutoCompareTests {
         return (model, defaults)
     }
 
-    @Test func offByDefaultSoEditsWaitForCompare() async throws {
+    @Test func editsWaitForCompareWhenDisabled() async throws {
         let (model, _) = try await model()
         defer { forgetDefaults(name) }
-        #expect(!model.autoCompare)
+        model.autoCompare = false
         model.input = "Ps 23"
         await model.finishPendingWork()
         #expect(model.comparison == nil, "nothing is compared until asked")
@@ -584,6 +585,7 @@ struct AutoCompareTests {
     /// update it) until the list is compared again; exporting waits for that compare.
     @Test func editsKeepTheLastPreviewUntilCompared() async throws {
         let (model, _) = try await model()
+        model.autoCompare = false
         defer { forgetDefaults(name) }
         model.input = "Ps 23"
         model.compare()
@@ -634,6 +636,7 @@ struct AutoCompareTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { forgetDefaults(name) }
         defaults.set("Ps 23", forKey: AppModel.Key.input)
+        defaults.set(false, forKey: AppModel.Key.autoCompare)
         let model = AppModel(defaults: defaults, comparesAtLaunch: true)
         await model.finishPendingWork()
         #expect(!model.autoCompare)
@@ -664,10 +667,10 @@ struct AutoCompareTests {
                                                       source: "Ps 23", lines: [0: AppModel.LineNote(text: "6 verses", problem: false)]))
     }
 
-    @Test func comparesByItselfOnceTurnedOn() async throws {
+    @Test func comparesByDefault() async throws {
         let (model, _) = try await model()
         defer { forgetDefaults(name) }
-        model.autoCompare = true
+        #expect(model.autoCompare)
         model.input = "Ps 23"
         await model.finishPendingWork()
         #expect(model.comparison?.verses.count == 6)
@@ -700,15 +703,15 @@ struct AutoCompareTests {
         #expect(model.comparedInput == "Ps 23")
     }
 
-    @Test func rememberedAndRestoredToOff() async throws {
+    @Test func manualChoicePersistsUntilReset() async throws {
         let (model, defaults) = try await model()
         defer { forgetDefaults(name) }
-        model.autoCompare = true
+        model.autoCompare = false
         let relaunched = AppModel(defaults: defaults)
-        #expect(relaunched.autoCompare)
-        relaunched.restoreDefaults()
         #expect(!relaunched.autoCompare)
-        #expect(!AppModel(defaults: defaults).autoCompare)
+        relaunched.restoreDefaults()
+        #expect(relaunched.autoCompare)
+        #expect(AppModel(defaults: defaults).autoCompare)
     }
 }
 
@@ -901,6 +904,90 @@ struct VerseListFileTests {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Lists-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
+    }
+
+    @Test func nativeStudyRoundTrip() async throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let directory = try folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("Grace.vstudy")
+        let model = AppModel(defaults: defaults)
+        await model.finishPendingWork()
+        model.use(.asv)
+        await model.finishPendingWork()
+        model.input = "Rom 5:8\nJn 3:16\nRom 5:8\n"
+        model.options.verseNotes = ["Romans 5:8": "Study note", "Genesis 1:1": "Private"]
+        model.addWordList(named: "Keywords", entries: ["love"])
+        model.content = .flashcards
+        model.format = .anki
+        model.options.ankiFrontSize = 32
+        model.filename = "Grace cards"
+        model.limitVerses = true
+        model.verseLimit = 1
+        model.limitComparesWholeList = true
+        model.markPhrases = true
+        let image = directory.appendingPathComponent("page.svg")
+        try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="red"/></svg>"#.utf8).write(to: image)
+        model.options.backgroundImage = try model.backgroundStore.importImage(from: image)
+        await model.finishPendingWork()
+        model.saveStudy(to: file)
+        let original = try StudyFile.read(file)
+        #expect(original.options.verseNotes == ["Romans 5:8": "Study note"])
+        #expect(original.modified >= original.created)
+        model.backgroundStore.removeUnused(keeping: [])
+        model.use(.kjv)
+        await model.finishPendingWork()
+        model.input = "Gen 1:1"
+        model.content = .verses
+        model.format = .html
+        model.filename = "Other"
+        model.limitVerses = false
+        model.markPhrases = false
+        model.options = Options()
+        model.options.verseNotes = ["Genesis 1:1": "Personal"]
+        model.openList(at: file)
+        await model.finishPendingWork()
+        #expect(model.error.isEmpty)
+        #expect(model.ready && model.translation == .asv)
+        #expect(model.input == original.references)
+        #expect(model.content == .flashcards && model.format == .anki)
+        #expect(model.filename == "Grace cards" && model.options.ankiFrontSize == 32)
+        #expect(model.limitVerses && model.verseLimit == 1 && model.limitComparesWholeList)
+        #expect(model.markPhrases && model.options.wordLists == original.options.wordLists)
+        #expect(model.options.verseNotes == original.options.verseNotes)
+        let background = try #require(model.options.backgroundImage.flatMap(model.backgroundStore.url(for:)))
+        #expect(try Data(contentsOf: background) == Data(contentsOf: image))
+        model.input = "Romans 5:8"
+        model.saveStudy()
+        let updated = try StudyFile.read(file)
+        #expect(updated.created == original.created && updated.references == "Romans 5:8")
+        let text = directory.appendingPathComponent("List.txt")
+        model.saveList(to: text)
+        #expect(model.studyFile == file && model.listFile == nil)
+        model.openList(at: text)
+        await model.finishPendingWork()
+        #expect(model.studyFile == nil && model.options.verseNotes == ["Genesis 1:1": "Personal"])
+        #expect(model.options.wordLists.isEmpty)
+    }
+
+    @Test func invalidStudyLeavesCurrentWorkIntact() throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let directory = try folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("Invalid.vstudy")
+        let model = AppModel(defaults: defaults, bibleFolder: nil)
+        model.input = "Ps 23"
+        for bytes in [Data("bad file".utf8), try PropertyListEncoder().encode(["version": 99])] {
+            try bytes.write(to: file)
+            model.openStudy(at: file)
+            #expect(!model.error.isEmpty && model.input == "Ps 23" && model.studyFile == nil)
+            model.saveList(to: file)
+            #expect(try Data(contentsOf: file) == bytes)
+        }
     }
 
     @Test func savedListsOpenAgainAndAreRemembered() async throws {

@@ -19,7 +19,7 @@ struct SettingsInspector: View {
     @AppStorage(AppModel.Key.section("unique")) var uniqueOpen = true
     @AppStorage(AppModel.Key.section("priorities")) var prioritiesOpen = false
     /// Shows the fine controls (SettingsIndex.advanced). Off, the tabs keep to what most people need.
-    @AppStorage(AppModel.Key.section("advanced")) var showsAdvanced = false
+    @AppStorage(AppModel.Key.section("advanced")) var showsAdvanced = AppDefaults.showsAdvanced
 
     /// Whether the content is built from the verses (verses or flash cards) rather than a concordance.
     var verses: Bool { model.content.showsVerses }
@@ -99,6 +99,11 @@ struct SettingsInspector: View {
             }
         }
         .font(.callout)
+        .onChange(of: model.requestedSetting, initial: true) { _, destination in
+            guard let destination else { return }
+            model.requestedSetting = nil
+            reveal(destination)
+        }
     }
 
     /// Where a setting shows for the current contents: Same word sits by Index entries for a word index.
@@ -136,9 +141,9 @@ struct SettingsInspector: View {
         case .flashcards: model.content = .flashcards; tab = .output; flashcardsOpen = true
         case .pageDesign: model.format = .pdf; tab = .output; pageDesignOpen = true
         case .markingStyles, .useColors, .sameWord, .rareWords, .phrases: tab = .marking
-        case .uniqueWords: model.content = .verses; tab = .marking; uniqueOpen = true
+        case .uniqueWords: if !verses { model.content = .verses }; tab = .marking; uniqueOpen = true
         case .priorities: model.content = .verses; tab = .marking; prioritiesOpen = true
-        case .wordLists: model.content = .verses; tab = .lists; wordListsOpen = true
+        case .wordLists: if !verses { model.content = .verses }; tab = .lists; wordListsOpen = true
         }
         scrollTarget = destination
         highlighted = destination
@@ -318,7 +323,8 @@ enum SettingsIndex {
             ("Bold, italic and underline", "bold italic underline double style"),
             ("Highlight opacity", "opacity transparency highlight strength background"),
             ("Set each highlight's opacity separately", "opacity highlight separate"),
-            ("Occurrence numbers ¹²³", "count numbers superscript color-blind colour blind black and white key"),
+            ("Word occurrence markers → Custom", "bookends parentheses brackets superscript subscript"),
+            ("Occurrence markers", "count numbers letters superscript subscript position color-blind colour blind black and white key"),
             ("Show cross-references", "cross references other verses links brackets"),
             ("Cross-reference placement", "cross references end of verse after each word placement"),
             ("Show earlier (<) or later (>) direction", "cross references direction arrows"),
@@ -330,7 +336,8 @@ enum SettingsIndex {
             ("Phrase colors", "color colour highlight background twice three four times"),
             ("Phrase bold, italic and underline", "bold italic underline thick style"),
             ("Phrase highlight opacity", "opacity transparency highlight"),
-            ("Phrase occurrence numbers", "count numbers superscript"),
+            ("Phrase occurrence markers → Custom", "bookends parentheses brackets superscript subscript"),
+            ("Phrase occurrence markers", "count numbers letters superscript subscript position"),
             ("Phrase cross-references", "cross references other verses"),
         ])
         + entries(.uniqueWords, [
@@ -345,7 +352,7 @@ enum SettingsIndex {
             ("Restore Default Order", "priority reset order"),
         ])
         + entries(.wordLists, [
-            ("Word lists", "custom lists names nouns verbs places people things highlight"),
+            ("Word lists", "custom lists names nouns verbs places people things highlight markers superscript subscript bookends parentheses brackets"),
             ("Import Lists", "import text file list"),
             ("New List", "create add list"),
             ("Restore Built-in Lists", "built in place names nouns proper verbs people things"),

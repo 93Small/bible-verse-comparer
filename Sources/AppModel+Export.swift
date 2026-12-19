@@ -19,6 +19,7 @@ extension AppModel {
         let name = filename.trimmingCharacters(in: .whitespacesAndNewlines)
         let deckName = name.isEmpty ? Self.defaultFilename : name
         let panel = NSSavePanel()
+        panel.message = "Export \(selected.summary). Use Save Study (⌘S) to keep editing your study later."
         // A word index is named after its title: "… Word Index" or "… Phrase Index".
         let indexSuffix = comparison.unit != .words && options.concordanceOfPhrases ? " Phrase Index" : " Word Index"
         let baseName = selectedContent == .concordance ? deckName + indexSuffix : deckName
@@ -26,7 +27,7 @@ extension AppModel {
             // A folder of images, one per page (or card side), named after it.
             panel.nameFieldStringValue = baseName
             panel.allowedContentTypes = [.folder]
-            panel.message = "The pages are saved as \(selected.rawValue) images with a transparent background, in a new folder with this name."
+            panel.message = "The pages are saved as \(selected.rawValue) images with a transparent background, in a new folder with this name. Use Save Study (⌘S) to keep editing later."
         } else {
             panel.nameFieldStringValue = baseName + "." + selected.ext
             panel.allowedContentTypes = [UTType(filenameExtension: selected.ext) ?? .data]
@@ -40,6 +41,7 @@ extension AppModel {
         error = ""
         status = "Creating \(selected.rawValue)…"
         exportTask = Task {
+            defer { exportTask = nil }
             let result = await Task.detached(priority: .userInitiated) {
                 PerformanceTrace.measure("Export") { Result { () throws -> (overflow: [String], images: Int) in
                     let data: Data
@@ -101,6 +103,7 @@ extension AppModel {
         error = ""
         status = "Preparing to print…"
         exportTask = Task {
+            defer { exportTask = nil }
             let result = await Task.detached(priority: .userInitiated) {
                 Result { () throws -> Data in
                     if let cached { return cached }

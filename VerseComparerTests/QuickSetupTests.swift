@@ -24,6 +24,25 @@ struct QuickSetupTests {
         #expect(!QuickSetup.all.contains(where: model.matches))
     }
 
+    @Test func numberedMemorizeUsesVerseCardsWithoutColor() throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults, bibleFolder: nil)
+        model.options.cardFrontContent = .words
+        model.options.cardBackContent = .sharedPhrases
+        let numbered = QuickSetup.all.first { $0.useVerseCards }
+        let setup = try #require(numbered)
+        model.applyQuickSetup(setup)
+        #expect(model.content == .flashcards && model.format == .pdf)
+        #expect(model.options.cardFrontContent == .verseReference)
+        #expect(model.options.cardBackContent == .verseText)
+        #expect(!model.options.useColors && model.options.countMarkers && model.options.phraseMarking.countMarkers)
+        #expect(model.matches(setup))
+        model.options.cardFrontContent = .words
+        #expect(!model.matches(setup))
+    }
+
     @Test func everySetupsFormatSuitsItsContents() {
         for setup in QuickSetup.all { #expect(setup.content.formats.contains(setup.format)) }
         #expect(Set(QuickSetup.all.map(\.name)).count == QuickSetup.all.count)

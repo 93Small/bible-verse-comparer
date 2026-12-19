@@ -73,6 +73,10 @@ struct BibleSearchSheet: View {
         }
         .padding()
         .frame(width: 600, height: 580)
+        .onAppear {
+            query = model.bibleSearchQuery
+            model.bibleSearchQuery = ""
+        }
         .task { search = await model.bibleSearch(); prepared = true }
         .task(id: Request(query: query, match: match, scope: scope, wordForms: wordForms, ready: search != nil)) { await run() }
     }

@@ -1,6 +1,36 @@
 import SwiftUI
 import AppKit
 
+private struct FrequencyMarkerButton: View {
+    let title: String
+    let counted: String
+    @Binding var markers: CustomMarkers
+    @State private var editing = false
+
+    var body: some View {
+        Button {
+            editing = true
+        } label: {
+            Label(title, systemImage: markers.isActive ? "checkmark.circle.fill" : "pencil.circle")
+        }
+        .buttonStyle(.borderless)
+        .help("Customize markers for \(counted) \(title.lowercased())")
+        .popover(isPresented: $editing) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(counted.capitalized) \(title.lowercased())").font(.headline)
+                CustomMarkerEditor(markers: $markers)
+                HStack {
+                    Button("Clear") { markers = CustomMarkers() }
+                    Spacer()
+                    Button("Done") { editing = false }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .frame(width: 280)
+            .padding()
+        }
+    }
+}
+
 /// The Marking tab: what's marked in the verses and how (colors, styles, count numbers, references).
 extension SettingsInspector {
     /// What's marked in the verses and how.
@@ -131,7 +161,9 @@ extension SettingsInspector {
                     CountRow(title: "Used 3 times", isOn: $model.options.colorThreeTimes, text: \.red, highlight: \.highlightThreeTimes, style: $model.options.styleThreeTimes, opacity: $model.options.highlightThreeTimesOpacity),
                 ],
                 note: "Words used four or more times are left unmarked. Their underline is double.",
-                markers: $model.options.countMarkers, references: $model.options.showWordReferences,
+                markers: $model.options.countMarkers, markerStyle: $model.options.markerStyle,
+                markerPosition: $model.options.markerPosition,
+                references: $model.options.showWordReferences,
                 onlyColored: $model.options.referencesOnlyForColoredWords)
         }
     }
@@ -157,7 +189,9 @@ extension SettingsInspector {
                     CountRow(title: "Used 4 times", isOn: $model.options.phraseMarking.colorFourTimes, text: \.phraseMarking.fourTimes, highlight: \.phraseMarking.highlightFourTimes, style: $model.options.phraseMarking.styleFourTimes, opacity: $model.options.phraseMarking.fourTimesOpacity),
                 ],
                 note: "Phrases used only once, or five or more times, are left unmarked. Their underline is thick.",
-                markers: $model.options.phraseMarking.countMarkers, references: $model.options.phraseMarking.showReferences,
+                markers: $model.options.phraseMarking.countMarkers, markerStyle: $model.options.phraseMarking.markerStyle,
+                markerPosition: $model.options.phraseMarking.markerPosition,
+                references: $model.options.phraseMarking.showReferences,
                 onlyColored: $model.options.phraseMarking.referencesOnlyForColored)
         }
     }
@@ -175,8 +209,8 @@ extension SettingsInspector {
     /// row per count (color, style buttons, opacity), the opacity controls, and one line of options
     /// (count numbers, other verses). Colors follow the master Colors switch and each row's checkbox.
     @ViewBuilder func countMarkingGroup(counted: String, colorStyle: Binding<ColorStyle>, opacity: Binding<Double>,
-                                                separate: Binding<Bool>, rows: [CountRow], note: String, markers: Binding<Bool>,
-                                                references: Binding<Bool>, onlyColored: Binding<Bool>) -> some View {
+                                                separate: Binding<Bool>, rows: [CountRow], note: String, markers: Binding<Bool>, markerStyle: Binding<OccurrenceMarker>,
+                                                markerPosition: Binding<MarkerPosition>, references: Binding<Bool>, onlyColored: Binding<Bool>) -> some View {
         let colorsOn = model.options.useColors
         let highlight = colorStyle.wrappedValue == .highlight
         VStack(alignment: .leading, spacing: 6) {
@@ -196,7 +230,10 @@ extension SettingsInspector {
             // group's underline, are in the rows' help rather than taking a line of their own.
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
                 // Bold, italic and underline are advanced, but stay in view while a count uses them.
-                let styles = showsAdvanced || rows.contains { $0.style.wrappedValue != .plain }
+                let styles = showsAdvanced || rows.contains {
+                    let style = $0.style.wrappedValue
+                    return style.bold || style.italic || style.underline
+                }
                 ForEach(rows, id: \.title) { row in
                     countRow(row, counted: counted, colorsOn: colorsOn, highlight: highlight, separateOpacity: highlight && separate.wrappedValue, styles: styles)
                 }
@@ -207,17 +244,41 @@ extension SettingsInspector {
                     opacityControls(opacity: opacity, separate: separate, rows: rows)
                 }
             }
-            countOptions(counted: counted, markers: markers, references: references, onlyColored: onlyColored)
+            countOptions(counted: counted, rows: rows, markers: markers, markerStyle: markerStyle, markerPosition: markerPosition, references: references, onlyColored: onlyColored)
         }
     }
 
     /// One line of extras for a group: small count numbers and, for verses, the other verses sharing each
     /// word or phrase; the ⋯ button holds the reference choices.
-    func countOptions(counted: String, markers: Binding<Bool>, references: Binding<Bool>, onlyColored: Binding<Bool>) -> some View {
+    func countOptions(counted: String, rows: [CountRow], markers: Binding<Bool>, markerStyle: Binding<OccurrenceMarker>, markerPosition: Binding<MarkerPosition>, references: Binding<Bool>, onlyColored: Binding<Bool>) -> some View {
         // A line each, so the narrow panel never cuts them off.
         VStack(alignment: .leading, spacing: 6) {
-            Toggle(isOn: markers) { Label("Occurrence numbers ¹²³", systemImage: "textformat.superscript") }
-                .help("Adds a small number after each counted \(counted.dropLast()) saying how many times it's used, for color-blind readers and black-and-white printing, with a key at the top of HTML, RTF and PDF exports.")
+            Toggle(isOn: markers) { Label("Occurrence markers", systemImage: "textformat.superscript") }
+                .help("Show how many times each counted \(counted.dropLast()) occurs, even without color.")
+            if markers.wrappedValue {
+                Picker("Marker style for \(counted)", selection: markerStyle) {
+                    Text("Numbers").tag(OccurrenceMarker.numbers)
+                    Text("Letters").tag(OccurrenceMarker.letters)
+                    Text("Custom").tag(OccurrenceMarker.custom)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                if markerStyle.wrappedValue == .custom {
+                    ForEach(rows, id: \.title) { row in
+                        FrequencyMarkerButton(title: row.title, counted: counted, markers: row.style.markers)
+                    }
+                } else {
+                    Picker("Marker position for \(counted)", selection: markerPosition) {
+                        Text("Superscript").tag(MarkerPosition.superscript)
+                        Text("Subscript").tag(MarkerPosition.subscript)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    if markerStyle.wrappedValue == .letters {
+                        Text("A = 1 · B = 2 · C = 3 · D = 4").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
             if verses {
                 HStack(spacing: 6) {
                     Toggle(isOn: references) { Label("Show cross-references", systemImage: "textformat.subscript") }

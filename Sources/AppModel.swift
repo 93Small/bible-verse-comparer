@@ -23,110 +23,14 @@ enum PerformanceTrace {
     }
 }
 
-enum ExportKind: String, CaseIterable, Identifiable {
-    case html = "HTML", pdf = "PDF", rtf = "RTF", anki = "Anki deck", csv = "CSV"
-    /// PNG images of the PDF's pages (one per page or card side) with a transparent background, for
-    /// image editors and design tools such as GIMP, Photoshop and Canva.
-    case png = "PNG"
-    /// SVG drawings of the PDF's pages, the same way: transparent, and the letters drawn as shapes, so
-    /// they scale to any size and need no fonts.
-    case svg = "SVG"
-    var id: String { rawValue }
-    var ext: String { self == .anki ? "apkg" : rawValue.lowercased() }
-    /// Laid out in pages, with the PDF settings (font, page size, text sizes, card layout).
-    var isPaged: Bool { self == .pdf || isPageImages }
-    /// Saved as a folder of transparent pages, one file per page or card side (PNG and SVG).
-    var isPageImages: Bool { self == .png || self == .svg }
-    /// The symbol beside the format's name in the toolbar's menu.
-    var systemImage: String {
-        switch self {
-        case .html: "globe"
-        case .pdf: "doc.richtext"
-        case .rtf: "doc.text"
-        case .anki: "rectangle.stack"
-        case .csv: "tablecells"
-        case .png: "photo"
-        case .svg: "scribble.variable"
-        }
-    }
-    /// What the format is for, in a few words (the toolbar's tooltip).
-    var summary: String {
-        switch self {
-        case .html: "a web page"
-        case .pdf: "pages to print or share"
-        case .rtf: "styled text for Pages or Word"
-        case .anki: "a deck for the Anki flash-card app"
-        case .csv: "a spreadsheet"
-        case .png: "transparent images of the pages"
-        case .svg: "transparent vector drawings of the pages"
-        }
-    }
-}
-
-/// What to export: the compared verses themselves, flash cards made from them, or a concordance of
-/// their words.
-enum ExportContent: String, CaseIterable, Identifiable {
-    /// "Concordance" explained for those who don't know the word.
-    case verses = "Verses", flashcards = "Flash cards", concordance = "Word index (concordance)"
-    var id: String { rawValue }
-    /// The name in the toolbar, where room is short ("Word index"); menus and help use the full name.
-    var shortName: String { self == .concordance ? "Word index" : rawValue }
-    /// The symbol for this kind of output, wherever it's chosen (toolbar, Output menu, Help).
-    var systemImage: String {
-        switch self {
-        case .verses: "book.pages"
-        case .flashcards: "rectangle.on.rectangle.angled"
-        case .concordance: "character.book.closed"
-        }
-    }
-    /// The formats each kind of content can be saved as.
-    var formats: [ExportKind] {
-        switch self {
-        case .verses: [.html, .pdf, .rtf, .png, .svg]
-        case .flashcards: [.pdf, .anki, .png, .svg]
-        case .concordance: [.html, .pdf, .rtf, .csv, .png, .svg]
-        }
-    }
-    /// Whether the content is built from the verses themselves (with their marking, word lists and
-    /// cross-references), as opposed to a concordance.
-    var showsVerses: Bool { self != .concordance }
-}
-
 /// App state. The verse list and export settings are saved to UserDefaults whenever they change.
 @MainActor @Observable final class AppModel {
-    static let defaultInput = "John 3:16–17\nRomans 5:8\n1 John 4:10"
-    static let defaultFilename = "Compared KJV Verses"
-    enum Key {
-        static let input = "verseList", options = "exportOptions", format = "exportFormat", filename = "exportFilename", content = "exportContent"
-        // Window layout preferences, stored by the views with @AppStorage.
-        static let versesShown = "versesShown", settingsShown = "settingsShown"
-        /// Whether each settings section is expanded, by section name.
-        static func section(_ name: String) -> String { "settingsSection." + name }
-        /// The word lists, saved apart from the other settings so a settings change doesn't rewrite them
-        /// (they're nearly all of the saved size). Not reset by Reset All Settings.
-        static let wordLists = "wordLists"
-        /// Verse list files opened or saved lately (File → Open Recent Verse List). Not reset by Reset All Settings.
-        static let recentLists = "recentVerseLists"
-        /// Marking styles the user saved. Not reset by Reset All Settings.
-        static let markingStyles = "markingStyles"
-        static let sectionNames = ["tab", "export", "format", "flashcards", "pageDesign", "marking", "verseLabels", "unique", "priorities", "wordLists", "references", "verseOptions"]
-        static let autoCompare = "autoCompare"
-        static let markPhrases = "markPhrases", longestPhraseMinimum = "longestPhraseMinimum"
-        /// Set once the built-in word lists have been offered, so deleting them sticks.
-        static let builtInWordListsAdded = "builtInWordListsAdded"
-        /// The built-in word lists already offered, so one added in a later version is offered once too.
-        static let builtInWordListsOffered = "builtInWordListsOffered"
-        /// How much the preview is enlarged on screen (View → Zoom In/Out); exports keep their own sizes.
-        static let previewZoom = "previewZoom"
-        static let limitVerses = "limitVerses", verseLimit = "verseLimit", limitComparesWholeList = "limitComparesWholeList"
-        /// Security-scoped bookmark to the Bible folder the user chose, reopened at launch.
-        static let bibleBookmark = "bibleFolderBookmark"
-        /// The built-in translation in use (KJV when not set), unless a chosen folder is.
-        static let translation = "translation"
-        /// Everything Reset All Settings resets. The verse list is the user's content, so it is kept.
-        static let resettable = [options, format, filename, content, versesShown, settingsShown, previewZoom, bibleBookmark, translation, limitVerses, verseLimit, limitComparesWholeList, autoCompare, markPhrases, longestPhraseMinimum]
-            + sectionNames.map(section)
-    }
+    typealias Key = PreferencesStore.Key
+    static let defaultInput = AppDefaults.defaultInput
+    static let defaultFilename = AppDefaults.defaultFilename
+    static let defaultVerseLimit = AppDefaults.defaultVerseLimit
+    static let maximumVerseLimit = AppDefaults.maximumVerseLimit
+    @ObservationIgnored private let preferences: PreferencesStore
 
     /// Restores every setting to its default (the verse list is kept), including going back to the
     /// bundled KJV. Removing the stored values also resets the @AppStorage pins and section states,
@@ -138,17 +42,18 @@ enum ExportContent: String, CaseIterable, Identifiable {
         options = Options()
         options.wordLists = lists
         options.verseNotes = notes
-        content = .verses
-        format = .html
-        filename = Self.defaultFilename
-        limitVerses = false
-        verseLimit = Self.defaultVerseLimit
-        limitComparesWholeList = false
-        autoCompare = false
-        markPhrases = false
-        longestPhraseMinimum = ComparisonUnit.phraseLengths.lowerBound
+        let settings = AppDefaults()
+        content = settings.content
+        format = settings.format
+        filename = settings.filename
+        limitVerses = settings.limitVerses
+        verseLimit = settings.verseLimit
+        limitComparesWholeList = settings.limitComparesWholeList
+        autoCompare = settings.autoCompare
+        markPhrases = settings.markPhrases
+        longestPhraseMinimum = settings.longestPhraseMinimum
         undoManager?.setActionName("Reset All Settings")
-        for key in Key.resettable { defaults.removeObject(forKey: key) }
+        preferences.reset()
         backgroundStore.removeUnused(keeping: [])
         if let bundledFolder, bibleFolder?.standardizedFileURL != bundledFolder.standardizedFileURL {
             load(bundledFolder, source: .bundled, statusPrefix: "Settings restored to defaults · ")
@@ -228,8 +133,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var limitComparesWholeList: Bool {
         didSet { defaults.set(limitComparesWholeList, forKey: Key.limitComparesWholeList); if limitVerses { compareSettingsChanged() } }
     }
-    /// Re-compare by itself shortly after the verse list stops changing. Off by default, so typing
-    /// never shows errors for half-written references unless someone asks for it.
+    /// Re-compare by itself shortly after the verse list stops changing. Enabled by default.
     var autoCompare: Bool {
         didSet {
             defaults.set(autoCompare, forKey: Key.autoCompare)
@@ -272,9 +176,6 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var activeUnit: ComparisonUnit {
         markPhrases || cardsNeedPhrases || indexNeedsPhrases ? .longestPhrases(minimum: longestPhraseMinimum) : .words
     }
-    static let defaultVerseLimit = 10
-    /// The number of verses in the whole Bible, so any list can be limited to any of its lengths.
-    static let maximumVerseLimit = 31_102
     struct VerseLimit: Equatable, Sendable { let count: Int; let comparesWholeList: Bool }
     var activeLimit: VerseLimit? { limitVerses ? VerseLimit(count: verseLimit, comparesWholeList: limitComparesWholeList) : nil }
     /// How many verses the last comparison's list selected before the limit, for the slider's range.
@@ -290,7 +191,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
         guard comparison != nil, !comparedInput.isEmpty else { return routineStatus }
         let title = options.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let count = Self.referenceCount(comparedInput)
-        let name = listFile?.deletingPathExtension().lastPathComponent
+        let name = (studyFile ?? listFile)?.deletingPathExtension().lastPathComponent
             ?? (options.titlePage && !title.isEmpty ? title : "\(count) \(count == 1 ? "reference" : "references")")
         return name + " · " + routineStatus
     }
@@ -301,7 +202,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var windowSubtitleBesideList: String {
         guard comparison != nil, !comparedInput.isEmpty else { return routineStatus }
         let title = options.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return listFile?.deletingPathExtension().lastPathComponent ?? (options.titlePage && !title.isEmpty ? title : "")
+        return (studyFile ?? listFile)?.deletingPathExtension().lastPathComponent ?? (options.titlePage && !title.isEmpty ? title : "")
     }
     /// How many references a list has (one per line, or several separated by ";").
     nonisolated static func referenceCount(_ input: String) -> Int {
@@ -347,6 +248,35 @@ enum ExportContent: String, CaseIterable, Identifiable {
     var showingGoToVerse = false
     /// Whether the Search the Bible sheet is shown.
     var showingBibleSearch = false
+    var bibleSearchQuery = ""
+    var requestedSetting: SettingsDestination?
+
+    var needsPhraseGuidance: Bool {
+        guard ready, let comparison, comparison.unit != .words else { return false }
+        let showsPhrases = content == .verses ? markPhrases : indexNeedsPhrases
+        return showsPhrases && comparison.wholePhrases.allSatisfy { $0.isEmpty }
+    }
+
+    var needsCardGuidance: Bool {
+        ready && content == .flashcards && options.cardFocus.isFocused && cardDocuments()?.flashcards.isEmpty == true
+    }
+
+    var showWelcome = false
+    var tourStep: TourStep?
+
+    func welcomeAppeared() {
+        defaults.set(true, forKey: Key.welcomeSeen)
+    }
+
+    func startTour() {
+        showWelcome = false
+        tourStep = .references
+    }
+
+    func searchBible(for word: String) {
+        bibleSearchQuery = word
+        showingBibleSearch = true
+    }
     /// Whether the Related Verses sheet is shown.
     var showingRelatedVerses = false
     var showingNotes = false
@@ -486,7 +416,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     @ObservationIgnored let markingCache = MarkingCache()
     /// The last few comparisons, so turning Shared phrases off and on, or moving a slider back, reuses
     /// them instead of comparing again.
-    @ObservationIgnored let recentComparisons = RecentComparisons()
+    @ObservationIgnored private let comparisonEngine = ComparisonEngine()
 
     /// Set at launch (by the window, not by tests) so the saved list is compared once the Bible has loaded,
     /// and the preview is ready when the window opens.
@@ -497,6 +427,9 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// unused images (Reset All Settings, choosing an image) can never delete the user's.
     init(defaults: UserDefaults = .standard, bibleFolder: URL? = Bundle.main.resourceURL?.appendingPathComponent("Bible Books"), backgroundStore: BackgroundStore? = nil, fontStore: FontStore? = nil, preloadsWordLists: Bool = false, comparesAtLaunch: Bool = false) {
         self.defaults = defaults
+        showWelcome = defaults.object(forKey: Key.input) == nil && !defaults.bool(forKey: Key.welcomeSeen)
+        let preferences = PreferencesStore(defaults: defaults)
+        self.preferences = preferences
         comparesAfterLoading = comparesAtLaunch
         self.backgroundStore = backgroundStore ?? (defaults === UserDefaults.standard ? .shared
             : BackgroundStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("Backgrounds-\(UUID().uuidString)", isDirectory: true)))
@@ -506,25 +439,17 @@ enum ExportContent: String, CaseIterable, Identifiable {
         self.fontStore.registerAll()
         loadedFonts = self.fontStore.fonts
         input = defaults.string(forKey: Key.input) ?? Self.defaultInput
-        var savedOptions = defaults.data(forKey: Key.options).flatMap(Options.decodingWithDefaults) ?? Options()
-        if let lists = defaults.data(forKey: Key.wordLists).flatMap({ try? JSONDecoder().decode([WordList].self, from: $0) }) {
-            savedOptions.wordLists = lists
-        }
-        let savedContent = defaults.string(forKey: Key.content).flatMap(ExportContent.init(rawValue:)) ?? .verses
-        savedOptions.flashcards = savedContent == .flashcards
-        options = savedOptions
-        content = savedContent
-        format = defaults.string(forKey: Key.format).flatMap(ExportKind.init(rawValue:)).flatMap { savedContent.formats.contains($0) ? $0 : nil } ?? savedContent.formats[0]
-        filename = defaults.string(forKey: Key.filename) ?? Self.defaultFilename
-        limitVerses = defaults.bool(forKey: Key.limitVerses)
-        let savedLimit = defaults.integer(forKey: Key.verseLimit)
-        verseLimit = (1...Self.maximumVerseLimit).contains(savedLimit) ? savedLimit : Self.defaultVerseLimit
-        limitComparesWholeList = defaults.bool(forKey: Key.limitComparesWholeList)
-        autoCompare = defaults.bool(forKey: Key.autoCompare)
-        markPhrases = defaults.bool(forKey: Key.markPhrases)
-        let savedMinimum = defaults.integer(forKey: Key.longestPhraseMinimum)
-        longestPhraseMinimum = ComparisonUnit.phraseLengths.contains(savedMinimum) ? savedMinimum : ComparisonUnit.phraseLengths.lowerBound
-        options.markPhrases = markPhrases
+        let settings = preferences.loadSettings()
+        options = preferences.loadOptions(for: settings)
+        content = settings.content
+        format = settings.format
+        filename = settings.filename
+        limitVerses = settings.limitVerses
+        verseLimit = settings.verseLimit
+        limitComparesWholeList = settings.limitComparesWholeList
+        autoCompare = settings.autoCompare
+        markPhrases = settings.markPhrases
+        longestPhraseMinimum = settings.longestPhraseMinimum
         recentLists = defaults.data(forKey: Key.recentLists).flatMap { try? JSONDecoder().decode([RecentList].self, from: $0) } ?? []
         markingStyles = defaults.data(forKey: Key.markingStyles).map(MarkingStyle.decodingSaved) ?? []
         if preloadsWordLists { offerNewBuiltInWordLists() }
@@ -546,26 +471,51 @@ enum ExportContent: String, CaseIterable, Identifiable {
     isolated deinit {
         persistenceTask?.cancel()
         defaults.set(input, forKey: Key.input)
-        save(options)
-    }
-
-    /// The word lists as last saved, so they're written only when they change.
-    @ObservationIgnored private var savedWordLists: [WordList]?
-
-    /// Writes the settings, and the word lists only if they changed since last saved.
-    func save(_ options: Options) {
-        var settings = options
-        settings.wordLists = []
-        if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: Key.options) }
-        guard savedWordLists != options.wordLists else { return }
-        if let data = try? JSONEncoder().encode(options.wordLists) { defaults.set(data, forKey: Key.wordLists) }
-        savedWordLists = options.wordLists
+        savePreferences(options)
     }
 
     // MARK: Verse list files
 
     /// The file the verse list was last opened from or saved to, so Save writes there again.
     var listFile: URL?
+    var studyFile: URL?
+    var studyCreated: Date?
+    @ObservationIgnored private var personalLibrary: (notes: [String: String], lists: [WordList])?
+
+    // Opened studies own their notes and lists. Keep the personal library intact across launches.
+    func beginStudy() {
+        if personalLibrary == nil { personalLibrary = (options.verseNotes, options.wordLists) }
+        undoRunTask?.cancel()
+        undoRunTask = nil
+        limitTask?.cancel()
+        autoCompareTask?.cancel()
+        operation?.cancel()
+        renderTask?.cancel()
+        busy = false
+        comparison = nil
+        comparedInput = ""
+        clearOutput()
+    }
+
+    func leaveStudy() {
+        studyFile = nil
+        studyCreated = nil
+        if let personalLibrary {
+            options.verseNotes = personalLibrary.notes
+            options.wordLists = personalLibrary.lists
+            self.personalLibrary = nil
+            undoManager?.removeAllActions()
+        }
+    }
+
+    private func savePreferences(_ options: Options) {
+        var saved = options
+        if let personalLibrary {
+            saved.verseNotes = personalLibrary.notes
+            saved.wordLists = personalLibrary.lists
+        }
+        preferences.save(saved)
+    }
     /// A verse list file opened or saved lately, kept as a security-scoped bookmark so the sandboxed app
     /// can open it again after relaunching.
     struct RecentList: Codable, Identifiable, Equatable {
@@ -687,28 +637,10 @@ enum ExportContent: String, CaseIterable, Identifiable {
         error = ""
         warnings = []
         status = "Comparing…"
-        let recent = recentComparisons
+        let engine = comparisonEngine
         operation = Task {
-            let (selection, result) = await Task.detached(priority: .userInitiated) { () -> (Bible.Selection, Comparison?) in
-                PerformanceTrace.measure("Verse Comparison") {
-                    let key = RecentComparisons.Key(bible: ObjectIdentifier(bible), source: source, limit: limit, unit: unit, matching: matching)
-                    if let saved = recent.comparison(for: key) {
-                        PerformanceTrace.event("Comparison Cache Hit")
-                        return saved
-                    }
-                    let selection = PerformanceTrace.measure("Verse Selection") { bible.select(source) }
-                    let strongs = matching == .strongs ? StrongsIndex.shared : nil
-                    guard selection.errors.isEmpty, !selection.verses.isEmpty else { return (selection, nil) }
-                    let comparison = PerformanceTrace.measure("Comparison Build") {
-                        switch limit {
-                        case nil: Comparison(selection.verses, unit: unit, matching: matching, strongs: strongs)
-                        case let limit? where limit.comparesWholeList: Comparison(selection.verses, outputLimit: limit.count, unit: unit, matching: matching, strongs: strongs)
-                        case let limit?: Comparison(Array(selection.verses.prefix(limit.count)), unit: unit, matching: matching, strongs: strongs)
-                        }
-                    }
-                    recent.save(selection, comparison, for: key)
-                    return (selection, comparison)
-                }
+            let (selection, result) = await Task.detached(priority: .userInitiated) {
+                engine.compare(source, in: bible, limit: limit, unit: unit, matching: matching)
             }.value
             guard !Task.isCancelled else { return }
             busy = false
@@ -780,8 +712,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// What a preview was rendered from. Each format's last output is kept with its key, so switching
     /// formats back, or undoing an edit back to the compared text, reuses it instead of rendering again.
     struct RenderKey: Equatable { let comparison: Int; let options: Options; let slot: Slot }
-    /// One preview per content and format: the verses and the concordance each have their own HTML, PDF, ….
-    struct Slot: Hashable { let content: ExportContent; let format: ExportKind }
+    typealias Slot = PreviewRenderer.Slot
+    typealias RenderOutput = PreviewRenderer.RenderOutput
     /// Bumped for every new comparison, so outputs rendered from an older one never match.
     @ObservationIgnored var comparisonID = 0
     struct CachedPreview {
@@ -818,18 +750,18 @@ enum ExportContent: String, CaseIterable, Identifiable {
             // Cancelling this task (a newer setting change) cancels the render too, which then stops early.
             let cache = markingCache
             // A long list of verses (or of flash cards) shows its first screenful straight away, while the rest renders.
-            if slot.content == .verses || slot.content == .flashcards, comparison.shown.count > Self.firstDrawVerses * 3 {
-                let first = Task.detached(priority: .userInitiated) { Self.render(comparison, options, slot, store, cache, verseLimit: Self.firstDrawVerses) }
+            if slot.content == .verses || slot.content == .flashcards, comparison.shown.count > PreviewRenderer.firstDrawVerses * 3 {
+                let first = Task.detached(priority: .userInitiated) { PreviewRenderer.render(comparison, options, slot, store, cache, verseLimit: PreviewRenderer.firstDrawVerses) }
                 let early = await withTaskCancellationHandler { await first.value } onCancel: { first.cancel() }
                 guard !Task.isCancelled else { return }
                 if case .success(let rendered) = early {
                     show(rendered, complete: false)
                     previewNote = slot.content == .flashcards
-                        ? "Showing the first \(Self.firstDrawVerses) flash cards while the rest are prepared…"
-                        : "Showing the first \(Self.firstDrawVerses) of \(comparison.shown.count) verses while the rest are prepared…"
+                        ? "Showing the first \(PreviewRenderer.firstDrawVerses) flash cards while the rest are prepared…"
+                        : "Showing the first \(PreviewRenderer.firstDrawVerses) of \(comparison.shown.count) verses while the rest are prepared…"
                 }
             }
-            let work = Task.detached(priority: .userInitiated) { Self.render(comparison, options, slot, store, cache) }
+            let work = Task.detached(priority: .userInitiated) { PreviewRenderer.render(comparison, options, slot, store, cache) }
             let output = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled else { return }
             previewNote = nil
@@ -855,56 +787,8 @@ enum ExportContent: String, CaseIterable, Identifiable {
         return documents
     }
 
-    /// A rendered preview, plus the exact bytes to save when rendering already produced them.
-    /// NSAttributedString is immutable here and only handed from the render task to the main actor.
-    struct RenderOutput: @unchecked Sendable {
-        /// An HTML page comes with its styled text, which the preview shows.
-        enum Display { case html(String, styled: NSAttributedString), rich(NSAttributedString), pdf(Data, anchors: [Int: PDFAnchor] = [:]) }
-        let display: Display
-        let exportData: Data?
-        var overflowing = [String]()
-        /// A word index's letter sections, for the index bar's A–Z.
-        var sections = [String]()
-    }
-    /// How many verses a long list's quick first draw shows.
-    nonisolated static let firstDrawVerses = 40
     /// While a long preview is still rendering after its first draw, a note saying so (nil otherwise).
     var previewNote: String?
-
-    private nonisolated static func render(_ comparison: Comparison, _ options: Options, _ slot: Slot, _ store: BackgroundStore, _ cache: MarkingCache, verseLimit: Int? = nil) -> Result<RenderOutput, Error> {
-        PerformanceTrace.measure("Preview Render") { Result {
-            // PNG and SVG pages are the PDF's, transparent: no background image behind the text.
-            var documents = Documents(comparison: comparison, options: slot.format.isPageImages ? options.transparent : options)
-            documents.backgroundStore = store
-            documents.useMarkingCache(cache)
-            documents.verseLimit = verseLimit
-            if slot.content == .verses { documents.prepareMarking() }
-            switch (slot.content, slot.format) {
-            // Anki cards are previewed by the card preview, not rendered here.
-            case (.verses, .pdf), (.verses, .png), (.verses, .svg), (.flashcards, _):
-                let pdf = try documents.pdf()
-                return RenderOutput(display: .pdf(pdf.data, anchors: pdf.anchors), exportData: pdf.data, overflowing: pdf.overflowing)
-            case (.verses, .rtf):
-                return RenderOutput(display: .rich(documents.preview()), exportData: nil)
-            case (.concordance, .pdf), (.concordance, .png), (.concordance, .svg):
-                let data = try documents.concordancePDF()
-                return RenderOutput(display: .pdf(data), exportData: data, sections: documents.concordance().sections.map(\.title))
-            case (.concordance, .rtf):
-                return RenderOutput(display: .rich(documents.concordanceAttributed(links: true)), exportData: nil, sections: documents.concordance().sections.map(\.title))
-            case (.concordance, .csv):
-                let data = documents.concordanceCSV()
-                return RenderOutput(display: .rich(Documents.plainTextPreview(data)), exportData: data)
-            case (.concordance, _):
-                let data = documents.concordanceHTML()
-                let styled = documents.concordanceAttributed(size: options.htmlSize, links: true)
-                return RenderOutput(display: .html(String(decoding: data, as: UTF8.self), styled: styled), exportData: data, sections: documents.concordance().sections.map(\.title))
-            case (.verses, _):
-                let data = documents.html()
-                let styled = documents.preview(size: options.htmlSize)
-                return RenderOutput(display: .html(String(decoding: data, as: UTF8.self), styled: styled), exportData: data)
-            }
-        } }
-    }
 
     /// Puts a preview on screen. The verses and the concordance share the preview views, so a cached
     /// preview is re-applied when switching back; unchanged values are skipped so views don't reload.
@@ -956,7 +840,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
     /// With automatic comparing on, compares once the list has stopped changing for a moment.
     private func scheduleAutoCompare() {
         autoCompareTask?.cancel()
-        guard autoCompare, input != comparedInput else { return }
+        guard autoCompare, input != comparedInput, !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         autoCompareTask = Task { @MainActor in
             await Self.pause(400)
             // Wait out a Bible load, export or earlier compare, which compare() would otherwise skip.
@@ -1011,34 +895,7 @@ enum ExportContent: String, CaseIterable, Identifiable {
             await Self.pause(350)
             guard !Task.isCancelled else { return }
             defaults.set(input, forKey: Key.input)
-            save(options)
+            savePreferences(options)
         }
     }
 }
-
-/// The last few comparisons with what they were made from, newest first. Comparisons never change, so
-/// one made from the same Bible, list, limit and unit can be shown again as it is. Up to four are kept,
-/// fewer when they're long (about 4 MB per 600 verses): older ones go once the total passes the budget,
-/// though the newest is always kept.
-final class RecentComparisons: Sendable {
-    struct Key: Equatable, Sendable {
-        let bible: ObjectIdentifier, source: String, limit: AppModel.VerseLimit?, unit: ComparisonUnit
-        var matching = WordMatching.exact
-    }
-    private static let kept = 4
-    static let verseBudget = 2_000
-    private let entries = Locked<[(key: Key, selection: Bible.Selection, comparison: Comparison)]>([])
-
-    func comparison(for key: Key) -> (Bible.Selection, Comparison)? {
-        entries.withLock { entries in entries.first { $0.key == key }.map { ($0.selection, $0.comparison) } }
-    }
-    func save(_ selection: Bible.Selection, _ comparison: Comparison, for key: Key) {
-        entries.withLock { entries in
-            entries.removeAll { $0.key == key }
-            entries.insert((key, selection, comparison), at: 0)
-            if entries.count > Self.kept { entries.removeLast() }
-            while entries.count > 1, entries.reduce(0, { $0 + $1.comparison.verses.count }) > Self.verseBudget { entries.removeLast() }
-        }
-    }
-}
-

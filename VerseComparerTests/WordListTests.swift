@@ -41,6 +41,77 @@ struct WordListTests {
         #expect(runs.contains { $0.text == " " && $0.list == 0 }, "the space inside “the world” is highlighted")
     }
 
+    @Test func bookendsSurroundEachWordAndWholePhrase() throws {
+        var list = WordList(name: "Test", entries: ["For", "God", "the world"], color: Self.yellow)
+        var settings = options([list])
+        settings.showWordReferences = false
+        settings.useColors = false
+        #expect(!list.bookends.enabled)
+        list.bookends.enabled = true
+        settings.wordLists = [list]
+        let standard = Documents(comparison: Self.comparison, options: settings)
+        let verse = standard.verse(0).map(\.text).joined()
+        #expect(verse.contains("(For) (God)"))
+        #expect(verse.contains("loved (the world),"))
+        #expect(standard.card(.words, index: 0).map(\.text).joined().contains("(For) (God)"))
+
+        list.bookends.opening = "<<"
+        list.bookends.closing = ">>"
+        list.superscriptText = "A"
+        let data = try PropertyListEncoder().encode(list)
+        settings.wordLists = [try PropertyListDecoder().decode(WordList.self, from: data)]
+        let custom = Documents(comparison: Self.comparison, options: settings)
+        #expect(custom.verse(0).map(\.text).joined().contains("<<the world>>A,"))
+        #expect(String(decoding: custom.html(), as: UTF8.self).contains("&gt;&gt;<sup>A</sup>"))
+        list.bookends.enabled = false
+        #expect(list.bookends.opening == "<<")
+        settings.wordLists = [list]
+        let disabled = Documents(comparison: Self.comparison, options: settings)
+        #expect(disabled.verse(0).map(\.text).joined().contains("loved the worldA,"))
+    }
+
+    @Test func customMarkersFollowEachMatchEvenWithoutColors() throws {
+        var list = WordList(name: "Custom", entries: ["For", "God", "the world"], color: Self.yellow)
+        list.superscriptText = "<A>"
+        list.subscriptText = "x&y"
+        let data = try PropertyListEncoder().encode(list)
+        let saved = try PropertyListDecoder().decode(WordList.self, from: data)
+        var settings = options([saved])
+        settings.useColors = false
+        settings.showWordReferences = false
+        let documents = Documents(comparison: Self.comparison, options: settings)
+        let runs = documents.verse(0)
+        #expect(runs.filter(\.superscripted).map(\.text) == ["<A>", "<A>", "<A>"])
+        #expect(runs.filter(\.subscripted).map(\.text) == ["x&y", "x&y", "x&y"])
+        #expect(runs.allSatisfy { $0.list == nil })
+        #expect(runs.map(\.text).joined().contains("the world<A>x&y,"))
+        let html = String(decoding: documents.html(), as: UTF8.self)
+        #expect(html.contains("<sup>&lt;A&gt;</sup><sub>x&amp;y</sub>"))
+        let card = documents.card(.verseText, index: 0)
+        #expect(card.filter(\.superscripted).count == 3)
+        let text = documents.attributed(runs, size: 12)
+        for (value, positive) in [("<A>", true), ("x&y", false)] {
+            let index = (text.string as NSString).range(of: value).location
+            let offset = try #require(text.attribute(.baselineOffset, at: index, effectiveRange: nil) as? NSNumber)
+            #expect(positive ? offset.doubleValue > 0 : offset.doubleValue < 0)
+        }
+        settings.wordLists[0].enabled = false
+        #expect(!Documents(comparison: Self.comparison, options: settings).verse(0).contains { $0.small })
+    }
+
+    @Test func sharedColorsKeepSeparateListMarkers() {
+        var first = WordList(name: "First", entries: ["God"], color: Self.yellow)
+        var other = WordList(name: "Other", entries: ["God", "world"], color: Self.aqua)
+        first.superscriptText = "A"
+        other.sharesColorWith = first.id
+        other.subscriptText = "B"
+        var settings = options([first, other])
+        settings.showWordReferences = false
+        let documents = Documents(comparison: Self.comparison, options: settings)
+        #expect(documents.verse(0).filter(\.small).map(\.text) == ["A", "B"])
+        #expect(documents.card(.words, index: 0).filter(\.small).map(\.text) == ["A", "B"])
+    }
+
     @Test func disabledAndEmptyListsHighlightNothing() {
         var list = WordList(name: "Off", entries: ["God"], color: Self.yellow)
         list.enabled = false

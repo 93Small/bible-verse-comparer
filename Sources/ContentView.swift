@@ -8,10 +8,12 @@ struct ContentView: View {
     @State private var model = AppModel(preloadsWordLists: true, comparesAtLaunch: true)
     /// The window's undo manager, which settings changes are recorded with (Edit → Undo).
     @Environment(\.undoManager) private var undoManager
-    @AppStorage(AppModel.Key.versesShown) private var versesShown = true
-    @AppStorage(AppModel.Key.settingsShown) private var settingsShown = true
+    @AppStorage(AppModel.Key.versesShown) private var versesShown = AppDefaults.versesShown
+    @AppStorage(AppModel.Key.settingsShown) private var settingsShown = AppDefaults.settingsShown
     /// Whether the preview is too narrow for the toolbar's labels, so Export shows only its icon.
     @State private var compactToolbar = false
+    @State private var previewWidth: CGFloat = 0
+    @State private var previousPanels: (verses: Bool, settings: Bool)?
     /// Panels hidden because the preview got too narrow, the latest last. They come back, latest first,
     /// once the window is wide enough again; showing or hiding a panel yourself takes it off this list.
     @State private var autoHidden = [Panel]()
@@ -27,6 +29,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: columnVisibility) {
             VerseListPane(model: model)
+                .tourHighlight(model.tourStep == .references)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
         } detail: {
             PreviewColumn(model: model)
@@ -34,6 +37,7 @@ struct ContentView: View {
                 .toolbar { MainToolbar(model: model, settingsShown: $settingsShown, compact: compactToolbar) }
                 .inspector(isPresented: $settingsShown) {
                     SettingsInspector(model: model)
+                        .tourHighlight(model.tourStep == .settings)
                         .inspectorColumnWidth(min: 320, ideal: 360, max: 520)
                 }
         }
@@ -44,11 +48,34 @@ struct ContentView: View {
         .modifier(ToolbarTitleRemoved(removed: versesShown && model.windowSubtitleBesideList.isEmpty))
         .frame(minWidth: 900, minHeight: 600)
         .focusedSceneValue(\.appModel, model)
+        .onOpenURL { url in
+            if url.isFileURL && url.pathExtension.lowercased() == "vstudy" {
+                model.openStudy(at: url)
+            }
+        }
         .sheet(isPresented: $model.showingGoToVerse) { GoToVerseSheet(model: model) }
         .sheet(isPresented: $model.showingBibleSearch) { BibleSearchSheet(model: model) }
         .sheet(isPresented: $model.showingRelatedVerses) { RelatedVersesSheet(model: model) }
         .sheet(isPresented: $model.showingNotes) { NotesSheet(model: model) }
         .onAppear { model.undoManager = undoManager }
+        .onChange(of: model.requestedSetting) { _, destination in
+            guard destination != nil, !settingsShown else { return }
+            if versesShown && previewWidth < Self.narrowestPreview + 360 {
+                setShown(.verses, false)
+            }
+            settingsShown = true
+        }
+        .onChange(of: model.tourStep) { _, step in
+            if let step {
+                if previousPanels == nil { previousPanels = (versesShown, settingsShown) }
+                if step == .references { settingsShown = false; versesShown = true }
+                if step == .settings { versesShown = false; settingsShown = true }
+            } else if let previousPanels {
+                versesShown = previousPanels.verses
+                settingsShown = previousPanels.settings
+                self.previousPanels = nil
+            }
+        }
         .onChange(of: undoManager) { model.undoManager = undoManager }
         .onChange(of: settingsShown) { panelChanged(.settings) }
         .onChange(of: versesShown) { panelChanged(.verses) }
@@ -57,7 +84,9 @@ struct ContentView: View {
     /// Keeps the preview usable in a narrow window: the settings, then the verse list, make way for it,
     /// and come back when there's room for them again.
     private func previewWidthChanged(_ width: CGFloat) {
+        previewWidth = width
         compactToolbar = width < 620
+        guard model.tourStep == nil else { return }
         if !laidOut {
             laidOut = width >= Self.narrowestPreview
             return
@@ -123,9 +152,10 @@ struct MainToolbar: ToolbarContent {
                 .disabled(!model.ready || model.busy)
                 .help(model.ready ? "Print what's shown, laid out as its PDF (⌘P)" : "Compare the verse list first")
             exportButton
+                .tourHighlight(model.tourStep == .export)
                 .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
                 .disabled(!model.ready)
-                .help(model.ready ? "Export the preview as \(model.format.rawValue) (⌘E)" : "Compare the verse list first")
+                .help(model.ready ? "Export \(model.format.summary) (⌘E). Save Study (⌘S) keeps an editable copy." : "Compare the verse list first")
             Button { settingsShown.toggle() } label: { Label("Settings", systemImage: "sidebar.right") }
                 .help(settingsShown ? "Hide settings" : "Show settings")
         }

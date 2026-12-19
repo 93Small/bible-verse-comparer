@@ -208,13 +208,15 @@ struct QuickSetup: Identifiable, Equatable {
     let content: ExportContent
     let format: ExportKind
     let style: MarkingStyle
+    var useVerseCards = false
     var id: String { name }
 
     static let all: [QuickSetup] = {
         let styles = MarkingStyle.builtIn
         return [
-            QuickSetup(name: "Study", symbol: "book.pages", detail: "Marked verses with the other verses sharing each word, as a PDF.",
-                       content: .verses, format: .pdf, style: styles[0]),
+            QuickSetup(name: "Memorize ¹²³", symbol: "number.square",
+                       detail: "Colorblind-friendly PDF flash cards with the reference on the front and verse on the back. Numbers show how often words and phrases occur.",
+                       content: .flashcards, format: .pdf, style: styles[4], useVerseCards: true),
             QuickSetup(name: "Memorize", symbol: "rectangle.on.rectangle.angled", detail: "Printable flash cards, one verse to a card, front and back.",
                        content: .flashcards, format: .pdf, style: styles[0]),
             QuickSetup(name: "Anki deck", symbol: "rectangle.stack", detail: "The same flash cards as a deck for the Anki app.",
@@ -230,11 +232,20 @@ extension AppModel {
     func applyQuickSetup(_ setup: QuickSetup) {
         content = setup.content
         format = setup.format
-        applyMarkingStyle(setup.style)
+        if setup.useVerseCards {
+            var cards = options.withMarking(from: setup.style.options)
+            cards.cardFrontContent = .verseReference
+            cards.cardBackContent = .verseText
+            options = cards
+            undoManager?.setActionName("Use \(setup.name)")
+        } else {
+            applyMarkingStyle(setup.style)
+        }
     }
 
     /// Whether the settings are what `setup` makes (its contents, format and marking style).
     func matches(_ setup: QuickSetup) -> Bool {
         content == setup.content && format == setup.format && currentMarkingStyle?.id == setup.style.id
+            && (!setup.useVerseCards || (options.cardFrontContent == .verseReference && options.cardBackContent == .verseText))
     }
 }

@@ -269,6 +269,109 @@ struct DocumentTests {
         return options
     }
 
+    @Test func automaticMarkerPositionsAreIndependentAndPersist() throws {
+        var options = Self.markedOptions
+        options.useColors = false
+        options.phraseMarking.countMarkers = true
+        options.markerPosition = .subscript
+        for mode in [OccurrenceMarker.numbers, .letters] {
+            options.markerStyle = mode
+            options.phraseMarking.markerStyle = mode
+            let docs = Documents(comparison: Self.pair, options: options)
+            let value = mode == .numbers ? "2" : "B"
+            #expect(docs.wordMarker(2).subscripted && !docs.wordMarker(2).superscripted)
+            #expect(docs.phraseMarker(2).superscripted && !docs.phraseMarker(2).subscripted)
+            let html = String(decoding: docs.html(), as: UTF8.self)
+            #expect(html.contains("<sub>\(value)</sub>"))
+        }
+        options.markerPosition = .superscript
+        options.phraseMarking.markerPosition = .subscript
+        let data = try PropertyListEncoder().encode(options)
+        let restored = try PropertyListDecoder().decode(Options.self, from: data)
+        let docs = Documents(comparison: Self.pair, options: Options().withMarking(from: restored))
+        #expect(docs.wordMarker(2).superscripted)
+        #expect(docs.phraseMarker(2).subscripted)
+    }
+
+    @Test func wordAndPhraseLettersAreIndependent() throws {
+        var options = Self.markedOptions
+        options.useColors = false
+        options.markerStyle = .letters
+        options.phraseMarking.countMarkers = true
+        let words = Documents(comparison: Self.pair, options: options)
+        #expect(words.verse(0).filter(\.superscripted).map(\.text) == ["B", "B", "A"])
+        #expect(words.phraseMarker(2).text == "2")
+        #expect(String(decoding: words.html(), as: UTF8.self).contains("<sup>B</sup>"))
+
+        options.markerStyle = .numbers
+        options.phraseMarking.markerStyle = .letters
+        let data = try JSONEncoder().encode(options)
+        let restored = try #require(Options.decodingWithDefaults(from: data))
+        let phrases = Documents(comparison: Self.pair, options: restored)
+        #expect(phrases.wordMarker(2).text == "2")
+        #expect((2...4).map { phrases.phraseMarker($0).text } == ["B", "C", "D"])
+        #expect(Options().withMarking(from: restored).phraseMarking.markerStyle == .letters)
+    }
+
+    @Test func customFrequencyMarkersNestAndSurviveSaving() throws {
+        let comparison = Comparison([
+            Verse(book: "Test", chapter: 1, number: 1, text: "Love is kind."),
+            Verse(book: "Test", chapter: 1, number: 2, text: "Love is patient.")
+        ], unit: .longestPhrases())
+        var options = Options()
+        options.useColors = false
+        options.markWords = true
+        options.markPhrases = true
+        options.showWordReferences = false
+        options.phraseMarking.showReferences = false
+        options.uniqueBeginning.enabled = false
+        options.uniqueEnding.enabled = false
+        options.styleTwice.markers.bookends.enabled = true
+        options.styleTwice.markers.superscriptText = "W"
+        options.styleOnce.markers.subscriptText = "1"
+        options.phraseMarking.styleTwice.markers.bookends = .init(enabled: true, opening: "[", closing: "]")
+        options.phraseMarking.styleTwice.markers.subscriptText = "P"
+        let legacy = try JSONEncoder().encode(options)
+        let migrated = try #require(Options.decodingWithDefaults(from: legacy))
+        #expect(migrated.usesCustomMarkers && migrated.phraseMarking.usesCustomMarkers)
+        options.countMarkers = true
+        options.markerStyle = .custom
+        options.phraseMarking.countMarkers = true
+        options.phraseMarking.markerStyle = .custom
+        let saved = try PropertyListEncoder().encode(options)
+        let restored = try PropertyListDecoder().decode(Options.self, from: saved)
+        let docs = Documents(comparison: comparison, options: restored)
+        let runs = docs.verse(0)
+        #expect(runs.map(\.text).joined() == "[(Love)W (is)W]P kind1.")
+        #expect(runs.filter(\.superscripted).map(\.text) == ["W", "W"])
+        #expect(runs.filter(\.subscripted).map(\.text) == ["P", "1"])
+        #expect(docs.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]P")
+        #expect(docs.card(.words, index: 0).map(\.text).joined() == "(Love)W (is)W kind1")
+        let html = String(decoding: docs.html(), as: UTF8.self)
+        #expect(html.contains("]<sub>P</sub>"))
+        let json = try JSONEncoder().encode(options)
+        let decoded = try #require(Options.decodingWithDefaults(from: json))
+        #expect(decoded.styleTwice.markers == options.styleTwice.markers)
+        #expect(decoded.phraseMarking.styleTwice.markers == options.phraseMarking.styleTwice.markers)
+
+        options.markerStyle = .letters
+        let mixed = Documents(comparison: comparison, options: options)
+        #expect(mixed.card(.words, index: 0).map(\.text).joined() == "LoveB isB kindA")
+        #expect(mixed.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]P")
+        options.phraseMarking.markerStyle = .numbers
+        let numbered = Documents(comparison: comparison, options: options)
+        #expect(numbered.card(.sharedPhrases, index: 0).map(\.text).joined() == "Love is2")
+        options.markerStyle = .custom
+        options.countMarkers = false
+        options.phraseMarking.countMarkers = false
+        let off = Documents(comparison: comparison, options: options)
+        #expect(off.verse(0).map(\.text).joined() == "Love is kind.")
+        let disabledData = try JSONEncoder().encode(options)
+        let disabled = try #require(Options.decodingWithDefaults(from: disabledData))
+        #expect(!disabled.countMarkers && !disabled.phraseMarking.countMarkers)
+        #expect(disabled.styleTwice.markers.superscriptText == "W")
+    }
+
     @Test func countMarkersFollowColoredWords() {
         let runs = Documents(comparison: Self.pair, options: Self.markedOptions).verse(0)
         let markers = runs.filter(\.superscripted).map(\.text)

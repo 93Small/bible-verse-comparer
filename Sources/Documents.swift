@@ -111,6 +111,26 @@ func hex(_ color: NSColor) -> String {
     let rgb = color.usingColorSpace(.sRGB) ?? .black
     return String(format: "#%02x%02x%02x", Int((rgb.redComponent * 255).rounded()), Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
 }
+extension CustomMarkers {
+    func appendOpening(to runs: inout [Run]) {
+        if bookends.enabled && !bookends.opening.isEmpty { runs.append(Run(text: bookends.opening)) }
+    }
+
+    func appendEnding(to runs: inout [Run]) {
+        if bookends.enabled && !bookends.closing.isEmpty { runs.append(Run(text: bookends.closing)) }
+        if let text = superscriptText, !text.isEmpty { runs.append(Run(text: text, superscripted: true)) }
+        if let text = subscriptText, !text.isEmpty { runs.append(Run(text: text, subscripted: true)) }
+    }
+
+    func wrapping(_ run: Run) -> [Run] {
+        var result = [Run]()
+        appendOpening(to: &result)
+        result.append(run)
+        appendEnding(to: &result)
+        return result
+    }
+}
+
 struct Documents {
     struct Flashcard {
         let verseIndex: Int
@@ -218,7 +238,10 @@ struct Documents {
             return color.withAlphaComponent(CGFloat(min(max(opacity, Options.highlightOpacityRange.lowerBound), 1)))
         }
         // Word lists only highlight, so with every color off they mark nothing.
-        listKeys = options.wordLists.indices.filter { options.useColors && options.wordLists[$0].enabled }.map { index in
+        listKeys = options.wordLists.indices.filter { index in
+            let list = options.wordLists[index]
+            return list.enabled && (options.useColors || list.hasMarkers)
+        }.map { index in
             let keys = options.wordLists[index].keys
             return (index, keys.words, keys.phrases)
         }
@@ -386,6 +409,18 @@ struct Documents {
         return (lists, continues)
     }
 
+    func openingMarker(_ index: Int) -> Run? {
+        let pair = options.wordLists[index].bookends
+        return pair.enabled && !pair.opening.isEmpty ? Run(text: pair.opening) : nil
+    }
+
+    /// List annotations stay visible when colors are off and never inherit another list's markers.
+    func listMarkers(_ index: Int) -> [Run] {
+        var result = [Run]()
+        options.wordLists[index].markers.appendEnding(to: &result)
+        return result
+    }
+
     /// The first enabled list containing the single word `key`.
     private func list(forWord key: String) -> Int? {
         listKeys.first { $0.words.contains(key) }?.list
@@ -522,22 +557,24 @@ struct Documents {
 
     /// The bold/italic/underline for a word used `count` times (once to three times); independent of colors.
     func countStyle(_ count: Int) -> CountStyle {
-        switch count {
+        let style: CountStyle = switch count {
         case 1: options.styleOnce
         case 2: options.styleTwice
         case 3: options.styleThreeTimes
         default: .plain
         }
+        return style.displayed(custom: options.usesCustomMarkers)
     }
     /// The style for a shared phrase used `count` times (two to four times).
     func phraseStyle(_ count: Int) -> CountStyle {
         let phrase = options.phraseMarking
-        switch count {
-        case 2: return phrase.styleTwice
-        case 3: return phrase.styleThreeTimes
-        case 4: return phrase.styleFourTimes
-        default: return .plain
+        let style: CountStyle = switch count {
+        case 2: phrase.styleTwice
+        case 3: phrase.styleThreeTimes
+        case 4: phrase.styleFourTimes
+        default: .plain
         }
+        return style.displayed(custom: phrase.usesCustomMarkers)
     }
 
     /// The color slot for a word used `count` times, or nil when it isn't colored (colors off, that
@@ -568,11 +605,21 @@ struct Documents {
 
     /// A count marker in its marking's text color (black when that marking highlights instead, or with
     /// every color off).
-    private func countMarker(_ count: Int, slot: RunColor?, style: ColorStyle) -> Run {
-        Run(text: String(count), color: options.useColors && style == .text ? slot ?? .black : .black, superscripted: true)
+    private func countMarker(_ text: String, slot: RunColor?, style: ColorStyle, position: MarkerPosition) -> Run {
+        Run(text: text, color: options.useColors && style == .text ? slot ?? .black : .black,
+            subscripted: position == .subscript, superscripted: position == .superscript)
     }
-    func wordMarker(_ count: Int) -> Run { countMarker(count, slot: wordSlot(count), style: options.colorStyle) }
-    func phraseMarker(_ count: Int) -> Run { countMarker(count, slot: phraseSlot(count), style: options.phraseMarking.colorStyle) }
+    func markedSample(_ label: String, word: Int?, phrase: Int?) -> [Run] {
+        let run = countMarked(Run(text: label), word: word, phrase: phrase)
+        let style = word.map(countStyle) ?? phrase.map(phraseStyle) ?? .plain
+        var runs = style.markers.wrapping(run)
+        if let word, options.usesAutomaticMarkers { runs.append(wordMarker(word)) }
+        if let phrase, options.phraseMarking.usesAutomaticMarkers { runs.append(phraseMarker(phrase)) }
+        return runs
+    }
+
+    func wordMarker(_ count: Int) -> Run { countMarker(options.markerStyle.text(for: count), slot: wordSlot(count), style: options.colorStyle, position: options.markerPosition) }
+    func phraseMarker(_ count: Int) -> Run { countMarker(options.phraseMarking.markerStyle.text(for: count), slot: phraseSlot(count), style: options.phraseMarking.colorStyle, position: options.phraseMarking.markerPosition) }
 
     /// Words on their own, each marked by its count; plain when Repeated words marking is off (a Words
     /// side still finds the words, but doesn't style them; word-list highlights still show).
@@ -580,11 +627,20 @@ struct Documents {
         var result = [Run]()
         for (position, word) in words.enumerated() {
             if position > 0 { result.append(Run(text: " ")) }
-            // Word lists have their own switches, so their highlight stays.
-            guard options.markWords else { result.append(Run(text: word.text, list: list(forWord: word.form))); continue }
-            let count = comparison.counts[word.key, default: 0]
-            result.append(countMarked(Run(text: word.text, list: list(forWord: word.form)), word: count, phrase: nil))
-            if options.countMarkers { result.append(wordMarker(count)) }
+            let list = list(forWord: word.form)
+            if let list, let opening = openingMarker(list) { result.append(opening) }
+            let run = Run(text: word.text, list: options.useColors ? list : nil)
+            if options.markWords {
+                let count = comparison.counts[word.key, default: 0]
+                let markers = countStyle(count).markers
+                markers.appendOpening(to: &result)
+                result.append(countMarked(run, word: count, phrase: nil))
+                markers.appendEnding(to: &result)
+                if options.usesAutomaticMarkers { result.append(wordMarker(count)) }
+            } else {
+                result.append(run)
+            }
+            if let list { result.append(contentsOf: listMarkers(list)) }
         }
         return result
     }
@@ -594,9 +650,19 @@ struct Documents {
         var result = [Run]()
         for (position, phrase) in phrases.enumerated() {
             if position > 0 { result.append(Run(text: "\n")) }
-            guard options.markPhrases else { result.append(Run(text: phrase.text)); continue }
-            result.append(countMarked(Run(text: phrase.text), word: nil, phrase: phrase.count))
-            if options.phraseMarking.countMarkers { result.append(phraseMarker(phrase.count)) }
+            let keys = listKeys.isEmpty ? [] : Comparison.keys(in: phrase.text)
+            let list = listKeys.first { $0.phrases.contains(keys) }?.list
+            if let list, let opening = openingMarker(list) { result.append(opening) }
+            if options.markPhrases {
+                let markers = phraseStyle(phrase.count).markers
+                markers.appendOpening(to: &result)
+                result.append(countMarked(Run(text: phrase.text), word: nil, phrase: phrase.count))
+                markers.appendEnding(to: &result)
+                if options.phraseMarking.usesAutomaticMarkers { result.append(phraseMarker(phrase.count)) }
+            } else {
+                result.append(Run(text: phrase.text))
+            }
+            if let list { result.append(contentsOf: listMarkers(list)) }
         }
         return result
     }
@@ -640,7 +706,7 @@ struct Documents {
             } else {
                 // A space inside a unique beginning or ending is marked with it, so underlines and highlights run on.
                 let within = i > 0 && side(i - 1) != nil && side(i - 1) == side(i) ? side(i) : nil
-                var gapRun = countMarked(Run(text: gap, list: listed.continues[i] ? listed.lists[i] : nil), word: nil, phrase: continuingPhrase)
+                var gapRun = countMarked(Run(text: gap, list: options.useColors && listed.continues[i] ? listed.lists[i] : nil), word: nil, phrase: continuingPhrase)
                 gapRun.color = .black
                 result.append(marked(gapRun, unique: within))
             }
@@ -650,16 +716,37 @@ struct Documents {
             let phraseCounted = mark.map { Self.coloredPhraseCounts.contains($0.count) } ?? false
             // A phrase's marker and references come once, after the last word of each run sharing its mark.
             let endsRun = phraseMarks.map { i + 1 == $0.count || $0[i + 1] != $0[i] } ?? true
-            let counted = countMarked(Run(text: word.text, list: listed.lists[i]), word: wordCounted ? wordCount : nil, phrase: phraseCounted ? mark?.count : nil)
+            // Open the phrase once, outside any annotations on its individual words.
+            if phraseCounted, i == phraseStart, let mark {
+                phraseStyle(mark.count).savedMarkers?.appendOpening(to: &result)
+            }
+            if let list = listed.lists[i], let opening = openingMarker(list),
+               i == 0 || !listed.continues[i] || listed.lists[i - 1] != list {
+                result.append(opening)
+            }
+            let customWord = wordCounted ? countStyle(wordCount).savedMarkers : nil
+            customWord?.appendOpening(to: &result)
+            let counted = countMarked(Run(text: word.text, list: options.useColors ? listed.lists[i] : nil), word: wordCounted ? wordCount : nil, phrase: phraseCounted ? mark?.count : nil)
             result.append(marked(counted, unique: side(i)))
+            customWord?.appendEnding(to: &result)
             continuingPhrase = phraseCounted && !endsRun ? mark?.count : nil
 
             // Count markers repeat the colors' meaning as numbers, for color-blind readers and black-and-white
             // printing; where a word and its phrase would both add one, the priority picks.
-            let wordMarker = wordCounted && options.countMarkers ? self.wordMarker(wordCount) : nil
-            let phraseMarker = phraseCounted && endsRun && phrase.countMarkers ? mark.map { self.phraseMarker($0.count) } : nil
+            let wordMarker = wordCounted && options.usesAutomaticMarkers ? self.wordMarker(wordCount) : nil
+            let phraseMarker = phraseCounted && endsRun && phrase.usesAutomaticMarkers ? mark.map { self.phraseMarker($0.count) } : nil
             let wordItem = PriorityItem.word(wordCount), phraseItem = mark.flatMap { PriorityItem.phrase($0.count) }
             if let shown = choose(wordMarker, phraseMarker, wordItem, phraseItem) { result.append(shown) }
+
+            // Adjacent single-word matches each get a marker. A listed phrase gets just one.
+            if let list = listed.lists[i], options.wordLists[list].hasMarkers {
+                let continues = i + 1 < listed.lists.count && listed.continues[i + 1] && listed.lists[i + 1] == list
+                if !continues { result.append(contentsOf: listMarkers(list)) }
+            }
+
+            if phraseCounted, endsRun, let mark {
+                phraseStyle(mark.count).savedMarkers?.appendEnding(to: &result)
+            }
 
             // Counts that would be colored only lack a color here when it's switched off.
             let wordReferences = wordCounted && options.showWordReferences && (2...3).contains(wordCount)
@@ -747,8 +834,7 @@ struct Documents {
     func legend() -> [Run] {
         var runs = [Run]()
         func sample(_ label: String, word: Int? = nil, phrase: Int? = nil) -> [Run] {
-            let marker = word.map(wordMarker) ?? phrase.map(phraseMarker)
-            return [countMarked(Run(text: label), word: word, phrase: phrase)] + (marker.map { [$0] } ?? [])
+            markedSample(label, word: word, phrase: phrase)
         }
         if options.markWords && options.countMarkers {
             runs += [Run(text: "Key: ")] + sample("once", word: 1) + [Run(text: " · ")] + sample("twice", word: 2)

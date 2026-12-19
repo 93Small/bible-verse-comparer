@@ -11,13 +11,15 @@ struct HelpView: View {
 
     private static let topics: [Topic] = [
         Topic(title: "Getting started", symbol: "sparkles", paragraphs: [
-            "Type or paste Bible references into the verse list on the left, one per line, then choose Compare Verses (⌘↩). The middle of the window shows the verses, marked by how their words compare.",
+            "Choose Help → Take a Tour for a walkthrough. Enter references on the left, one per line. The preview updates automatically unless you switch off Compare Automatically, in which case press ⌘↩. Click a word to explore its occurrences or search the Bible. Click a marking key sample to adjust its settings.",
             "To see it work at once, choose an example from Verses → Examples. Edit → Undo puts your own list back.",
         ]),
         Topic(title: "Writing verse lists", symbol: "list.bullet", paragraphs: [
             "Each line can hold one verse (John 3:16), a range (John 3:16–18), a range across chapters (John 3:36–4:2) or a whole chapter (Ps 23). Put several on one line with “;”. Bullets and numbering at the start of a line are ignored.",
             "Book names can be abbreviated (Jn, Rom, 1 Cor, II Kings, First John). Press Tab after part of a name to complete it; if several books fit, a list of them appears.",
-            "Problems are listed under the verse list, by line. File → Open Verse List… (⌘O) and Save Verse List (⌘S) keep lists as text files, and you can drop text files onto the list.",
+            "Problems are listed under the verse list, by line. File → Save Verse List saves just the references as text. You can drop text files onto the list.",
+            "File → Save Study (⌘S) saves a .vstudy file with references, translation, marking, layout, flash cards, export settings, backgrounds, all current word lists and notes for the listed verses. Save Study As… (⇧⌘S) makes a copy. Save changes before switching files or quitting.",
+            "Open a study or text list with ⌘O. An opened study has its own notes and word lists. Opening a text list brings back your personal notes and lists. Custom fonts must be installed separately. For a custom Bible, choose its folder before opening the study.",
             "A moment after you stop typing, each line shows at its right end how many verses it selects (or that they're already listed), or in red why it can't be read.",
         ]),
         Topic(title: "Finding verses", symbol: "magnifyingglass", paragraphs: [
@@ -49,6 +51,9 @@ struct HelpView: View {
             "Words and phrases can be marked at the same time. Where they want the same color or underline, Marking priority decides which shows.",
         ]),
         Topic(title: "Marking styles and undo", symbol: "wand.and.stars", paragraphs: [
+            "In Lists, open a list’s ⋯ menu and choose Edit Words, Phrases & Markers. Turn on Bookend words and phrases to surround each match with parentheses or your own opening and closing characters. You can also add a superscript, a subscript, or both. Each marker follows a matching word or the last word of a matching phrase. Clear the fields to remove the markers.",
+            "In Marking, turn on Occurrence markers under Word frequency or Shared phrases. Choose Numbers, Letters or Custom separately for each. For numbers and letters, choose Superscript to raise the marker or Subscript to lower it. A means once, B twice, C three times and D four times.",
+            "With Custom selected, choose a frequency to set bookends, superscripts and subscripts. Phrase bookends surround the whole match. Switching modes keeps your custom settings for later.",
             "The Style menu at the top of the Marking settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Black and white with count numbers for printing.",
             "Save Current Marking as a Style… keeps your own settings under a name, to use again from the same menu.",
             "Every settings change can be undone with Edit → Undo (⌘Z), including choosing a style and Reset All Settings.",
@@ -64,7 +69,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Keyboard shortcuts", symbol: "keyboard", paragraphs: [
             "⇧⌘F Search the Bible · ⇧⌘R Related verses · ⌥⌘N Verse notes",
-            "⌘↩ Compare · ⌘P Print · ⌘E Export · ⌘O Open verse list · ⌘S Save verse list",
+            "⌘↩ Compare · ⌘P Print · ⌘E Export · ⌘O Open study or verse list · ⌘S Save study",
             "⌘F Find · ⌘G / ⇧⌘G Next / previous match · ⌘L Go to verse · ⌘[ Back",
             "⌘1 – ⌘3 Settings tabs · ⌃⌘I Show or hide settings · ⌥⌘1 – ⌥⌘3 Verses, flash cards, word index · ⌃⌘1 – ⌃⌘4 Formats",
             "⌘= / ⌘- Zoom the preview · ⌘0 Actual size · ⌘Z / ⇧⌘Z Undo / redo settings",

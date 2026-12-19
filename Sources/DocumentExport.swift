@@ -36,8 +36,7 @@ extension Documents {
     func keyLines() -> [[Run]] {
         var lines = [[Run]]()
         func sample(_ label: String, word: Int? = nil, phrase: Int? = nil) -> [Run] {
-            let marker = word.flatMap { options.countMarkers ? wordMarker($0) : nil } ?? phrase.flatMap { options.phraseMarking.countMarkers ? phraseMarker($0) : nil }
-            return [countMarked(Run(text: label), word: word, phrase: phrase)] + (marker.map { [$0] } ?? [])
+            markedSample(label, word: word, phrase: phrase)
         }
         let separator = Run(text: " · ")
         if options.markWords {
@@ -75,7 +74,13 @@ extension Documents {
             lines.append(line)
         }
         for entry in listKeys {
-            lines.append([Run(text: options.wordLists[entry.list].name, list: entry.list), Run(text: ": words from this list.")])
+            let name = Run(text: options.wordLists[entry.list].name, list: options.useColors ? entry.list : nil)
+            var line = [Run]()
+            if let opening = openingMarker(entry.list) { line.append(opening) }
+            line.append(name)
+            line.append(contentsOf: listMarkers(entry.list))
+            line.append(Run(text: ": words from this list."))
+            lines.append(line)
         }
         if lines.isEmpty { lines.append([Run(text: "Nothing is marked.")]) }
         return lines

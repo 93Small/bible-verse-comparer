@@ -36,10 +36,10 @@ private struct AppMenuCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Open Verse List…", systemImage: "folder") { model?.openList() }
+            Button("Open Study or Verse List…", systemImage: "folder") { model?.openList() }
                 .keyboardShortcut("o", modifiers: .command)
                 .disabled(model == nil)
-            Menu("Open Recent Verse List", systemImage: "clock.arrow.circlepath") {
+            Menu("Open Recent", systemImage: "clock.arrow.circlepath") {
                 ForEach(model?.recentLists ?? []) { list in
                     Button(list.name) { model?.openRecentList(list) }
                 }
@@ -50,11 +50,15 @@ private struct AppMenuCommands: Commands {
             }
             .disabled(model?.recentLists.isEmpty ?? true)
             Divider()
-            Button("Save Verse List", systemImage: "square.and.arrow.down") { model?.saveList() }
+            Button("Save Study", systemImage: "square.and.arrow.down") { model?.saveStudy() }
                 .keyboardShortcut("s", modifiers: .command)
+                .disabled(model?.bibleFolder == nil)
+            Button("Save Study As…") { model?.saveStudy(asCopy: true) }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(model?.bibleFolder == nil)
+            Button("Save Verse List") { model?.saveList() }
                 .disabled(model == nil)
             Button("Save Verse List As…") { model?.saveListAs() }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(model == nil)
             Divider()
             Menu("Translation", systemImage: "character.book.closed") {
@@ -163,10 +167,13 @@ private struct NavigationCommands: Commands {
 
 /// Help → Bible Verse Comparer Help (⌘?), in place of the standard item that looks for a help book.
 private struct HelpCommands: Commands {
+    @FocusedValue(\.appModel) private var model
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .help) {
+            Button("Take a Tour", systemImage: "map") { model?.startTour() }
+                .disabled(model == nil)
             Button("Bible Verse Comparer Help", systemImage: "questionmark.circle") { openWindow(id: "help") }
                 .keyboardShortcut("?", modifiers: .command)
         }
@@ -176,8 +183,8 @@ private struct HelpCommands: Commands {
 /// View → Show/Hide Settings (⌃⌘I), naming the right-hand panel as the toolbar button does, in place of
 /// the standard "Inspector" command.
 private struct SettingsPanelCommands: Commands {
-    @AppStorage(AppModel.Key.settingsShown) private var settingsShown = true
-    @AppStorage(AppModel.Key.previewZoom) private var previewZoom = 1.0
+    @AppStorage(AppModel.Key.settingsShown) private var settingsShown = AppDefaults.settingsShown
+    @AppStorage(AppModel.Key.previewZoom) private var previewZoom = AppDefaults.previewZoom
     @AppStorage(AppModel.Key.section("tab")) private var tab = SettingsTab.output
 
     var body: some Commands {

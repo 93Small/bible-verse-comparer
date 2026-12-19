@@ -16,14 +16,14 @@ struct NotesTests {
         return options
     }
 
-    @Test func notesFollowTheirVerseInHTML() {
+    @Test func notesFollowTheirVerseInHTML() throws {
         let html = String(decoding: Documents(comparison: Self.comparison, options: options()).html(), as: UTF8.self)
         #expect(html.contains("<em><br>Compare &lt;this&gt;<br>with verse 2</em>"))
         // Only the verse with a note gets one, and it comes after that verse's text.
-        let verse1 = try? #require(html.range(of: "id=\"verse-0\""))
-        let note = try? #require(html.range(of: "Compare &lt;this&gt;"))
-        let verse2 = try? #require(html.range(of: "id=\"verse-1\""))
-        if let verse1, let note, let verse2 { #expect(verse1.upperBound < note.lowerBound && note.upperBound < verse2.lowerBound) }
+        let verse1 = try #require(html.range(of: "id=\"verse-0\""))
+        let note = try #require(html.range(of: "Compare &lt;this&gt;"))
+        let verse2 = try #require(html.range(of: "id=\"verse-1\""))
+        #expect(verse1.upperBound < note.lowerBound && note.upperBound < verse2.lowerBound)
         #expect(html.components(separatedBy: "<br>").count == 3)  // the note's own line, and its second line
     }
 

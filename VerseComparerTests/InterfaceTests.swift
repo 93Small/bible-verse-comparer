@@ -243,6 +243,60 @@ struct NavigationTests {
 /// The key above the preview explains only what the preview marks.
 @MainActor
 struct MarkingKeyTests {
+    @Test func samplesUseWordsAndPhrasesFromTheDisplayedVerses() {
+        let verses = [
+            Verse(book: "Test", chapter: 1, number: 1, text: "Love is kind"),
+            Verse(book: "Test", chapter: 1, number: 2, text: "Love is patient")
+        ]
+        let comparison = Comparison(verses, unit: .longestPhrases(minimum: 2))
+        #expect(comparison.markingExample(count: 1, phrase: false) == "kind")
+        #expect(comparison.markingExample(count: 2, phrase: false) == "Love")
+        #expect(comparison.markingExample(count: 2, phrase: true) == "Love is")
+        #expect(comparison.markingExample(count: 3, phrase: true) == nil)
+    }
+
+    @Test func welcomeAppearsOnceAndTourCanBeReplayed() throws {
+        let name = "Welcome-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults, bibleFolder: nil)
+        #expect(model.showWelcome)
+        model.welcomeAppeared()
+        let next = AppModel(defaults: defaults, bibleFolder: nil)
+        #expect(!next.showWelcome)
+        next.startTour()
+        #expect(next.tourStep == .references && !next.showWelcome)
+        next.searchBible(for: "love")
+        #expect(next.showingBibleSearch && next.bibleSearchQuery == "love")
+    }
+
+    @Test func emptyGuidanceFollowsCurrentComparisonAndCardFilters() async throws {
+        let name = "Guidance-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults)
+        await model.finishPendingWork()
+        model.input = "Gen 1:1"
+        model.markPhrases = true
+        model.longestPhraseMinimum = 32
+        await model.finishPendingWork()
+        #expect(model.needsPhraseGuidance)
+        model.content = .flashcards
+        model.options.cardFrontContent = .words
+        model.options.cardWordCounts.once = false
+        model.options.cardWordCounts.twice = false
+        model.options.cardWordCounts.threeTimes = false
+        await model.finishPendingWork()
+        #expect(!model.needsPhraseGuidance && model.needsCardGuidance)
+        model.format = .anki
+        #expect(model.needsCardGuidance)
+        model.options.cardWordCounts.once = true
+        #expect(!model.needsCardGuidance)
+        model.input = ""
+        await model.finishPendingWork()
+        #expect(!model.needsCardGuidance && model.error.isEmpty)
+    }
+
     @Test func wordIndexKeyFollowsWhatItLists() {
         var options = Options()
         options.markWords = false

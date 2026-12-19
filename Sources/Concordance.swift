@@ -210,7 +210,10 @@ extension Documents {
         let marked = countMarked(Run(text: entry.word, bold: true),
                                  word: !phrases && options.markWords && (1...3).contains(entry.count) ? entry.count : nil,
                                  phrase: phrases && options.markPhrases && Self.coloredPhraseCounts.contains(entry.count) ? entry.count : nil)
-        var runs = [marked, Run(text: " (\(entry.count)): ")]
+        let style = phrases ? phraseStyle(entry.count) : countStyle(entry.count)
+        let enabled = phrases ? options.markPhrases : options.markWords
+        var runs = enabled ? style.markers.wrapping(marked) : [marked]
+        runs.append(Run(text: " (\(entry.count)): "))
         for (i, occurrence) in entry.verses.enumerated() {
             if i > 0 { runs.append(Run(text: "; ")) }
             runs.append(Run(text: reference(occurrence.verse), target: occurrence.verse))

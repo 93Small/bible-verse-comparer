@@ -45,6 +45,19 @@
 		B0E0127330A69D18001E771E /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0127230A69D18001E771E /* ContentView.swift */; };
 		B0E0127530A69D19001E771E /* VerseComparerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0127430A69D19001E771E /* VerseComparerApp.swift */; };
 		B0E5B38C30C7AEE9008B2D58 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B0E5B38B30C7AEE9008B2D58 /* Assets.xcassets */; };
+		B0E6ACBF30D5F95300BDE1C9 /* FontStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACBE30D5F95300BDE1C9 /* FontStore.swift */; };
+		B0E6ACC130D5F95300BDE1C9 /* Comparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACC030D5F95300BDE1C9 /* Comparison.swift */; };
+		B0E6ACC330D5F95300BDE1C9 /* FlashcardOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACC230D5F95300BDE1C9 /* FlashcardOptions.swift */; };
+		B0E6ACC530D5F95400BDE1C9 /* WordList.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACC430D5F95400BDE1C9 /* WordList.swift */; };
+		B0E6ACC730D5F95400BDE1C9 /* MarkingCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACC630D5F95400BDE1C9 /* MarkingCache.swift */; };
+		B0E6ACC930D5F95400BDE1C9 /* MarkingStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACC830D5F95400BDE1C9 /* MarkingStyle.swift */; };
+		B0E6ACCB30D5F95400BDE1C9 /* ExportOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACCA30D5F95400BDE1C9 /* ExportOptions.swift */; };
+		B0E6ACCD30D5F95E00BDE1C9 /* ExportFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACCC30D5F95E00BDE1C9 /* ExportFormat.swift */; };
+		B0E6ACCF30D5F95E00BDE1C9 /* ComparisonEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACCE30D5F95E00BDE1C9 /* ComparisonEngine.swift */; };
+		B0E6ACD130D5F95E00BDE1C9 /* PreviewRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACD030D5F95E00BDE1C9 /* PreviewRenderer.swift */; };
+		B0E6ACD330D5F97B00BDE1C9 /* PreferencesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACD230D5F97B00BDE1C9 /* PreferencesStore.swift */; };
+		B0E6ACD530D5FAF800BDE1C9 /* StudyFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACD430D5FAF800BDE1C9 /* StudyFile.swift */; };
+		B0E6ACD730D5FD6800BDE1C9 /* StudyGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E6ACD630D5FD6800BDE1C9 /* StudyGuidance.swift */; };
 		B0F41CC630B9123800E10892 /* PageBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0F41CC530B9123800E10892 /* PageBackground.swift */; };
 /* End PBXBuildFile section */
 
@@ -100,6 +113,19 @@
 		B0E0127430A69D19001E771E /* VerseComparerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerseComparerApp.swift; sourceTree = "<group>"; };
 		B0E0127A30A69D2A001E771E /* VerseComparerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VerseComparerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B0E5B38B30C7AEE9008B2D58 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B0E6ACBE30D5F95300BDE1C9 /* FontStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FontStore.swift; sourceTree = "<group>"; };
+		B0E6ACC030D5F95300BDE1C9 /* Comparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Comparison.swift; sourceTree = "<group>"; };
+		B0E6ACC230D5F95300BDE1C9 /* FlashcardOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlashcardOptions.swift; sourceTree = "<group>"; };
+		B0E6ACC430D5F95400BDE1C9 /* WordList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordList.swift; sourceTree = "<group>"; };
+		B0E6ACC630D5F95400BDE1C9 /* MarkingCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkingCache.swift; sourceTree = "<group>"; };
+		B0E6ACC830D5F95400BDE1C9 /* MarkingStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkingStyle.swift; sourceTree = "<group>"; };
+		B0E6ACCA30D5F95400BDE1C9 /* ExportOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportOptions.swift; sourceTree = "<group>"; };
+		B0E6ACCC30D5F95E00BDE1C9 /* ExportFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportFormat.swift; sourceTree = "<group>"; };
+		B0E6ACCE30D5F95E00BDE1C9 /* ComparisonEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComparisonEngine.swift; sourceTree = "<group>"; };
+		B0E6ACD030D5F95E00BDE1C9 /* PreviewRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewRenderer.swift; sourceTree = "<group>"; };
+		B0E6ACD230D5F97B00BDE1C9 /* PreferencesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesStore.swift; sourceTree = "<group>"; };
+		B0E6ACD430D5FAF800BDE1C9 /* StudyFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyFile.swift; sourceTree = "<group>"; };
+		B0E6ACD630D5FD6800BDE1C9 /* StudyGuidance.swift */ = {isa = PBXFileReference; path = StudyGuidance.swift; sourceTree = "<group>"; };
 		B0F41CC530B9123800E10892 /* PageBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageBackground.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -170,6 +196,19 @@
 				B067AA6430CEDDD7008DF855 /* RelatedVerses.swift */,
 				B067AA6630CEDDE2008DF855 /* RelatedVersesSheet.swift */,
 				B067AA8E30CF9B1A008DF855 /* NotesSheet.swift */,
+				B0E6ACBE30D5F95300BDE1C9 /* FontStore.swift */,
+				B0E6ACC030D5F95300BDE1C9 /* Comparison.swift */,
+				B0E6ACC230D5F95300BDE1C9 /* FlashcardOptions.swift */,
+				B0E6ACC430D5F95400BDE1C9 /* WordList.swift */,
+				B0E6ACC630D5F95400BDE1C9 /* MarkingCache.swift */,
+				B0E6ACC830D5F95400BDE1C9 /* MarkingStyle.swift */,
+				B0E6ACCA30D5F95400BDE1C9 /* ExportOptions.swift */,
+				B0E6ACCC30D5F95E00BDE1C9 /* ExportFormat.swift */,
+				B0E6ACCE30D5F95E00BDE1C9 /* ComparisonEngine.swift */,
+				B0E6ACD030D5F95E00BDE1C9 /* PreviewRenderer.swift */,
+				B0E6ACD230D5F97B00BDE1C9 /* PreferencesStore.swift */,
+				B0E6ACD430D5FAF800BDE1C9 /* StudyFile.swift */,
+				B0E6ACD630D5FD6800BDE1C9 /* StudyGuidance.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -312,28 +351,41 @@
 				B067AA0B30CED8F5008DF855 /* PDFRenderer.swift in Sources */,
 				B0BE26E530C8190B000D39F6 /* OutputSettingsTab.swift in Sources */,
 				B013FA9230AA499100B0C4AE /* SettingsViews.swift in Sources */,
+				B0E6ACC130D5F95300BDE1C9 /* Comparison.swift in Sources */,
+				B0E6ACD330D5F97B00BDE1C9 /* PreferencesStore.swift in Sources */,
 				B067AA1730CEDA2E008DF855 /* BibleSearchSheet.swift in Sources */,
 				B0BE26E730C8190B000D39F6 /* MarkingSettingsTab.swift in Sources */,
+				B0E6ACC530D5F95400BDE1C9 /* WordList.swift in Sources */,
 				B067AA1B30CEDAE8008DF855 /* WordForms.swift in Sources */,
 				B067AA0F30CED932008DF855 /* AppModel+Files.swift in Sources */,
 				B0F41CC630B9123800E10892 /* PageBackground.swift in Sources */,
 				B0E0127330A69D18001E771E /* ContentView.swift in Sources */,
+				B0E6ACCD30D5F95E00BDE1C9 /* ExportFormat.swift in Sources */,
+				B0E6ACCB30D5F95400BDE1C9 /* ExportOptions.swift in Sources */,
 				0000000000000000000000CA /* Documents.swift in Sources */,
+				B0E6ACD130D5F95E00BDE1C9 /* PreviewRenderer.swift in Sources */,
+				B0E6ACD730D5FD6800BDE1C9 /* StudyGuidance.swift in Sources */,
+				B0E6ACC930D5F95400BDE1C9 /* MarkingStyle.swift in Sources */,
 				0000000000000000000000CB /* Model.swift in Sources */,
 				B0789CF430B2270F00A2A2E5 /* Concordance.swift in Sources */,
+				B0E6ACC330D5F95300BDE1C9 /* FlashcardOptions.swift in Sources */,
 				B067AA6530CEDDD7008DF855 /* RelatedVerses.swift in Sources */,
 				B067AA4130CEDD09008DF855 /* Strongs.swift in Sources */,
 				B067AA8F30CF9B1A008DF855 /* NotesSheet.swift in Sources */,
 				B0E0127530A69D19001E771E /* VerseComparerApp.swift in Sources */,
 				B067AA0930CED8F4008DF855 /* DocumentExport.swift in Sources */,
+				B0E6ACC730D5F95400BDE1C9 /* MarkingCache.swift in Sources */,
 				B067AA1130CED933008DF855 /* AppModel+Export.swift in Sources */,
 				B013FA8E30AA499000B0C4AE /* VerseListViews.swift in Sources */,
 				B067AA1F30CEDC2D008DF855 /* Translations.swift in Sources */,
 				B017B67830CC126D00BC353B /* HelpView.swift in Sources */,
+				B0E6ACD530D5FAF800BDE1C9 /* StudyFile.swift in Sources */,
+				B0E6ACCF30D5F95E00BDE1C9 /* ComparisonEngine.swift in Sources */,
 				B067AA1530CEDA10008DF855 /* BibleSearch.swift in Sources */,
 				B067AA0D30CED931008DF855 /* AppModel+Navigation.swift in Sources */,
 				B067AA6730CEDDE2008DF855 /* RelatedVersesSheet.swift in Sources */,
 				B067AA1330CED933008DF855 /* AppModel+Study.swift in Sources */,
+				B0E6ACBF30D5F95300BDE1C9 /* FontStore.swift in Sources */,
 				B0E0127130A69D01001E771E /* Previews.swift in Sources */,
 				B0BE26E330C8190A000D39F6 /* SettingsInspector.swift in Sources */,
 			);

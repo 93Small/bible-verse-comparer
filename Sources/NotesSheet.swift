@@ -29,7 +29,7 @@ struct NotesSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Verse Notes").font(.headline)
-            Text("A note shows in gray under its verse in HTML, RTF and PDF exports, and on the back of the verse's flash cards. Notes stay with the verse in any list or translation.")
+            Text("A note shows in gray under its verse in HTML, RTF and PDF exports, and on the back of the verse's flash cards. Study files include only notes for the listed verses. Notes in an opened study are separate from your personal notes.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if verses.count > 8 {

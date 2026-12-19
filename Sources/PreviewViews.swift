@@ -8,22 +8,34 @@ struct PreviewColumn: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if model.showWelcome || model.tourStep != nil {
+                StudyGuidance(model: model)
+                    .onAppear { model.welcomeAppeared() }
+                Divider()
+            }
             if model.input != model.comparedInput && model.showsComparison {
                 ListChangedBar(model: model)
                 Divider()
             }
             let key = MarkingKey(options: model.options, content: model.content, unit: model.comparison?.unit ?? .words, format: model.format,
-                                 sampleReference: model.sampleReference)
+                                 sampleReference: model.sampleReference, comparison: model.comparison,
+                                 customize: { model.requestedSetting = $0 })
             if model.showsComparison && key.isShown {
-                DisclosureGroup(isExpanded: $markingKeyExpanded) {
+                DisclosureGroup(isExpanded: model.tourStep == .key ? .constant(true) : $markingKeyExpanded) {
                     key.padding(.top, 2)
                 } label: {
-                    Label("Marking key", systemImage: "list.bullet.below.rectangle")
-                        .font(.callout.weight(.medium))
+                    HStack {
+                        Label("Marking key", systemImage: "list.bullet.below.rectangle")
+                            .font(.callout.weight(.medium))
+                        if markingKeyExpanded {
+                            Text("Click a sample to customize").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(Color.accentColor.opacity(0.055))
+                .tourHighlight(model.tourStep == .key)
                 Divider()
             }
             if model.findShown && model.canFind {
@@ -39,7 +51,12 @@ struct PreviewColumn: View {
                 Divider()
             }
             MessagesView(model: model)
+            if model.needsPhraseGuidance {
+                PhraseGuidance(model: model)
+                Divider()
+            }
             PreviewPane(model: model)
+                .tourHighlight(model.tourStep == .preview)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -58,6 +75,8 @@ struct MarkingKey: View {
     var format = ExportKind.html
     /// A verse of the compared list, to show what a reference looks like ("Psalm 5:1"); nil before comparing.
     var sampleReference: String? = nil
+    var comparison: Comparison?
+    var customize: (SettingsDestination) -> Void = { _ in }
 
     /// Whether the comparison found shared phrases, so they're marked alongside (or instead of) words.
     private var phrases: Bool { unit != .words && options.markPhrases }
@@ -90,26 +109,34 @@ struct MarkingKey: View {
         // inside one. The disclosure label above already shows the key's symbol.
         FlowLayout(horizontalSpacing: 18, verticalSpacing: 4) {
             if showsWords, let group = keyGroup("Word frequency:", wordCounts, colored: options.useColors, highlight: options.colorStyle == .highlight,
-                                                markers: options.countMarkers, underline: "double") {
-                group
+                                                markers: options.countMarkers, phrase: false) {
+                Button { customize(.rareWords) } label: { group }
+                    .buttonStyle(.plain)
+                    .help("See how often words occur across the comparison. Click to customize word frequency.")
             }
             if showsPhrases, let group = keyGroup("Shared phrases:", phraseCounts, colored: options.useColors, highlight: options.phraseMarking.colorStyle == .highlight,
-                                                  markers: options.phraseMarking.countMarkers, underline: "thick") {
-                group
+                                                  markers: options.phraseMarking.countMarkers, phrase: true) {
+                Button { customize(.phrases) } label: { group }
+                    .buttonStyle(.plain)
+                    .help("Repeated groups of words. Click to customize shared phrases.")
             }
             if content.showsVerses {
                 if options.uniqueBeginning.enabled || options.uniqueEnding.enabled {
-                    HStack(spacing: 8) {
-                        Text("Unique:").foregroundStyle(.secondary)
-                        if options.uniqueBeginning.enabled {
-                            uniqueSample("opening words", options.uniqueBeginning, markerFirst: false)
-                                .help("The opening words that set a verse apart from the others.")
-                        }
-                        if options.uniqueEnding.enabled {
-                            uniqueSample("closing words", options.effectiveUniqueEnding, markerFirst: true)
-                                .help("The closing words that set a verse apart from the others.")
+                    Button { customize(.uniqueWords) } label: {
+                        HStack(spacing: 8) {
+                            Text("Unique:").foregroundStyle(.secondary)
+                            if options.uniqueBeginning.enabled {
+                                uniqueSample("opening words", options.uniqueBeginning, markerFirst: false)
+                                    .help("The opening words that set a verse apart from the others.")
+                            }
+                            if options.uniqueEnding.enabled {
+                                uniqueSample("closing words", options.effectiveUniqueEnding, markerFirst: true)
+                                    .help("The closing words that set a verse apart from the others.")
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
+                    .help("Customize unique opening and closing words")
                 }
                 // With every count's color box unchecked, references are hidden too unless the user keeps them.
                 let anyWordColor = options.colorOnce || options.colorTwice || options.colorThreeTimes
@@ -118,28 +145,41 @@ struct MarkingKey: View {
                 let phraseReferences = phrases && p.showReferences && (anyPhraseColor || !p.referencesOnlyForColored)
                 if wordReferences || phraseReferences {
                     let reference = sampleReference ?? "John 3:16"
-                    HStack(spacing: 3) {
-                        Text("Other verses:").foregroundStyle(.secondary).padding(.trailing, 5)
-                        if options.referencePlacement == .endOfVerse {
-                            Text("verse.")
-                            Text("[word: \(reference)]").font(.caption2).foregroundStyle(.secondary).baselineOffset(-3)
-                        } else {
-                            Text("word")
-                            Text("[\(reference)]").font(.caption2).foregroundStyle(.secondary).baselineOffset(-3)
+                    Button { customize(wordReferences ? .rareWords : .phrases) } label: {
+                        HStack(spacing: 3) {
+                            Text("Other verses:").foregroundStyle(.secondary).padding(.trailing, 5)
+                            if options.referencePlacement == .endOfVerse {
+                                Text("verse.")
+                                Text("[word: \(reference)]").font(.caption2).foregroundStyle(.secondary).baselineOffset(-3)
+                            } else {
+                                Text("word")
+                                Text("[\(reference)]").font(.caption2).foregroundStyle(.secondary).baselineOffset(-3)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
                     .help(options.referencePlacement == .endOfVerse
                           ? "The other verses each counted word or shared phrase appears in are listed after the verse."
                           : "Counted words and shared phrases list the other verses they appear in.")
                 }
                 // Lists sharing a color are shown together: "Place Names + Names of People".
-                ForEach(listGroups, id: \.names) { group in
+                ForEach(listGroups, id: \.index) { group in
                     // Colored text is shown on white, as it is on the page.
-                    Text(group.names)
-                        .foregroundStyle(group.text ? Color(nsColor: group.color) : .black)
-                        .padding(.horizontal, 3)
-                        .background(group.text ? .white : Color(nsColor: group.color), in: RoundedRectangle(cornerRadius: 3))
-                        .help("Words from \(group.names)")
+                    Button { customize(.wordLists) } label: {
+                        let list = options.wordLists[group.index]
+                        HStack(spacing: 1) {
+                            if list.bookends.enabled { Text(list.bookends.opening) }
+                            Text(group.names)
+                                .foregroundStyle(!options.useColors ? Color.primary : group.text ? Color(nsColor: group.color) : .black)
+                                .padding(.horizontal, 3)
+                                .background(!options.useColors ? Color.clear : group.text ? .white : Color(nsColor: group.color), in: RoundedRectangle(cornerRadius: 3))
+                            if list.bookends.enabled { Text(list.bookends.closing) }
+                            if let upper = list.superscriptText { Text(upper).font(.caption2).baselineOffset(5) }
+                            if let lower = list.subscriptText { Text(lower).font(.caption2).baselineOffset(-3) }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help("Customize words from \(group.names)")
                 }
             }
         }
@@ -148,24 +188,34 @@ struct MarkingKey: View {
         .lineLimit(1)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Key to the preview's markings")
     }
 
-    /// The enabled lists, grouped by the color they highlight in.
-    private var listGroups: [(names: String, color: NSColor, text: Bool)] {
-        // Word lists only highlight, so with every color off they don't mark anything.
-        guard options.useColors else { return [] }
-        var order = [UUID](), names = [UUID: [String]](), colors = [UUID: NSColor](), text = [UUID: Bool]()
-        for (index, list) in options.wordLists.enumerated() where list.enabled && !list.entries.isEmpty {
-            let key = list.sharesColorWith ?? list.id
-            if names[key] == nil { order.append(key) }
-            names[key, default: []].append(list.name)
-            let (color, opacity) = options.highlightColor(ofList: index)
-            colors[key] = options.colorsText(ofList: index) ? options.textColor(ofList: index) : color.withAlphaComponent(opacity)
-            text[key] = options.colorsText(ofList: index)
+    /// Keep shared colors together only when their annotations also match.
+    private var listGroups: [(index: Int, names: String, color: NSColor, text: Bool)] {
+        struct GroupKey: Hashable {
+            let leader: UUID
+            let upper: String?
+            let lower: String?
+            let bookends: WordList.Bookends?
         }
-        return order.map { (names[$0]!.joined(separator: " + "), colors[$0]!, text[$0]!) }
+        var groups = [(index: Int, names: String, color: NSColor, text: Bool)]()
+        var positions = [GroupKey: Int]()
+        for (index, list) in options.wordLists.enumerated() where list.enabled && !list.entries.isEmpty {
+            guard options.useColors || list.hasMarkers else { continue }
+            let key = GroupKey(leader: list.sharesColorWith ?? list.id, upper: list.superscriptText, lower: list.subscriptText,
+                               bookends: list.bookends.enabled ? list.bookends : nil)
+            if let position = positions[key] {
+                groups[position].names += " + " + list.name
+                continue
+            }
+            positions[key] = groups.count
+            let (color, opacity) = options.highlightColor(ofList: index)
+            let text = options.colorsText(ofList: index)
+            groups.append((index, list.name, text ? options.textColor(ofList: index) : color.withAlphaComponent(opacity), text))
+        }
+        return groups
     }
 
     /// A count whose color is switched off is shown plain when it still has a marker, and left out otherwise.
@@ -185,29 +235,40 @@ struct MarkingKey: View {
     /// The counts of words or of phrases, each shown in its color (text or highlight) and style, with its
     /// marker; a count whose color is off is shown plain when it still has a marker or a style. Nil when no
     /// count is marked at all, so a bare label doesn't seem to name whatever follows it.
-    private func keyGroup(_ title: String, _ counts: [KeyCount], colored: Bool, highlight: Bool, markers: Bool, underline: String) -> AnyView? {
-        let shown = counts.filter { (colored && $0.on) || markers || $0.style != .plain }
+    private func keyGroup(_ title: String, _ counts: [KeyCount], colored: Bool, highlight: Bool, markers: Bool, phrase: Bool) -> AnyView? {
+        let mode = phrase ? options.phraseMarking.markerStyle : options.markerStyle
+        let custom = markers && mode == .custom
+        let shown = counts.filter { (colored && $0.on) || (markers && !custom) || $0.style.displayed(custom: custom) != .plain }
         guard !shown.isEmpty else { return nil }
         return AnyView(HStack(spacing: 8) {
             Text(title).foregroundStyle(.secondary)
             ForEach(shown, id: \.number) { count in
-                sample(count, color: colored && count.on ? count : nil, highlight: highlight, markers: markers)
-                    .help(count.style.underline ? "Underlined (\(underline))" : "")
+                let example = comparison?.markingExample(count: count.number, phrase: phrase)
+                VStack(spacing: 1) {
+                    sample(count, example: example, markerStyle: mode, position: phrase ? options.phraseMarking.markerPosition : options.markerPosition, color: colored && count.on ? count : nil, highlight: highlight, markers: markers)
+                    if example != nil { Text(count.label).font(.caption).foregroundStyle(.secondary) }
+                }
+                .help("Occurs \(count.label) in the comparison. Click to customize.")
             }
         })
     }
 
-    private func sample(_ count: KeyCount, color: KeyCount?, highlight: Bool, markers: Bool) -> some View {
+    private func sample(_ count: KeyCount, example: String?, markerStyle: OccurrenceMarker, position: MarkerPosition, color: KeyCount?, highlight: Bool, markers: Bool) -> some View {
         // Highlights are shown as black text on the color, like the preview, whatever the window's appearance.
         let range = Options.highlightOpacityRange
         let swatch = color.map { highlight ? $0.highlight.withAlphaComponent(CGFloat(min(max($0.opacity, range.lowerBound), range.upperBound))) : $0.text }
         let isHighlight = highlight && swatch != nil
         let text: Color = isHighlight ? .black : swatch.map { Color(nsColor: $0) } ?? .primary
+        let custom = count.style.displayed(custom: markers && markerStyle == .custom).markers
         return HStack(spacing: 1) {
-            Text(count.label).foregroundStyle(text)
+            if custom.bookends.enabled { Text(custom.bookends.opening) }
+            Text(example ?? count.label).foregroundStyle(text)
                 .bold(count.style.bold).italic(count.style.italic).underline(count.style.underline)
-            if markers {
-                Text("\(count.number)").font(.caption2).baselineOffset(5).foregroundStyle(text)
+            if custom.bookends.enabled { Text(custom.bookends.closing) }
+            if let upper = custom.superscriptText { Text(upper).font(.caption2).baselineOffset(5) }
+            if let lower = custom.subscriptText { Text(lower).font(.caption2).baselineOffset(-3) }
+            if markers && markerStyle != .custom {
+                Text(markerStyle.text(for: count.number)).font(.caption2).baselineOffset(position == .superscript ? 5 : -3).foregroundStyle(text)
             }
         }
         .padding(.horizontal, isHighlight ? 3 : 0)
@@ -294,7 +355,7 @@ struct StatusBar: View {
 
 struct MessagesView: View {
     let model: AppModel
-    @AppStorage(AppModel.Key.versesShown) private var versesShown = true
+    @AppStorage(AppModel.Key.versesShown) private var versesShown = AppDefaults.versesShown
 
     var body: some View {
         // Errors (such as a verse that doesn't fit on a page) show under the verse list; with the sidebar
@@ -350,34 +411,18 @@ struct ListChangedBar: View {
 
 struct PreviewPane: View {
     @Bindable var model: AppModel
-    @AppStorage(AppModel.Key.previewZoom) private var zoom = 1.0
+    @AppStorage(AppModel.Key.previewZoom) private var zoom = AppDefaults.previewZoom
 
     var body: some View {
         if model.comparison == nil && model.busy {
             // Loading the Bible, or the first compare (such as the saved list at launch).
             ProgressView(model.status.isEmpty ? "Loading…" : model.status)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.comparison == nil {
-            ContentUnavailableView {
-                Label("No verses compared yet", systemImage: "book.pages")
-            } description: {
-                VStack(spacing: 12) {
-                    Text("Enter references in the verse list (or drop a text file of them there), then compare them (⌘↩). For example, with your current marking settings:")
-                    MarkingExample(options: model.options)
-                }
-            } actions: {
-                Button("Compare Verses", action: model.compare)
-                    .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                // Or start from an example list, which replaces the verse list.
-                Text("Or try an example:").foregroundStyle(.secondary).padding(.top, 8)
-                HStack {
-                    ForEach(AppModel.examples, id: \.title) { example in
-                        Button(example.title) { model.useExample(example.list) }
-                            .help(example.list.replacingOccurrences(of: "\n", with: ", "))
-                    }
-                }
-                .disabled(model.busy)
-            }
+        } else if model.comparison == nil || model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || (!model.showsComparison && !model.error.isEmpty && !model.busy) {
+            StartComparison(model: model)
+        } else if model.needsCardGuidance {
+            EmptyCards(model: model)
         } else if model.input != model.comparedInput && !model.showsComparison {
             // Comparing the edited list automatically (otherwise the last comparison stays on screen).
             ProgressView("Comparing the updated verse list…")
@@ -448,9 +493,12 @@ struct StudyBar: View {
                 }
             }
             Spacer(minLength: 0)
-            Button("Find in Preview") { model.findStudiedWord() }
-                .disabled(!model.canFind)
-                .help("Step through “\(study.word)” in the preview (⌘G for the next)")
+            VStack(alignment: .trailing) {
+                Button("Show Occurrences") { model.findStudiedWord() }
+                    .disabled(!model.canFind)
+                    .help("Step through occurrences in the preview (⌘G for the next)")
+                Button("Search Bible") { model.searchBible(for: study.word) }
+            }
             Button { model.studiedWord = nil } label: { Label("Close", systemImage: "xmark.circle.fill") }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -638,13 +686,11 @@ struct CardPreview: View {
     var body: some View {
         if let docs = model.cardDocuments(), !docs.comparison.verses.isEmpty {
             if docs.flashcards.isEmpty {
-                Text(model.options.cardFocus.showsPhrases
-                     ? (model.options.cardPhraseCounts.isEmpty ? "Choose which shared phrases to use (twice, 3 times or 4 times) in the Flash cards settings."
-                        : docs.comparison.unit == .words ? "Finding shared phrases for the cards…" : "No phrases used that many times were found in these verses.")
-                     : model.options.cardWordCounts.isEmpty ? "Choose which words to use (once, twice or 3 times) in the Flash cards settings."
-                     : "No words used that many times were found in these verses.")
-                    .foregroundStyle(.secondary)
-                    .padding()
+                if model.ready {
+                    EmptyCards(model: model)
+                } else {
+                    ProgressView("Preparing flash cards…")
+                }
             } else {
                 // Every card at once, a card to a row with its front and back side by side (like the PDF
                 // cards' preview), so a deck is looked through by scrolling. Rows are made as they scroll
@@ -710,7 +756,7 @@ struct CardSidePreview: View {
     let text: NSAttributedString
     /// A fixed height (in the grid of cards, where long sides scroll inside); nil grows to fit at least 190.
     var height: CGFloat? = nil
-    @AppStorage(AppModel.Key.previewZoom) private var zoom = 1.0
+    @AppStorage(AppModel.Key.previewZoom) private var zoom = AppDefaults.previewZoom
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

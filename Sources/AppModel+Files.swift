@@ -6,16 +6,20 @@ import UniformTypeIdentifiers
 
 /// Verse list files, recent lists, and choosing word lists, background images and Bible folders.
 extension AppModel {
-    /// File → Open Verse List…: a text file of references replaces the verse list, which is then compared.
+    /// Open either a complete study or a plain-text list of references.
     func openList() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.plainText]
-        panel.message = "Choose a text file of verse references, one per line."
+        panel.allowedContentTypes = [.verseStudy, .plainText]
+        panel.message = "Choose a Bible study or a text file of verse references."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         openList(at: url)
     }
 
     func openList(at url: URL) {
+        if url.pathExtension.lowercased() == "vstudy" {
+            openStudy(at: url)
+            return
+        }
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         guard let text = Self.verseListText(fromFiles: [url]) else {
@@ -23,6 +27,7 @@ extension AppModel {
             return
         }
         error = ""
+        leaveStudy()
         input = text
         listFile = url
         remember(url)
@@ -56,17 +61,22 @@ extension AppModel {
     func saveListAs() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
+        panel.message = "Save only the references as plain text. Use Save Study to keep notes and settings."
         panel.nameFieldStringValue = listFile?.lastPathComponent ?? "Verse List.txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         saveList(to: url)
     }
 
     func saveList(to url: URL) {
+        guard url.pathExtension.lowercased() != "vstudy" else {
+            error = "Choose a .txt file for the verse list."
+            return
+        }
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         do {
             try Data((input.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8).write(to: url, options: .atomic)
-            listFile = url
+            if studyFile == nil { listFile = url }
             remember(url)
             status = "Saved \(url.lastPathComponent)"
         } catch {
@@ -75,7 +85,7 @@ extension AppModel {
     }
 
     /// Puts a list file at the top of Open Recent List (once), keeping the latest few.
-    private func remember(_ url: URL) {
+    func remember(_ url: URL) {
         guard let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
         let path = url.standardizedFileURL.path
         recentLists.removeAll { $0.path == path }
