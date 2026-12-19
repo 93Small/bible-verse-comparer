@@ -9,7 +9,7 @@ APP="$PWD/Build/Bible Verse Comparer.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 xcrun swiftc -swift-version 6 -O -parse-as-library \
   -target "$(uname -m)-apple-macosx14.0" \
-  -framework SwiftUI -framework AppKit -framework WebKit -framework PDFKit \
+  -framework SwiftUI -framework AppKit -framework PDFKit \
   -framework CoreText -framework CryptoKit -lsqlite3 \
   Sources/*.swift -o "$APP/Contents/MacOS/VerseComparer"
 cp Info.plist "$APP/Contents/Info.plist"
@@ -26,7 +26,7 @@ else
   echo "Xcode isn't installed, so the app is built without its icon."
 fi
 # Same entitlements file as the Xcode target: App Sandbox, user-selected file access,
-# outgoing connections (needed by the WebKit HTML preview) and the hardened-process options.
+# printing and the hardened-process options (no network access).
 # --options runtime enables the Hardened Runtime, matching ENABLE_HARDENED_RUNTIME in the Xcode target.
 codesign --force --deep --sign - --options runtime --entitlements VerseComparer.entitlements "$APP"
 if [[ "${1:-}" == "--test" ]]; then
