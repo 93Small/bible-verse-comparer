@@ -69,7 +69,8 @@ extension SettingsInspector {
             .settingsAnchor(.phrases, highlighted: highlighted)
         if verses {
             Divider()
-            SettingsSection("Unique verse sections", isExpanded: $uniqueOpen) {
+            SwitchSection("Unique verse sections", symbol: "text.line.first.and.arrowtriangle.forward", isOn: $model.options.marksUniqueSections,
+                          help: "Mark each verse's opening and closing words that no other compared verse shares.") {
                 VStack(alignment: .leading, spacing: 10) {
                     UniqueMarkingControls(title: "beginnings", name: "Opening words", marking: $model.options.uniqueBeginning, markerPlacement: "after",
                                           colorsOn: model.options.useColors)

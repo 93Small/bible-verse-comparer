@@ -128,6 +128,15 @@ struct Options: Equatable, Codable {
         matched.enabled = uniqueEnding.enabled
         return matched
     }
+    /// The Unique verse sections switch: on while either side is marked. Turning it on or off
+    /// switches both opening and closing words, so no separate setting needs saving.
+    var marksUniqueSections: Bool {
+        get { uniqueBeginning.enabled || uniqueEnding.enabled }
+        set {
+            uniqueBeginning.enabled = newValue
+            uniqueEnding.enabled = newValue
+        }
+    }
     @SRGBColor var blue = NSColor(srgbRed: 21/255, green: 89/255, blue: 179/255, alpha: 1)
     @SRGBColor var green = NSColor(srgbRed: 24/255, green: 129/255, blue: 74/255, alpha: 1)
     @SRGBColor var red = NSColor(srgbRed: 197/255, green: 42/255, blue: 49/255, alpha: 1)

@@ -16,7 +16,6 @@ struct SettingsInspector: View {
     @AppStorage(AppModel.Key.section("pageDesign")) var pageDesignOpen = true
     @AppStorage(AppModel.Key.section("verseLabels")) var verseLabelsOpen = true
     @AppStorage(AppModel.Key.section("wordLists")) var wordListsOpen = true
-    @AppStorage(AppModel.Key.section("unique")) var uniqueOpen = true
     @AppStorage(AppModel.Key.section("priorities")) var prioritiesOpen = false
     /// Shows the fine controls (SettingsIndex.advanced). Off, the tabs keep to what most people need.
     @AppStorage(AppModel.Key.section("advanced")) var showsAdvanced = AppDefaults.showsAdvanced
@@ -141,7 +140,7 @@ struct SettingsInspector: View {
         case .flashcards: model.content = .flashcards; tab = .output; flashcardsOpen = true
         case .pageDesign: model.format = .pdf; tab = .output; pageDesignOpen = true
         case .markingStyles, .useColors, .sameWord, .rareWords, .phrases: tab = .marking
-        case .uniqueWords: if !verses { model.content = .verses }; tab = .marking; uniqueOpen = true
+        case .uniqueWords: if !verses { model.content = .verses }; tab = .marking
         case .priorities: model.content = .verses; tab = .marking; prioritiesOpen = true
         case .wordLists: if !verses { model.content = .verses }; tab = .lists; wordListsOpen = true
         }

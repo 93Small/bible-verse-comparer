@@ -45,6 +45,19 @@ struct EmphasisOptionTests {
         #expect(neither.filter { !$0.subscripted }.map(\.text).joined() == "Alpha beta gamma middle delta eta theta.", "the text itself is unchanged")
     }
 
+    @Test func theSectionSwitchTurnsBothSidesOnAndOff() {
+        var options = Options()
+        #expect(options.marksUniqueSections)
+        options.marksUniqueSections = false
+        #expect(!options.uniqueBeginning.enabled && !options.uniqueEnding.enabled)
+        #expect(underlinedWords(runs { $0.marksUniqueSections = false }).isEmpty)
+
+        options.uniqueEnding.enabled = true
+        #expect(options.marksUniqueSections, "on while either side is marked")
+        options.marksUniqueSections = true
+        #expect(options.uniqueBeginning.enabled && options.uniqueEnding.enabled)
+    }
+
     @Test func uniqueBeginningAndEndingCardsFollowTheOptions() {
         var options = Options()
         var documents = Documents(comparison: Self.comparison, options: options)
