@@ -1,8 +1,12 @@
 # Bible Verse Comparer for Android
 
-[Get the source and run the app](../README.md#run-the-android-app) · [Build an APK](#build-and-verification) · [Platform differences](#platform-differences)
+[Download the Android app (APK)](https://github.com/93Small/bible-verse-comparer/releases/download/android-v1.2.1/Bible-Verse-Comparer-Android.apk) · [Build an APK](#build-and-verification) · [Platform differences](#platform-differences)
 
 Bible Verse Comparer works offline on Android 8.0 and newer. The four bundled translations are KJV, ASV, YLT, and BSB. On phones, switch between **Verses**, **Preview**, and **Settings**. Wide windows show all three panes together.
+
+## Install on your phone
+
+[Download version 1.2.1](https://github.com/93Small/bible-verse-comparer/releases/download/android-v1.2.1/Bible-Verse-Comparer-Android.apk), open the downloaded APK, and tap **Install**. Android may ask you to allow installations from your browser. The app works without a GitHub account or Android Studio.
 
 ## Choose your verses
 
@@ -39,7 +43,13 @@ Opening a study merges notes by reference. An incoming note replaces any existin
 
 ## Build and verification
 
-Open the `android` directory in Android Studio. Keep the sibling `Resources` directory in place. Use Android Studio’s bundled JDK and Android SDK Platform 37.2. Gradle reads the shared resources directly, so you can build the app without Xcode.
+[Download the source ZIP](https://github.com/93Small/bible-verse-comparer/archive/refs/heads/android-port.zip) and extract it, or clone the branch.
+
+```sh
+git clone --branch android-port --single-branch https://github.com/93Small/bible-verse-comparer.git
+```
+
+Open the `android` directory in Android Studio. Keep the sibling `Resources` directory in place. Use Android Studio’s bundled JDK and Android SDK Platform 37.2. Gradle reads the shared resources directly, so you can build the app without Xcode. Select a connected device or emulator and click **Run**.
 
 From the repository root on macOS or Linux, run the following commands. On Windows, use `gradlew.bat` in place of `./gradlew`.
 

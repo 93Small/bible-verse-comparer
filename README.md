@@ -2,21 +2,13 @@
 
 Find words and phrases that Bible passages have in common, then turn the results into flash cards or printable study sheets. The app runs offline on **Android 8.0 or newer**.
 
-[Download Android source (ZIP)](https://github.com/93Small/bible-verse-comparer/archive/refs/heads/android-port.zip) · [Android guide](android/README.md) · [Mac edition](https://github.com/93Small/bible-verse-comparer/tree/main)
+## [Download Bible Verse Comparer for Android ↓](https://github.com/93Small/bible-verse-comparer/releases/download/android-v1.2.1/Bible-Verse-Comparer-Android.apk)
 
-## Run the Android app
+**Version 1.2.1 · 13.2 MB · Android 8.0 or newer**
 
-GitHub Releases currently offers the Mac app. To install the Android version, build it from the `android-port` branch.
+Open the link on your Android device. When the download finishes, open `Bible-Verse-Comparer-Android.apk` and tap **Install**. Android may ask for permission to install apps from your browser. The APK includes all four Bible translations and the 2027 quiz lists.
 
-1. Download and unzip the **Android source** above, or clone the branch with the command below.
-2. In Android Studio, open the **android** folder. Keep **Resources** beside it so Gradle can package the Bible texts and verse lists.
-3. Let Gradle sync, select a connected phone or emulator, and click **Run**.
-
-```sh
-git clone --branch android-port --single-branch https://github.com/93Small/bible-verse-comparer.git
-```
-
-To build an APK for another device, follow the [APK build instructions](android/README.md#build-and-verification).
+[Android guide](android/README.md) · [Build from source](android/README.md#build-and-verification) · [Mac edition](https://github.com/93Small/bible-verse-comparer/tree/main)
 
 ## Bible Quizzing 2027
 
