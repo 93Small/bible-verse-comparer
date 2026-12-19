@@ -1,10 +1,64 @@
-# Bible Verse Comparer
+# Bible Verse Comparer for Android
 
-## Android
+Find words and phrases that Bible passages have in common, then turn the results into flash cards or printable study sheets. The app runs offline on **Android 8.0 or newer**.
 
-The [Android app](android/README.md) runs offline on Android 8.0 or newer. Open the **android** folder in Android Studio and keep **Resources** alongside it. See the [build guide](android/README.md#build-and-verification) for APK and test commands.
+[Download Android source (ZIP)](https://github.com/93Small/bible-verse-comparer/archive/refs/heads/android-port.zip) · [Android guide](android/README.md) · [Mac edition](https://github.com/93Small/bible-verse-comparer/tree/main)
 
-On **Verses**, tap **Lists** to find the 2027 Bible Quizzing lists for Beginner, Junior, Intermediate and Experienced. The app uses the same four bundled translations as the Mac edition.
+## Run the Android app
+
+GitHub Releases currently offers the Mac app. To install the Android version, build it from the `android-port` branch.
+
+1. Download and unzip the **Android source** above, or clone the branch with the command below.
+2. In Android Studio, open the **android** folder. Keep **Resources** beside it so Gradle can package the Bible texts and verse lists.
+3. Let Gradle sync, select a connected phone or emulator, and click **Run**.
+
+```sh
+git clone --branch android-port --single-branch https://github.com/93Small/bible-verse-comparer.git
+```
+
+To build an APK for another device, follow the [APK build instructions](android/README.md#build-and-verification).
+
+## Bible Quizzing 2027
+
+Open **Verses → Lists** and choose a level under **Bible Quizzing 2027**. All four lists cover Psalms. Each link below opens the original sequence of ranges as plain text.
+
+| List | Ranges | Verses |
+| --- | ---: | ---: |
+| [Beginner](Resources/Verse%20Lists/BQ%202027/Beginner.txt) | 13 | 192 |
+| [Junior](Resources/Verse%20Lists/BQ%202027/Junior.txt) | 20 | 288 |
+| [Intermediate](Resources/Verse%20Lists/BQ%202027/Intermediate.txt) | 29 | 429 |
+| [Experienced](Resources/Verse%20Lists/BQ%202027/Experienced.txt) | 37 | 530 |
+
+Choosing a list replaces the verses in the editor. You can edit your copy freely or tap **More → Undo** to bring back your previous list.
+
+**Practice in smaller sets.** Limit the display to the first 10 verses and turn on **Compare with the whole list**. The app shows and exports just those 10 verses while counting shared words across your entire division.
+
+## Try a comparison
+
+On **Verses**, choose the King James Version (KJV). Paste these references into the editor and tap **Compare Verses**.
+
+```text
+Psalms 24:1-2
+Psalms 95:4-5
+Psalms 96:11-12
+```
+
+In **Preview**, tap *earth* to see where it appears. Open **Key** to read the markings. Under **Settings → Marking**, choose how to match words, highlight shared phrases, or mark distinctive beginnings and endings. The KJV also supports matching by Strong’s numbers.
+
+Switch translations to try the same passages in the American Standard Version (ASV), Young’s Literal Translation (YLT), or Berean Standard Bible (BSB).
+
+## Make study materials
+
+- **Flash cards.** Open **Settings → Export → Quick setup** and choose **Memorize** for printable cards or **Anki deck** for an `.apkg` file.
+- **Word and phrase indexes.** Find recurring words or shared phrases and export the results as a document, image, or CSV spreadsheet.
+- **Studies.** Use **More → Save study as…** to carry references, notes, and settings between Android and Mac. To share just the references, choose **Save verse list as…**.
+
+See the [Android guide](android/README.md) for search tips, export formats, build commands, platform differences, and [data licenses](android/README.md#data-and-licenses).
+
+---
+
+<details>
+<summary><strong>Mac edition • Download, usage, and developer notes</strong></summary>
 
 ## macOS
 
@@ -222,3 +276,5 @@ Labels describe what each option actually does: the Marking tab shows a Word fre
 ## Privacy
 
 The app collects no data and does no tracking; everything stays on the Mac. `Resources/PrivacyInfo.xcprivacy` declares this for the App Store, along with the app's use of UserDefaults for its own settings (reason CA92.1).
+
+</details>

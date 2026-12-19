@@ -1,43 +1,71 @@
 # Bible Verse Comparer for Android
 
-Open the **android** folder in Android Studio. Keep the sibling **Resources** folder beside it. Gradle uses the supplied data directly and does not need the Swift project. The app runs offline on Android 8.0 or newer. It uses the system file picker for documents, fonts, backgrounds and custom Bible folders.
+[Get the source and run the app](../README.md#run-the-android-app) · [Build an APK](#build-and-verification) · [Platform differences](#platform-differences)
 
-## Using the app
+Bible Verse Comparer works offline on Android 8.0 and newer. The four bundled translations are KJV, ASV, YLT, and BSB. On phones, switch between **Verses**, **Preview**, and **Settings**. Wide windows show all three panes together.
 
-- Open **Verses → Lists → Bible Quizzing 2027** and choose Beginner (192 verses), Junior (288), Intermediate (429) or Experienced (530). The app loads an editable copy, leaving the built-in list unchanged. Use **Undo** to recover your previous verses. Turn off **Only the first** to compare the full list.
-- On **Verses**, enter one reference or range per line, choose KJV, ASV, YLT or BSB, then tap **Compare Verses**. Search accepts all words, any word, an exact phrase and prefixes such as “lov*”. Use **Related** to see Treasury cross-references. Tap **Notes** to annotate a reference across translations.
-- On **Preview**, choose the contents and format. Tap a word for counts, occurrences and available Strong’s definitions. Use Find, Go to, Back, Key and the zoom controls. A filtered word index also narrows the exported index.
-- In **Settings**, choose a quick setup or a marking style. The Marking tab lets you combine word frequency, shared phrases, opening and closing words, and choose the matching rule. Strong’s numbers are available for the built-in KJV. Advanced settings include marker text and priority.
-- Use the top-right export button to save output. PNG and SVG exports ask for a parent folder and create a new subfolder with one file per page or card side. In the overflow menu, **Print** opens Android printing. **Save study as** creates a Mac-compatible binary property list (.vstudy) with references, notes for those verses, settings, lists and backgrounds. **Save verse list as** creates plain UTF-8 text. Select a matching custom Bible folder before opening a study that uses one.
+## Choose your verses
 
-| Contents | Export formats |
+- **Bible Quizzing 2027.** Tap **Verses → Lists** and choose Beginner (192 verses), Junior (288), Intermediate (429), or Experienced (530). Each opens an editable copy. **More → Undo** restores your previous verses.
+- **Your own references.** Enter one reference or range per line, such as `John 3:16–17`, `Romans 5:8`, or `1 John 4:10`. Choose a translation and tap **Compare Verses**. To import a text file, use **More → Open verse list…**.
+- **Search.** Try the exact phrase `Jesus wept` or the prefix `lov*`. You can also match all or any of your words. Select the results you want and tap **Add selected**.
+- **Related passages and notes.** Tap **Related** for Treasury of Scripture Knowledge cross-references. Use **Notes** to attach a note to a verse across translations.
+
+To include every verse in the preview and export, turn off the verse limit. To study a smaller set, turn it on and choose how many verses to show. **Compare with the whole list** includes the remaining verses in counts and cross-references while keeping them out of the export.
+
+## Read the markings
+
+Tap a word in **Preview** to see its count, occurrences, and available Strong’s definitions. **Key** explains the markings. Use **Find** to search the preview and **Go to** to jump to a reference.
+
+In **Settings → Marking**, combine frequency colors, shared phrases, and opening or closing words. Choose exact spelling, word forms, or Strong’s numbers (built-in KJV only). In **Word lists**, choose a built-in list or import one to highlight selected words. Use **Find settings** to locate controls by name.
+
+## Export and print
+
+Choose **Contents** and **Format** in Preview, then tap the export arrow at the top right. For a preset, go to **Settings → Export → Quick setup**. Choose **Memorize** for PDF flash cards or **Anki deck** for an Anki package.
+
+| Contents | Formats |
 | --- | --- |
 | Verses | HTML, PDF, RTF, PNG, SVG |
-| Flash cards | PDF, Anki (.apkg), PNG, SVG |
-| Word or phrase index | HTML, PDF, RTF, CSV, PNG, SVG |
+| Flash cards | PDF, Anki (`.apkg`), PNG, SVG |
+| Word or shared phrase index | HTML, PDF, RTF, CSV, PNG, SVG |
+
+Filtering an index also filters its export. For PNG or SVG, select a parent folder. The app creates a subfolder with one file per page or card side. For paper copies, use **More → Print…**.
+
+## Move a study between Android and Mac
+
+Use **More → Save study as…** to create a `.vstudy` file with references, notes for those verses, settings, lists, and backgrounds. Transfer the file to your other device and open it there. On Android, choose **More → Open study…**. If you used a custom Bible, select the matching Bible folder first.
+
+Opening a study merges notes by reference. An incoming note replaces any existing note on the same verse. To transfer references alone, use **Save verse list as…** to create a UTF-8 text file.
 
 ## Build and verification
 
-Use Android Studio's bundled JDK, Android SDK 37.2, and the Gradle wrapper in this directory.
+Open the `android` directory in Android Studio. Keep the sibling `Resources` directory in place. Use Android Studio’s bundled JDK and Android SDK Platform 37.2. Gradle reads the shared resources directly, so you can build the app without Xcode.
 
-| Command | Result |
+From the repository root on macOS or Linux, run the following commands. On Windows, use `gradlew.bat` in place of `./gradlew`.
+
+```sh
+cd android
+./gradlew :core:test :app:assembleDebug
+```
+
+The debug APK is at `android/app/build/outputs/apk/debug/app-debug.apk` relative to the repository root. To install it on a connected test device, run `./gradlew :app:installDebug` from the `android` directory.
+
+| Additional task from `android/` | Result |
 | --- | --- |
-| ./gradlew :core:test | JVM engine and interoperability tests |
-| ./gradlew :app:assembleDebug | Debug APK in app/build/outputs/apk/debug |
-| ./gradlew :app:assembleBenchmark | Optimized APK signed with the local Android debug key for sideload testing |
-| ./gradlew :app:connectedDebugAndroidTest | Device tests on a dedicated test emulator, including the interactive study workflow |
-| ./gradlew :app:bundleRelease | Release bundle for signing with the publisher's key |
+| `./gradlew :app:assembleBenchmark` | Optimized APK signed with the local debug key for sideload testing |
+| `./gradlew :app:connectedDebugAndroidTest` | Export and interactive workflow tests on a dedicated emulator |
+| `./gradlew :app:bundleRelease` | Release bundle for signing with the publisher’s key |
 
-The core module contains the JSON loader, comparison and search engines, document model, study codec and layout. Its prepareBooks task checks the packaged verse data against the original JSON and precomputes four offline search indexes. The app module provides the Compose interface, system file handling, PDF and image drawing, printing and Anki SQLite packaging. The test fixture swift-study.vstudy was encoded with the Swift app's Codable declarations.
+The [core module](core/) handles reference parsing, comparison, search, study files, and page layout. Its `prepareBooks` task checks the packaged verse data against the original JSON and builds four offline search indexes. The [app module](app/) handles the Compose interface, file access, PDF and image drawing, printing, and Anki packaging. The study compatibility tests use a `swift-study.vstudy` fixture encoded with the Swift app’s Codable declarations.
 
 ## Platform differences
 
 - The Android preview uses native styled text. Underline weights can look alike on screen. Exported documents distinguish single, double and thick underlines. PDF previews support tapping references. The exported Android PDF has no internal link annotations. Use HTML or RTF when links are needed.
 - Android uses system fonts or locally imported TTF, TTC and OTF files. Missing fonts fall back to the Android serif family. Fonts do not travel inside studies. Backgrounds support Android-decodable photos and the first page of a PDF rendered to pixels. SVG backgrounds are unsupported. SVG output uses glyph paths. Transparent image pages are previewed on white.
-- Phone navigation uses tabs, book suggestions and an expandable line summary. The Anki preview stacks fronts and backs. Wide windows show three panes. The Mac keyboard shortcuts, drag and drop and menu structure differ.
-- Android and Mac use separate preference stores. Use a study file to transfer settings. Opening a study merges its notes by reference. A study's note replaces a local note for the same verse. Reset keeps verse notes, lists and saved marking styles.
+- The Anki preview stacks card fronts and backs. Keyboard shortcuts, drag and drop, and menus differ from the Mac app.
+- Android and Mac save preferences separately. Resetting Android settings keeps verse notes, lists, and saved marking styles.
 - The automated tests check Anki package structure and database contents. Import in an external Anki client and physical printer output require separate testing.
 
 ## Data and licenses
 
-The code follows the repository's MIT license. The Bible texts, Treasury and KJV Strong’s alignment are public domain. The adapted Open Scriptures Strong’s dictionary is licensed separately under CC BY-SA 4.0. Full attribution and changes are in [the dictionary notice](../Resources/Strongs/ABOUT%20STRONG'S%20NUMBERS.txt). See also [translations](../Resources/Translations/ABOUT%20THESE%20TRANSLATIONS.txt) and [the Treasury](../Resources/TSK/ABOUT%20THE%20TREASURY.txt). The app includes the notices under Help and credits.
+The code follows the repository’s [MIT license](../LICENSE). The Bible texts, Treasury and KJV Strong’s alignment are public domain. The adapted Open Scriptures Strong’s dictionary is licensed separately under CC BY-SA 4.0. Full attribution and changes are in [the dictionary notice](../Resources/Strongs/ABOUT%20STRONG'S%20NUMBERS.txt). See also [translations](../Resources/Translations/ABOUT%20THESE%20TRANSLATIONS.txt) and [the Treasury](../Resources/TSK/ABOUT%20THE%20TREASURY.txt). The app includes the notices under Help and credits.
