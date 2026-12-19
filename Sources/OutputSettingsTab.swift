@@ -34,13 +34,13 @@ extension SettingsInspector {
                         }
                         .pickerStyle(.segmented)
                         .fixedSize()
-                        .help("Transparent leaves nothing behind the text, to place it over your own picture. Image puts a background image behind it, the same one as the PDF's\(model.format == .svg ? " (a PDF image is embedded as a 300 pixels per inch picture; SVG images stay sharp)" : "").")
+                        .help("Transparent leaves nothing behind the text, to place it over your own picture. Image puts a background image behind it, the same one the PDF and the other page format use\(model.format == .svg ? " (a PDF image is embedded as a 300 pixels per inch picture; SVG images stay sharp)" : "").")
                         if hasBackground.wrappedValue {
                             backgroundControls
                         } else {
-                            Label("Nothing is behind the text, so you can place it over whatever you like. The text outline can keep the words readable on it.", systemImage: "checkerboard.rectangle")
+                            Label("Nothing behind the text.", systemImage: "checkerboard.rectangle")
                                 .font(.caption).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .help("Place the text over whatever you like. A text outline (an advanced setting) keeps it readable on busy pictures.")
                         }
                     }
                     // Advanced, but kept in view while an outline is on.
@@ -81,13 +81,15 @@ extension SettingsInspector {
                 .font(.caption).foregroundStyle(.secondary)
             case .pdf, .png, .svg:
                 if model.format == .png {
-                    Text("Each \(makingCards ? "card side" : "page") is saved as a PNG image (300 pixels per inch), transparent or with a background image (Page design), in a folder, for GIMP, Photoshop, Canva and other image tools. The layout follows these page settings.")
+                    Text("A folder of 300 ppi PNG images, one per \(makingCards ? "card side" : "page"), laid out like the PDF.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .help("For GIMP, Photoshop, Canva and other image tools. Transparent, or with a background image (Page design → Background).")
                 } else if model.format == .svg {
-                    Text("Each \(makingCards ? "card side" : "page") is saved as an SVG drawing, transparent or with a background image (Page design), in a folder, for GIMP, Photoshop, Canva and other design tools. The letters are drawn as shapes, so they stay sharp at any size and need no fonts, but can't be edited as text. The layout follows these page settings.")
+                    Text("A folder of SVG drawings, one per \(makingCards ? "card side" : "page"), laid out like the PDF.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .help("For GIMP, Photoshop, Canva, Illustrator and browsers. The letters are drawn as shapes, so they stay sharp at any size and need no fonts, but can't be edited as text. Transparent, or with a background image (Page design → Background).")
                 }
                 if !makingCards {
                     sizeControl("Text size", value: $model.options.pdfSize)
@@ -247,6 +249,10 @@ extension SettingsInspector {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        // PDF, PNG and SVG pages share one choice of image; PNG and SVG can each still leave it out.
+        Label("Shared by PDF, PNG and SVG.", systemImage: "doc.on.doc")
+            .font(.caption).foregroundStyle(.secondary)
+            .help("One background image for all page formats: the PDF always uses it, and PNG and SVG do with Background set to Image.")
     }
 
     /// The settings of one side's outline, by key path, so the front's and the back's share their controls.

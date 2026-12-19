@@ -1120,10 +1120,10 @@ struct MarkingStyleTests {
         #expect(model().currentMarkingStyle?.name == "Standard")
     }
 
-    @Test func applyingAStyleChangesOnlyTheMarking() {
+    @Test func applyingAStyleChangesOnlyTheMarking() throws {
         let model = model()
         model.options.pdfSize = 17
-        let print = MarkingStyle.builtIn.first { $0.name.hasPrefix("Black and white") }!
+        let print = MarkingStyle.builtIn.first { $0.name.hasPrefix("Print") }!
         model.applyMarkingStyle(print)
         #expect(!model.options.useColors && model.options.countMarkers)
         let phrases = model.options.phraseMarking
@@ -1134,6 +1134,9 @@ struct MarkingStyleTests {
         #expect(model.currentMarkingStyle?.id == print.id)
         model.options.countMarkers = false
         #expect(model.currentMarkingStyle == nil, "a changed marking is custom")
+        let nearest = try #require(model.nearestMarkingStyle)
+        #expect(nearest.style.id == print.id && nearest.changes == ["occurrence markers"], "and says what changed from which style")
+        #expect(QuickSetup.all.first { $0.name == "Print" }?.style.id == print.id, "Quick setup's Print is the Print style")
     }
 
     @Test func savedStylesSurviveRelaunchAndCanBeDeleted() async {

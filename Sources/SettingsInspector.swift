@@ -117,8 +117,8 @@ struct SettingsInspector: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
             Text(tab == .marking
-                 ? "Bold, italic and underline for each count, separate highlight opacities, cross-reference options and marking priority."
-                 : "Bold numbers, book name styles, page breaks and the text outline.")
+                 ? "B I U per count, opacities, cross-reference options, priority."
+                 : "Bold numbers, book name styles, page breaks, text outline.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -323,8 +323,7 @@ enum SettingsIndex {
             ("Bold, italic and underline", "bold italic underline double style"),
             ("Highlight opacity", "opacity transparency highlight strength background"),
             ("Set each highlight's opacity separately", "opacity highlight separate"),
-            ("Word bookends", "bookends parentheses brackets around surround"),
-            ("Word occurrence markers → Custom", "superscript subscript"),
+            ("Word markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
             ("Occurrence markers", "count numbers letters superscript subscript position color-blind colour blind black and white key"),
             ("Show cross-references", "cross references other verses links brackets"),
             ("Cross-reference placement", "cross references end of verse after each word placement"),
@@ -337,8 +336,7 @@ enum SettingsIndex {
             ("Phrase colors", "color colour highlight background twice three four times"),
             ("Phrase bold, italic and underline", "bold italic underline thick style"),
             ("Phrase highlight opacity", "opacity transparency highlight"),
-            ("Phrase bookends", "bookends parentheses brackets around surround"),
-            ("Phrase occurrence markers → Custom", "superscript subscript"),
+            ("Phrase markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
             ("Phrase occurrence markers", "count numbers letters superscript subscript position"),
             ("Phrase cross-references", "cross references other verses"),
         ])

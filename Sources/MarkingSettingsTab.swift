@@ -1,45 +1,15 @@
 import SwiftUI
 import AppKit
 
-private struct FrequencyMarkerButton: View {
-    let title: String
-    let counted: String
-    @Binding var markers: CustomMarkers
-    @State private var editing = false
-
-    var body: some View {
-        Button {
-            editing = true
-        } label: {
-            Label(title, systemImage: markers.isActive ? "checkmark.circle.fill" : "pencil.circle")
-        }
-        .buttonStyle(.borderless)
-        .help("Customize markers for \(counted) \(title.lowercased())")
-        .popover(isPresented: $editing) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("\(counted.capitalized) \(title.lowercased())").font(.headline)
-                CustomMarkerEditor(markers: $markers, showsBookends: false)
-                HStack {
-                    Button("Clear") { markers = CustomMarkers() }
-                    Spacer()
-                    Button("Done") { editing = false }.keyboardShortcut(.defaultAction)
-                }
-            }
-            .frame(width: 280)
-            .padding()
-        }
-    }
-}
-
 /// The Marking tab: what's marked in the verses and how (colors, styles, count numbers, references).
 extension SettingsInspector {
     /// What's marked in the verses and how.
     @ViewBuilder var markingTab: some View {
         if !verses {
-            Label("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Export tab.",
-                  systemImage: "info.circle")
+            Label("Sets how the index's words and phrases look.", systemImage: "info.circle")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .help("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Export tab.")
             Divider()
         }
         // The tab-wide choices share one card, like the sections below: the style, colors on or off, and
@@ -102,8 +72,9 @@ extension SettingsInspector {
                     .help("Turn every color off at once (word and phrase counts, opening and closing words, word lists) for black-and-white output. Bold, italics and underlines stay, and the colors below are kept for when it's back on.")
             }
             if !model.options.useColors {
-                Text("All colors are off. Bold, italics, underlines and count numbers still show; the color settings below come back when this is on.")
+                Text("Colors off. Your color choices are kept.")
                     .font(.caption).foregroundStyle(.secondary)
+                    .help("Bold, italics, underlines and count numbers still show; the color settings below come back when this is on.")
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 24)
             }
@@ -260,24 +231,17 @@ extension SettingsInspector {
                 Picker("Marker style for \(counted)", selection: markerStyle) {
                     Text("Numbers").tag(OccurrenceMarker.numbers)
                     Text("Letters").tag(OccurrenceMarker.letters)
-                    Text("Custom").tag(OccurrenceMarker.custom)
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
-                if markerStyle.wrappedValue == .custom {
-                    ForEach(rows, id: \.title) { row in
-                        FrequencyMarkerButton(title: row.title, counted: counted, markers: row.style.markers)
-                    }
-                } else {
-                    Picker("Marker position for \(counted)", selection: markerPosition) {
-                        Text("Superscript").tag(MarkerPosition.superscript)
-                        Text("Subscript").tag(MarkerPosition.subscript)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    if markerStyle.wrappedValue == .letters {
-                        Text("A = 1 · B = 2 · C = 3 · D = 4").font(.caption).foregroundStyle(.secondary)
-                    }
+                Picker("Marker position for \(counted)", selection: markerPosition) {
+                    Text("Superscript").tag(MarkerPosition.superscript)
+                    Text("Subscript").tag(MarkerPosition.subscript)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                if markerStyle.wrappedValue == .letters {
+                    Text("A = 1 · B = 2 · C = 3 · D = 4").font(.caption).foregroundStyle(.secondary)
                 }
             }
             if verses {
@@ -321,6 +285,8 @@ extension SettingsInspector {
     @ViewBuilder func countRow(_ row: CountRow, counted: String, colorsOn: Bool, highlight: Bool, separateOpacity: Bool, styles: Bool) -> some View {
         GridRow {
             Text(row.title)
+                .lineLimit(1)
+                .fixedSize()
                 .accessibilityHidden(true)
             if colorsOn {
                 colorControls(row.title, isOn: row.isOn, color: highlight ? row.highlight : row.text, counted: counted)
@@ -329,7 +295,7 @@ extension SettingsInspector {
                 if styles {
                     styleButtons(row.title, style: row.style, counted: counted)
                 }
-                BookendsButton(described: "\(counted) \(row.title.lowercased())", bookends: row.style.bookends)
+                CountMarkersButton(described: "\(counted) \(row.title.lowercased())", style: row.style)
             }
         }
         if colorsOn && separateOpacity {
@@ -389,32 +355,41 @@ struct MarkingStylePicker: View {
 
     var body: some View {
         let current = model.currentMarkingStyle
-        HStack {
-            Label("Style", systemImage: "wand.and.stars")
-            Menu(current?.name ?? "Custom") {
-                Section("Built in") {
-                    ForEach(MarkingStyle.builtIn) { style in item(style, current: current) }
-                }
-                if !model.markingStyles.isEmpty {
-                    Section("Saved") {
-                        ForEach(model.markingStyles) { style in item(style, current: current) }
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Label("Style", systemImage: "wand.and.stars")
+                Menu(current?.name ?? "Custom") {
+                    Section("Built in") {
+                        ForEach(MarkingStyle.builtIn) { style in item(style, current: current) }
                     }
-                }
-                Divider()
-                Button("Save Current Marking as a Style…") {
-                    name = current.map { MarkingStyle.builtIn.contains($0) ? "" : $0.name } ?? ""
-                    naming = true
-                }
-                if !model.markingStyles.isEmpty {
-                    Menu("Delete Style") {
-                        ForEach(model.markingStyles) { style in
-                            Button(style.name) { model.deleteMarkingStyle(style.id) }
+                    if !model.markingStyles.isEmpty {
+                        Section("Saved") {
+                            ForEach(model.markingStyles) { style in item(style, current: current) }
+                        }
+                    }
+                    Divider()
+                    Button("Save Current Marking as a Style…") {
+                        name = current.map { MarkingStyle.builtIn.contains($0) ? "" : $0.name } ?? ""
+                        naming = true
+                    }
+                    if !model.markingStyles.isEmpty {
+                        Menu("Delete Style") {
+                            ForEach(model.markingStyles) { style in
+                                Button(style.name) { model.deleteMarkingStyle(style.id) }
+                            }
                         }
                     }
                 }
+                .fixedSize()
+                .help("Switch between ways of marking the verses at once: colors, styles, count numbers, other verses, and opening and closing words. Edit → Undo goes back.")
             }
-            .fixedSize()
-            .help("Switch between ways of marking the verses at once: colors, styles, count numbers, other verses, and opening and closing words. Edit → Undo goes back.")
+            // A changed marking says what it's changed from, so there's a way back.
+            if let nearest = model.nearestMarkingStyle {
+                Text("\(nearest.style.name), with changed \(nearest.changes.formatted(.list(type: .and))).")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help("Choose \(nearest.style.name) in the menu to go back to it, or save this marking as a style of your own.")
+            }
         }
         .alert("Save marking style", isPresented: $naming) {
             TextField("Name", text: $name)

@@ -237,8 +237,7 @@ struct MarkingKey: View {
     /// count is marked at all, so a bare label doesn't seem to name whatever follows it.
     private func keyGroup(_ title: String, _ counts: [KeyCount], colored: Bool, highlight: Bool, markers: Bool, phrase: Bool) -> AnyView? {
         let mode = phrase ? options.phraseMarking.markerStyle : options.markerStyle
-        let custom = markers && mode == .custom
-        let shown = counts.filter { (colored && $0.on) || (markers && !custom) || $0.style.displayed(custom: custom) != .plain }
+        let shown = counts.filter { (colored && $0.on) || markers || $0.style.displayed != .plain }
         guard !shown.isEmpty else { return nil }
         return AnyView(HStack(spacing: 8) {
             Text(title).foregroundStyle(.secondary)
@@ -259,7 +258,7 @@ struct MarkingKey: View {
         let swatch = color.map { highlight ? $0.highlight.withAlphaComponent(CGFloat(min(max($0.opacity, range.lowerBound), range.upperBound))) : $0.text }
         let isHighlight = highlight && swatch != nil
         let text: Color = isHighlight ? .black : swatch.map { Color(nsColor: $0) } ?? .primary
-        let custom = count.style.displayed(custom: markers && markerStyle == .custom).markers
+        let custom = count.style.displayed.markers
         return HStack(spacing: 1) {
             if custom.bookends.enabled { Text(custom.bookends.opening) }
             Text(example ?? count.label).foregroundStyle(text)
@@ -267,7 +266,7 @@ struct MarkingKey: View {
             if custom.bookends.enabled { Text(custom.bookends.closing) }
             if let upper = custom.superscriptText { Text(upper).font(.caption2).baselineOffset(5) }
             if let lower = custom.subscriptText { Text(lower).font(.caption2).baselineOffset(-3) }
-            if markers && markerStyle != .custom {
+            if markers {
                 Text(markerStyle.text(for: count.number)).font(.caption2).baselineOffset(position == .superscript ? 5 : -3).foregroundStyle(text)
             }
         }

@@ -353,9 +353,10 @@ struct WordListsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             if model.options.wordLists.isEmpty {
-                Text("Highlight your own words and phrases, each list in its own color. Import text files with one word or phrase per line, or start a new list and type it in.")
+                Text("Highlight your own words and phrases, each list in its own color.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .help("Import text files with one word or phrase per line, or start a new list and type it in.")
             }
             ForEach($model.options.wordLists) { $list in
                 // The name gets the room; the count sits under it, and the rest is in the ⋯ menu.
@@ -416,9 +417,10 @@ struct WordListsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if model.options.wordLists.count > 1 {
-                Text("Use a list's ⋯ menu to edit its words or give several lists one color. A word in several lists takes the highest list's color.")
+                Text("A word in several lists takes the highest list's color.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .help("Use a list's ⋯ menu to edit its words or give several lists one color.")
             }
         }
     }
@@ -485,8 +487,6 @@ struct WordListsSection: View {
 
 struct CustomMarkerEditor: View {
     @Binding var markers: CustomMarkers
-    /// Word lists set their bookends here; word and phrase counts have a bookends button in their row instead.
-    var showsBookends = true
 
     private func marker(_ key: WritableKeyPath<CustomMarkers, String?>) -> Binding<String> {
         Binding(get: { markers[keyPath: key] ?? "" }, set: { markers[keyPath: key] = $0.isEmpty ? nil : $0 })
@@ -507,10 +507,8 @@ struct CustomMarkerEditor: View {
                 }
             }
             .frame(width: 280)
-            if showsBookends {
-                Toggle("Bookend words and phrases", isOn: $markers.bookends.enabled)
-            }
-            if showsBookends && markers.bookends.enabled {
+            Toggle("Bookend words and phrases", isOn: $markers.bookends.enabled)
+            if markers.bookends.enabled {
                 HStack {
                     TextField("Opening", text: $markers.bookends.opening)
                         .accessibilityLabel("Opening bookend")
@@ -520,8 +518,7 @@ struct CustomMarkerEditor: View {
                 }
                 .frame(width: 280)
             }
-            Text(showsBookends ? "Bookends surround each match. Superscripts and subscripts follow it, even with colors off."
-                               : "Superscripts and subscripts follow each match, even with colors off.")
+            Text("Bookends surround each match. Superscripts and subscripts follow it, even with colors off.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 280, alignment: .leading)
@@ -645,9 +642,10 @@ struct PriorityOrderEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("When two markings land on the same word, the higher one wins: its text color, underline, and count number and other verses show. Backgrounds blend, with the higher one on top. Bold and italics always combine.")
+            Text("Where two markings meet, the higher one wins.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .help("When two markings land on the same word, the higher one's text color, underline, count number and other verses show. Backgrounds blend, with the higher one on top. Bold and italics always combine.")
             Toggle("Rank each count separately", isOn: $options.splitCountPriorities.animation(.easeInOut(duration: 0.15)))
                 .help("Split Word frequency (once, twice, 3 times) and Shared phrases (twice, 3 times, 4 times) into a row each, so, for example, phrases used twice can rank above words used once but below words used 3 times.")
             if options.splitCountPriorities {
@@ -767,54 +765,73 @@ struct PDFFontPicker: View {
     }
 }
 
-/// A count's bookends, as one small button showing the bookend text (highlighted while on). Clicking it
-/// turns them on, if they're off, and opens the editor, whose switch turns them off again.
-struct BookendsButton: View {
+/// A count's own markers, as one small button showing them (highlighted while any is on): bookends
+/// around each word or phrase, and a superscript and subscript after it. Clicking opens their editor.
+struct CountMarkersButton: View {
     /// For help and VoiceOver, such as "words used twice".
     let described: String
-    @Binding var bookends: WordList.Bookends
+    @Binding var style: CountStyle
     @State private var editing = false
 
     var body: some View {
-        Toggle(isOn: Binding(get: { bookends.enabled }, set: { _ in
-            bookends.enabled = true
-            editing = true
-        })) {
-            Text(label).monospaced().lineLimit(1)
-        }
-        .toggleStyle(.button)
-        .controlSize(.small)
-        .fixedSize()
-        .help(bookends.enabled ? "Change the bookends around the \(described)" : "Put bookends, like ( and ), around the \(described)")
-        .accessibilityLabel("Bookends for the \(described)")
-        .accessibilityValue(bookends.enabled ? "On" : "Off")
-        .popover(isPresented: $editing) {
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle("Bookend the \(described)", isOn: $bookends.enabled)
-                    .font(.headline)
-                HStack {
-                    TextField("Opening", text: $bookends.opening)
-                        .accessibilityLabel("Opening bookend")
-                    Text("match")
-                    TextField("Closing", text: $bookends.closing)
-                        .accessibilityLabel("Closing bookend")
+        Toggle(isOn: Binding(get: { style.hasMarkers }, set: { _ in editing = true })) { label }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .fixedSize()
+            .help("Bookends, a superscript or a subscript for the \(described)")
+            .accessibilityLabel("Markers for the \(described)")
+            .accessibilityValue(style.hasMarkers ? "On" : "Off")
+            .popover(isPresented: $editing) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Markers for the \(described)").font(.headline)
+                    Toggle("Bookends", isOn: $style.bookends.enabled)
+                    HStack {
+                        TextField("Opening", text: $style.bookends.opening)
+                            .accessibilityLabel("Opening bookend")
+                        Text("match")
+                        TextField("Closing", text: $style.bookends.closing)
+                            .accessibilityLabel("Closing bookend")
+                    }
+                    .disabled(!style.bookends.enabled)
+                    Grid(alignment: .leading) {
+                        GridRow {
+                            Text("Superscript")
+                            TextField("e.g. A", text: text(\.superscriptText)).accessibilityLabel("Superscript")
+                        }
+                        GridRow {
+                            Text("Subscript")
+                            TextField("e.g. 1", text: text(\.subscriptText)).accessibilityLabel("Subscript")
+                        }
+                    }
+                    Text("Shown with or without colors and occurrence markers.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button("Clear") {
+                            style.bookends.enabled = false
+                            style.markers.superscriptText = nil
+                            style.markers.subscriptText = nil
+                        }
+                        Spacer()
+                        Button("Done") { editing = false }.keyboardShortcut(.defaultAction)
+                    }
                 }
-                .disabled(!bookends.enabled)
-                Text("They surround each match, even with colors off.")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Done") { editing = false }.keyboardShortcut(.defaultAction)
-                }
+                .frame(width: 260)
+                .padding()
             }
-            .frame(width: 260)
-            .padding()
-        }
     }
 
-    /// The bookends as they'll look, shortened so the row stays narrow.
-    private var label: String {
-        let opening = String(bookends.opening.prefix(2)), closing = String(bookends.closing.prefix(2))
-        return opening.isEmpty && closing.isEmpty ? "()" : opening + closing
+    private func text(_ key: WritableKeyPath<CustomMarkers, String?>) -> Binding<String> {
+        Binding(get: { style.markers[keyPath: key] ?? "" }, set: { style.markers[keyPath: key] = $0.isEmpty ? nil : $0 })
+    }
+
+    /// The markers as they'll look ("()ᴬ"), shortened so the row stays narrow; a plain "()" when none.
+    private var label: Text {
+        guard style.hasMarkers else { return Text("()").monospaced() }
+        let ends = style.bookends.enabled ? (String(style.bookends.opening.prefix(2)), String(style.bookends.closing.prefix(2))) : ("", "")
+        var result = Text(ends.0 + ends.1).monospaced()
+        if let upper = style.markers.superscriptText { result = result + Text(String(upper.prefix(2))).font(.caption2).baselineOffset(4) }
+        if let lower = style.markers.subscriptText { result = result + Text(String(lower.prefix(2))).font(.caption2).baselineOffset(-2) }
+        return result
     }
 }

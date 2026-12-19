@@ -5,7 +5,10 @@ enum MarkerPosition: String, Codable, Sendable {
 }
 
 enum OccurrenceMarker: String, Codable, Sendable {
-    case numbers, letters, custom
+    case numbers, letters
+    /// Only in older settings: custom superscripts and subscripts in place of the numbers. They're now
+    /// each count's own markers; loading converts this to numbers (see `CountStyle.migrateLegacyMarkers`).
+    case custom
 
     func text(for count: Int) -> String {
         guard self == .letters, (1...4).contains(count) else { return String(count) }
@@ -146,24 +149,40 @@ struct CountStyle: Equatable, Codable, Sendable {
         set { savedBookends = newValue == WordList.Bookends() ? nil : newValue }
     }
 
-    /// The style as drawn: its bookends always, and its custom superscript and subscript only while the
-    /// occurrence markers are Custom (otherwise they're kept for later).
-    func displayed(custom: Bool) -> CountStyle {
+    /// The style as drawn: its markers (bookends, superscript, subscript), which show like bold does,
+    /// whatever the occurrence markers are.
+    var displayed: CountStyle {
         var style = self
-        var shown = custom ? markers : CustomMarkers()
-        shown.bookends = bookends
-        style.markers = shown
+        style.markers.bookends = bookends
         return style
     }
+    /// Whether this count has bookends, a superscript or a subscript.
+    var hasMarkers: Bool { displayed.markers.isActive }
 
-    /// Bookends used to be one of the custom occurrence markers. They move to the style, on only if they
-    /// were showing (`custom`), so nothing appears that wasn't shown before.
-    mutating func moveLegacyBookends(custom: Bool) {
-        guard markers.bookends != WordList.Bookends() else { return }
-        var moved = markers.bookends
-        moved.enabled = moved.enabled && custom
-        if savedBookends == nil { bookends = moved }
-        markers.bookends = WordList.Bookends()
+    /// Bookends, superscripts and subscripts used to be "Custom" occurrence markers, shown only while that
+    /// style was chosen. They're the count's own now: kept (bookends switched on) if they were showing,
+    /// and otherwise cleared (bookends kept, off), so nothing appears that wasn't shown before.
+    mutating func migrateLegacyMarkers(shown: Bool) {
+        if markers.bookends != WordList.Bookends() {
+            var moved = markers.bookends
+            moved.enabled = moved.enabled && shown
+            if savedBookends == nil { bookends = moved }
+            markers.bookends = WordList.Bookends()
+        }
+        if !shown {
+            markers.superscriptText = nil
+            markers.subscriptText = nil
+        }
+    }
+
+    /// The custom markers' fate for a group with these occurrence-marker settings: shown before if
+    /// the style was Custom and the markers on, or (oldest settings, with no style saved) always.
+    static func legacyMarkersShown(savedStyle: OccurrenceMarker?, countMarkers: Bool) -> Bool {
+        switch savedStyle {
+        case nil: true
+        case .custom: countMarkers
+        default: false
+        }
     }
 
     static let plain = CountStyle()
@@ -199,26 +218,22 @@ struct PhraseMarking: Equatable, Codable {
     private var savedMarkerStyle: OccurrenceMarker?
     var markerStyle: OccurrenceMarker {
         get { savedMarkerStyle ?? .numbers }
-        set { savedMarkerStyle = newValue == .numbers && !hasCustomMarkers ? nil : newValue }
+        set { savedMarkerStyle = newValue == .numbers ? nil : newValue }
     }
 
-    private var hasCustomMarkers: Bool {
-        [styleTwice, styleThreeTimes, styleFourTimes].contains { $0.savedMarkers?.isActive == true }
-    }
-
-    var usesAutomaticMarkers: Bool { countMarkers && markerStyle != .custom }
-    var usesCustomMarkers: Bool { countMarkers && markerStyle == .custom }
+    /// Whether the occurrence markers (numbers or letters) are shown.
+    var usesAutomaticMarkers: Bool { countMarkers }
 
     mutating func migrateLegacyMarkers() {
-        // Custom annotations used to work independently of the occurrence switch.
-        if savedMarkerStyle == nil && hasCustomMarkers {
-            markerStyle = countMarkers ? .numbers : .custom
-            countMarkers = true
+        let shown = CountStyle.legacyMarkersShown(savedStyle: savedMarkerStyle, countMarkers: countMarkers)
+        styleTwice.migrateLegacyMarkers(shown: shown)
+        styleThreeTimes.migrateLegacyMarkers(shown: shown)
+        styleFourTimes.migrateLegacyMarkers(shown: shown)
+        // Custom took the numbers' place, so with it on, the numbers were hidden.
+        if savedMarkerStyle == .custom {
+            countMarkers = false
+            savedMarkerStyle = nil
         }
-        let custom = usesCustomMarkers
-        styleTwice.moveLegacyBookends(custom: custom)
-        styleThreeTimes.moveLegacyBookends(custom: custom)
-        styleFourTimes.moveLegacyBookends(custom: custom)
     }
     var showReferences = true, referencesOnlyForColored = true
 
@@ -273,7 +288,7 @@ struct MarkingStyle: Codable, Equatable, Identifiable {
             MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000002")!, name: "Easy reading (no references or dividers)", options: reading),
             MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000003")!, name: "Other verses at the end of each verse", options: endNotes),
             MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000004")!, name: "Highlighter", options: highlighter),
-            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000005")!, name: "Black and white with count numbers", options: print),
+            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000005")!, name: "Print (black and white, count numbers)", options: print),
         ]
     }()
 }
@@ -282,36 +297,65 @@ extension Options {
     /// These settings with the marking of `style` (everything a MarkingStyle covers) in place of their own.
     func withMarking(from style: Options) -> Options {
         var result = self
-        result.useColors = style.useColors
-        result.markWords = style.markWords
-        result.showWordReferences = style.showWordReferences
-        result.referencesOnlyForColoredWords = style.referencesOnlyForColoredWords
-        result.referencePlacement = style.referencePlacement
-        result.directions = style.directions
-        result.countMarkers = style.countMarkers
-        result.colorStyle = style.colorStyle
-        result.blue = style.blue; result.green = style.green; result.red = style.red
-        result.colorOnce = style.colorOnce; result.colorTwice = style.colorTwice; result.colorThreeTimes = style.colorThreeTimes
-        result.styleOnce = style.styleOnce; result.styleTwice = style.styleTwice; result.styleThreeTimes = style.styleThreeTimes
-        result.markerStyle = style.markerStyle
-        result.markerPosition = style.markerPosition
-        result.highlightOnce = style.highlightOnce; result.highlightTwice = style.highlightTwice; result.highlightThreeTimes = style.highlightThreeTimes
-        result.highlightOpacity = style.highlightOpacity
-        result.separateHighlightOpacities = style.separateHighlightOpacities
-        result.highlightOnceOpacity = style.highlightOnceOpacity
-        result.highlightTwiceOpacity = style.highlightTwiceOpacity
-        result.highlightThreeTimesOpacity = style.highlightThreeTimesOpacity
-        // Whether phrases are marked follows the comparison, so a style keeps how they look but not that switch.
-        let markPhrases = result.markPhrases
-        result.phraseMarking = style.phraseMarking
-        result.markPhrases = markPhrases
-        result.uniqueBeginning = style.uniqueBeginning
-        result.uniqueEnding = style.uniqueEnding
-        result.uniqueEndingMatchesBeginning = style.uniqueEndingMatchesBeginning
-        result.priorityOrder = style.priorityOrder
-        result.splitCountPriorities = style.splitCountPriorities
-        result.detailedPriorityOrder = style.detailedPriorityOrder
+        for group in Self.markingGroups { group.copy(&result, style) }
         return result
+    }
+
+    /// What a marking style covers, in groups a person would recognize, each copying its settings from a
+    /// style. A style is all of them; a changed marking is described by the groups that differ.
+    static let markingGroups: [(name: String, copy: @Sendable (inout Options, Options) -> Void)] = [
+        ("colors on or off", { $0.useColors = $1.useColors }),
+        ("word colors", { result, style in
+            result.markWords = style.markWords
+            result.colorStyle = style.colorStyle
+            result.blue = style.blue; result.green = style.green; result.red = style.red
+            result.colorOnce = style.colorOnce; result.colorTwice = style.colorTwice; result.colorThreeTimes = style.colorThreeTimes
+            result.highlightOnce = style.highlightOnce; result.highlightTwice = style.highlightTwice; result.highlightThreeTimes = style.highlightThreeTimes
+            result.highlightOpacity = style.highlightOpacity
+            result.separateHighlightOpacities = style.separateHighlightOpacities
+            result.highlightOnceOpacity = style.highlightOnceOpacity
+            result.highlightTwiceOpacity = style.highlightTwiceOpacity
+            result.highlightThreeTimesOpacity = style.highlightThreeTimesOpacity
+        }),
+        ("word styles", { result, style in
+            result.styleOnce = style.styleOnce; result.styleTwice = style.styleTwice; result.styleThreeTimes = style.styleThreeTimes
+        }),
+        ("occurrence markers", { result, style in
+            result.countMarkers = style.countMarkers
+            result.markerStyle = style.markerStyle
+            result.markerPosition = style.markerPosition
+        }),
+        ("cross-references", { result, style in
+            result.showWordReferences = style.showWordReferences
+            result.referencesOnlyForColoredWords = style.referencesOnlyForColoredWords
+            result.referencePlacement = style.referencePlacement
+            result.directions = style.directions
+        }),
+        ("shared phrases", { result, style in
+            // Whether phrases are marked follows the comparison, so a style keeps how they look but not that switch.
+            let markPhrases = result.markPhrases
+            result.phraseMarking = style.phraseMarking
+            result.markPhrases = markPhrases
+        }),
+        ("opening and closing words", { result, style in
+            result.uniqueBeginning = style.uniqueBeginning
+            result.uniqueEnding = style.uniqueEnding
+            result.uniqueEndingMatchesBeginning = style.uniqueEndingMatchesBeginning
+        }),
+        ("marking priority", { result, style in
+            result.priorityOrder = style.priorityOrder
+            result.splitCountPriorities = style.splitCountPriorities
+            result.detailedPriorityOrder = style.detailedPriorityOrder
+        }),
+    ]
+
+    /// The groups of marking settings (see `markingGroups`) that differ from `style`'s.
+    func markingDifferences(from style: Options) -> [String] {
+        Self.markingGroups.compactMap { group in
+            var copy = self
+            group.copy(&copy, style)
+            return copy == self ? nil : group.name
+        }
     }
 
     /// Whether these settings mark verses exactly as `style` does.

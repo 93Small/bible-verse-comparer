@@ -14,6 +14,15 @@ struct HelpView: View {
             "Choose Help → Take a Tour for a walkthrough. Enter references on the left, one per line. The preview updates automatically unless you switch off Compare Automatically, in which case press ⌘↩. Click a word to explore its occurrences or search the Bible. Click a marking key sample to adjust its settings.",
             "To see it work at once, choose an example from Verses → Examples. Edit → Undo puts your own list back.",
         ]),
+        Topic(title: "How to…", symbol: "checklist", paragraphs: [
+            "Print flash cards: click Memorize under Quick setup (top of the Export settings), then Export (⌘E). Print one card first to check your printer's duplex direction.",
+            "Make an Anki deck: click Anki deck under Quick setup, set the Deck name, then Export.",
+            "Print a black-and-white sheet: click Print under Quick setup. Counts show as small numbers and shared phrases in parentheses. Then File → Print (⌘P).",
+            "Make images for slides or social media: choose PNG or SVG in the toolbar's format menu. Pages are saved transparent; set Page design → Background to Image to put a picture behind the text.",
+            "Make a word index: choose Word index in the toolbar. Index entries (Export settings) switches between words and shared phrases.",
+            "Highlight your own words: on the Word Lists tab, switch on a built-in list or import a text file with one word or phrase per line.",
+            "Go back to a standard look: choose a style from the Style menu at the top of the Marking settings. A changed marking shows which style it started from.",
+        ]),
         Topic(title: "Writing verse lists", symbol: "list.bullet", paragraphs: [
             "Each line can hold one verse (John 3:16), a range (John 3:16–18), a range across chapters (John 3:36–4:2) or a whole chapter (Ps 23). Put several on one line with “;”. Bullets and numbering at the start of a line are ignored.",
             "Book names can be abbreviated (Jn, Rom, 1 Cor, II Kings, First John). Press Tab after part of a name to complete it; if several books fit, a list of them appears.",
@@ -50,14 +59,16 @@ struct HelpView: View {
             "Phrases follow the Same word setting: with Word forms, “he loved the world” and “he loveth the world” are one phrase; with Strong’s numbers (KJV), so are “faith and love” and “faith and charity”.",
             "Words and phrases can be marked at the same time. Where they want the same color or underline, Marking priority decides which shows.",
         ]),
-        Topic(title: "Marking styles and undo", symbol: "wand.and.stars", paragraphs: [
-            "In Lists, open a list’s ⋯ menu and choose Edit Words, Phrases & Markers. Turn on Bookend words and phrases to surround each match with parentheses or your own opening and closing characters. You can also add a superscript, a subscript, or both. Each marker follows a matching word or the last word of a matching phrase. Clear the fields to remove the markers.",
-            "In Marking, turn on Occurrence markers under Word frequency or Shared phrases. Choose Numbers, Letters or Custom separately for each. For numbers and letters, choose Superscript to raise the marker or Subscript to lower it. A means once, B twice, C three times and D four times.",
-            "With Custom selected, choose a frequency to set its superscript and subscript. Switching modes keeps your custom settings for later.",
-            "Each count under Word frequency and Shared phrases has a bookends button, (), after B I U. Click it to put text such as ( and ) around those words or phrases, or to change that text or turn the bookends off. Phrase bookends surround the whole phrase. Bookends show with any occurrence markers, or none.",
-            "The Style menu at the top of the Marking settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Black and white with count numbers for printing (it also puts shared phrases in parentheses).",
+        Topic(title: "Markers, styles and undo", symbol: "wand.and.stars", paragraphs: [
+            "In Marking, turn on Occurrence markers under Word frequency or Shared phrases to number each word or phrase by its count. Choose Numbers or Letters, raised or lowered. A means once, B twice, C three times and D four times.",
+            "Each count also has a markers button, (), after B I U: bookends such as ( and ) around those words or phrases, and your own superscript or subscript after them. Phrase bookends surround the whole phrase. They show with or without occurrence markers.",
+            "The Style menu at the top of the Marking settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Print (black and white, with count numbers, and shared phrases in parentheses). The Print button in Quick setup uses the same style. A changed marking shows which style it started from and what changed.",
             "Save Current Marking as a Style… keeps your own settings under a name, to use again from the same menu.",
             "Every settings change can be undone with Edit → Undo (⌘Z), including choosing a style and Reset All Settings.",
+        ]),
+        Topic(title: "Word lists", symbol: "list.bullet.rectangle", paragraphs: [
+            "The Word Lists tab highlights your own words and phrases, each list in its own color. Switch on a built-in list (Place Names, Names of People, Animals…), or import text files with one word or phrase per line.",
+            "Open a list’s ⋯ menu and choose Edit Words, Phrases & Markers. Turn on Bookend words and phrases to surround each match with parentheses or your own opening and closing characters. You can also add a superscript, a subscript, or both. Each marker follows a matching word or the last word of a matching phrase. Clear the fields to remove the markers.",
         ]),
         Topic(title: "Flash cards and the word index", symbol: "rectangle.on.rectangle.angled", paragraphs: [
             "Choose Flash cards at the top of the window to make cards: one per verse, or one per rare word or shared phrase. Make them as a PDF to print and cut, or as an Anki deck to study on a computer or phone. The Export settings choose what goes on each side.",

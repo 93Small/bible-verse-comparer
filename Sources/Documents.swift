@@ -563,7 +563,7 @@ struct Documents {
         case 3: options.styleThreeTimes
         default: .plain
         }
-        return style.displayed(custom: options.usesCustomMarkers)
+        return style.displayed
     }
     /// The style for a shared phrase used `count` times (two to four times).
     func phraseStyle(_ count: Int) -> CountStyle {
@@ -574,7 +574,7 @@ struct Documents {
         case 4: phrase.styleFourTimes
         default: .plain
         }
-        return style.displayed(custom: phrase.usesCustomMarkers)
+        return style.displayed
     }
 
     /// The color slot for a word used `count` times, or nil when it isn't colored (colors off, that

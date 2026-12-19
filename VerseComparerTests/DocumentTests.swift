@@ -313,7 +313,7 @@ struct DocumentTests {
         #expect(Options().withMarking(from: restored).phraseMarking.markerStyle == .letters)
     }
 
-    @Test func customFrequencyMarkersNestAndSurviveSaving() throws {
+    @Test func countMarkersNestAndSurviveSaving() throws {
         let comparison = Comparison([
             Verse(book: "Test", chapter: 1, number: 1, text: "Love is kind."),
             Verse(book: "Test", chapter: 1, number: 2, text: "Love is patient.")
@@ -331,13 +331,7 @@ struct DocumentTests {
         options.styleOnce.markers.subscriptText = "1"
         options.phraseMarking.styleTwice.bookends = .init(enabled: true, opening: "[", closing: "]")
         options.phraseMarking.styleTwice.markers.subscriptText = "P"
-        let legacy = try JSONEncoder().encode(options)
-        let migrated = try #require(Options.decodingWithDefaults(from: legacy))
-        #expect(migrated.usesCustomMarkers && migrated.phraseMarking.usesCustomMarkers)
-        options.countMarkers = true
-        options.markerStyle = .custom
-        options.phraseMarking.countMarkers = true
-        options.phraseMarking.markerStyle = .custom
+        // A count's markers show like bold does, without occurrence markers or colors.
         let saved = try PropertyListEncoder().encode(options)
         let restored = try PropertyListDecoder().decode(Options.self, from: saved)
         let docs = Documents(comparison: comparison, options: restored)
@@ -351,50 +345,60 @@ struct DocumentTests {
         #expect(html.contains("]<sub>P</sub>"))
         let json = try JSONEncoder().encode(options)
         let decoded = try #require(Options.decodingWithDefaults(from: json))
-        #expect(decoded.styleTwice.markers == options.styleTwice.markers)
-        #expect(decoded.phraseMarking.styleTwice.markers == options.phraseMarking.styleTwice.markers)
-        #expect(decoded.styleTwice.bookends == options.styleTwice.bookends)
-        #expect(decoded.phraseMarking.styleTwice.bookends == options.phraseMarking.styleTwice.bookends)
+        #expect(decoded.styleTwice == options.styleTwice && decoded.styleOnce == options.styleOnce)
+        #expect(decoded.phraseMarking.styleTwice == options.phraseMarking.styleTwice)
+        #expect(!decoded.countMarkers && !decoded.phraseMarking.countMarkers, "loading doesn't switch occurrence markers on")
 
+        // With occurrence markers too, the count's own come first.
+        options.countMarkers = true
         options.markerStyle = .letters
-        let mixed = Documents(comparison: comparison, options: options)
-        #expect(mixed.card(.words, index: 0).map(\.text).joined() == "(Love)B (is)B kindA", "bookends stay with letters")
-        #expect(mixed.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]P")
-        options.phraseMarking.markerStyle = .numbers
-        let numbered = Documents(comparison: comparison, options: options)
-        #expect(numbered.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]2")
-        options.markerStyle = .custom
+        options.phraseMarking.countMarkers = true
+        let both = Documents(comparison: comparison, options: options)
+        #expect(both.card(.words, index: 0).map(\.text).joined() == "(Love)WB (is)WB kind1A")
+        #expect(both.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]P2")
+
+        options.styleTwice = CountStyle()
+        options.styleOnce = CountStyle()
+        options.phraseMarking.styleTwice = CountStyle()
         options.countMarkers = false
         options.phraseMarking.countMarkers = false
-        let off = Documents(comparison: comparison, options: options)
-        #expect(off.verse(0).map(\.text).joined() == "[(Love) (is)] kind.", "bookends show with occurrence markers off")
-        options.styleTwice.bookends.enabled = false
-        options.phraseMarking.styleTwice.bookends.enabled = false
         #expect(Documents(comparison: comparison, options: options).verse(0).map(\.text).joined() == "Love is kind.")
-        let disabledData = try JSONEncoder().encode(options)
-        let disabled = try #require(Options.decodingWithDefaults(from: disabledData))
-        #expect(!disabled.countMarkers && !disabled.phraseMarking.countMarkers)
-        #expect(disabled.styleTwice.markers.superscriptText == "W")
     }
 
-    @Test func bookendsSavedAsCustomMarkersMoveToTheirCount() throws {
-        // Before bookends were a style of their own, they were one of the Custom occurrence markers.
+    @Test func customOccurrenceMarkersBecomeTheCountsOwn() throws {
+        // "Custom" used to be an occurrence-marker style: each count's bookends, superscript and subscript,
+        // shown in place of the numbers while it was chosen and the markers were on.
         var shown = Options()
         shown.countMarkers = true
         shown.markerStyle = .custom
         shown.styleTwice.markers.bookends = .init(enabled: true, opening: "{", closing: "}")
         shown.styleTwice.markers.superscriptText = "W"
+        // Phrases used letters, so their custom markers were hidden.
         shown.phraseMarking.countMarkers = true
         shown.phraseMarking.markerStyle = .letters
         shown.phraseMarking.styleThreeTimes.markers.bookends = .init(enabled: true, opening: "<", closing: ">")
+        shown.phraseMarking.styleThreeTimes.markers.subscriptText = "x"
         let migrated = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(shown)))
         #expect(migrated.styleTwice.bookends == .init(enabled: true, opening: "{", closing: "}"))
         #expect(migrated.styleTwice.markers.bookends == .init())
         #expect(migrated.styleTwice.markers.superscriptText == "W")
-        #expect(migrated.markerStyle == .custom)
-        // Phrase markers were letters, so those bookends weren't showing: kept, but off.
+        #expect(migrated.markerStyle == .numbers && !migrated.countMarkers, "Custom replaced the numbers, so they stay hidden")
         #expect(migrated.phraseMarking.styleThreeTimes.bookends == .init(enabled: false, opening: "<", closing: ">"))
-        #expect(migrated.phraseMarking.styleThreeTimes.markers.bookends == .init())
+        #expect(migrated.phraseMarking.styleThreeTimes.markers.subscriptText == nil)
+        #expect(migrated.phraseMarking.markerStyle == .letters && migrated.phraseMarking.countMarkers)
+
+        // Custom, but with the markers off: nothing was showing.
+        var hidden = Options()
+        hidden.markerStyle = .custom
+        hidden.styleOnce.markers.superscriptText = "A"
+        let off = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(hidden)))
+        #expect(off.styleOnce.markers.superscriptText == nil && off.markerStyle == .numbers && !off.countMarkers)
+
+        // The oldest settings had no style: their markers always showed, and still do.
+        var oldest = Options()
+        oldest.styleOnce.markers.superscriptText = "A"
+        let kept = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(oldest)))
+        #expect(kept.styleOnce.markers.superscriptText == "A" && !kept.countMarkers)
     }
 
     @Test func countMarkersFollowColoredWords() {

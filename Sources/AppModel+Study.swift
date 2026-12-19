@@ -52,6 +52,15 @@ extension AppModel {
         (MarkingStyle.builtIn + markingStyles).first { options.marksLike($0.options) }
     }
 
+    /// For a marking that matches no style: the nearest one (fewest groups of settings changed, built-in
+    /// styles first on a tie) and what's changed from it, such as ["occurrence markers"].
+    var nearestMarkingStyle: (style: MarkingStyle, changes: [String])? {
+        guard currentMarkingStyle == nil else { return nil }
+        return (MarkingStyle.builtIn + markingStyles)
+            .map { (style: $0, changes: options.markingDifferences(from: $0.options)) }
+            .min { $0.changes.count < $1.changes.count }
+    }
+
     /// Marks the verses as `style` does; Edit → Undo goes back.
     func applyMarkingStyle(_ style: MarkingStyle) {
         options = options.withMarking(from: style.options)
@@ -221,7 +230,7 @@ struct QuickSetup: Identifiable, Equatable {
                        content: .flashcards, format: .pdf, style: styles[0]),
             QuickSetup(name: "Anki deck", symbol: "rectangle.stack", detail: "The same flash cards as a deck for the Anki app.",
                        content: .flashcards, format: .anki, style: styles[0]),
-            QuickSetup(name: "Print", symbol: "printer", detail: "Black-and-white verses with count numbers instead of colors.",
+            QuickSetup(name: "Print", symbol: "printer", detail: "A PDF of the verses in the Print marking style: black and white, with count numbers instead of colors.",
                        content: .verses, format: .pdf, style: styles[4]),
         ]
     }()

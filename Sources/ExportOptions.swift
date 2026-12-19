@@ -55,26 +55,22 @@ struct Options: Equatable, Codable {
     private var savedMarkerStyle: OccurrenceMarker?
     var markerStyle: OccurrenceMarker {
         get { savedMarkerStyle ?? .numbers }
-        set { savedMarkerStyle = newValue == .numbers && !hasCustomMarkers ? nil : newValue }
+        set { savedMarkerStyle = newValue == .numbers ? nil : newValue }
     }
 
-    private var hasCustomMarkers: Bool {
-        [styleOnce, styleTwice, styleThreeTimes].contains { $0.savedMarkers?.isActive == true }
-    }
-
-    var usesAutomaticMarkers: Bool { countMarkers && markerStyle != .custom }
-    var usesCustomMarkers: Bool { countMarkers && markerStyle == .custom }
+    /// Whether the occurrence markers (numbers or letters) are shown.
+    var usesAutomaticMarkers: Bool { countMarkers }
 
     mutating func migrateLegacyMarkers() {
-        // Custom annotations used to work independently of the occurrence switch.
-        if savedMarkerStyle == nil && hasCustomMarkers {
-            markerStyle = countMarkers ? .numbers : .custom
-            countMarkers = true
+        let shown = CountStyle.legacyMarkersShown(savedStyle: savedMarkerStyle, countMarkers: countMarkers)
+        styleOnce.migrateLegacyMarkers(shown: shown)
+        styleTwice.migrateLegacyMarkers(shown: shown)
+        styleThreeTimes.migrateLegacyMarkers(shown: shown)
+        // Custom took the numbers' place, so with it on, the numbers were hidden.
+        if savedMarkerStyle == .custom {
+            countMarkers = false
+            savedMarkerStyle = nil
         }
-        let custom = usesCustomMarkers
-        styleOnce.moveLegacyBookends(custom: custom)
-        styleTwice.moveLegacyBookends(custom: custom)
-        styleThreeTimes.moveLegacyBookends(custom: custom)
         phraseMarking.migrateLegacyMarkers()
     }
     /// The master switch for every color (word and phrase counts, opening and closing words, word lists),
