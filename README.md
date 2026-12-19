@@ -2,9 +2,9 @@
 
 Find words and phrases that Bible passages have in common, then turn the results into flash cards or printable study sheets. The app runs offline on **Android 8.0 or newer**.
 
-## [Download Bible Verse Comparer for Android ↓](https://github.com/93Small/bible-verse-comparer/releases/download/android-v1.2.1/Bible-Verse-Comparer-Android.apk)
+## [Download Bible Verse Comparer for Android ↓](https://github.com/93Small/bible-verse-comparer/releases/download/android-v1.2.2/Bible-Verse-Comparer-Android.apk)
 
-**Version 1.2.1 · 13.2 MB · Android 8.0 or newer**
+**Version 1.2.2 · 13.2 MB · Android 8.0 or newer**
 
 Open the link on your Android device. When the download finishes, open `Bible-Verse-Comparer-Android.apk` and tap **Install**. Android may ask for permission to install apps from your browser. The APK includes all four Bible translations and the 2027 quiz lists.
 

@@ -1,12 +1,12 @@
 # Bible Verse Comparer for Android
 
-[Download the Android app (APK)](https://github.com/93Small/bible-verse-comparer/releases/download/android-v1.2.1/Bible-Verse-Comparer-Android.apk) · [Build an APK](#build-and-verification) · [Platform differences](#platform-differences)
+[Download the Android app (APK)](https://github.com/93Small/bible-verse-comparer/releases/download/android-v1.2.2/Bible-Verse-Comparer-Android.apk) · [Build an APK](#build-and-verification) · [Platform differences](#platform-differences)
 
 Bible Verse Comparer works offline on Android 8.0 and newer. The four bundled translations are KJV, ASV, YLT, and BSB. On phones, switch between **Verses**, **Preview**, and **Settings**. Wide windows show all three panes together.
 
 ## Install on your phone
 
-[Download version 1.2.1](https://github.com/93Small/bible-verse-comparer/releases/download/android-v1.2.1/Bible-Verse-Comparer-Android.apk), open the downloaded APK, and tap **Install**. Android may ask you to allow installations from your browser. The app works without a GitHub account or Android Studio.
+[Download version 1.2.2](https://github.com/93Small/bible-verse-comparer/releases/download/android-v1.2.2/Bible-Verse-Comparer-Android.apk), open the downloaded APK, and tap **Install**. Android may ask you to allow installations from your browser. The app works without a GitHub account or Android Studio.
 
 ## Choose your verses
 
@@ -65,6 +65,25 @@ The debug APK is at `android/app/build/outputs/apk/debug/app-debug.apk` relative
 | `./gradlew :app:assembleBenchmark` | Optimized APK signed with the local debug key for sideload testing |
 | `./gradlew :app:connectedDebugAndroidTest` | Export and interactive workflow tests on a dedicated emulator |
 | `./gradlew :app:bundleRelease` | Release bundle for signing with the publisher’s key |
+
+### Signing a release
+
+Published APKs must all be signed with the same release key, or Android refuses the update. Create the key once and keep it out of the repository:
+
+```sh
+keytool -genkeypair -v -keystore ~/keys/verse-comparer-release.jks -alias verse-comparer -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Back up the `.jks` file and its password somewhere safe. If the key is lost, no later version can update installed copies. Then add these lines to `~/.gradle/gradle.properties`:
+
+```properties
+releaseStoreFile=/Users/you/keys/verse-comparer-release.jks
+releaseStorePassword=…
+releaseKeyAlias=verse-comparer
+releaseKeyPassword=…
+```
+
+`./gradlew :app:assembleRelease` then writes the signed APK to `android/app/build/outputs/apk/release/app-release.apk`. Without those properties the release build is left unsigned.
 
 The [core module](core/) handles reference parsing, comparison, search, study files, and page layout. Its `prepareBooks` task checks the packaged verse data against the original JSON and builds four offline search indexes. The [app module](app/) handles the Compose interface, file access, PDF and image drawing, printing, and Anki packaging. The study compatibility tests use a `swift-study.vstudy` fixture encoded with the Swift app’s Codable declarations.
 

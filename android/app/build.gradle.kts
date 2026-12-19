@@ -14,13 +14,26 @@ android {
         applicationId = "org.versecomparer.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.2.1"
+        versionCode = 4
+        versionName = "1.2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // The release key stays outside the repository. Put these four values in ~/.gradle/gradle.properties
+    // (or pass them with -P): releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword.
+    val releaseStore = providers.gradleProperty("releaseStoreFile").orNull
+    signingConfigs {
+        if (releaseStore != null) create("release") {
+            storeFile = file(releaseStore)
+            storePassword = providers.gradleProperty("releaseStorePassword").get()
+            keyAlias = providers.gradleProperty("releaseKeyAlias").get()
+            keyPassword = providers.gradleProperty("releaseKeyPassword").get()
+        }
     }
 
     buildTypes {
         release {
+            if (releaseStore != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
