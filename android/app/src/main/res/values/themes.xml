@@ -1,0 +1,4 @@
+<resources>
+    <!-- The window behind Compose, shown while the app starts. -->
+    <style name="Theme.VerseComparer" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

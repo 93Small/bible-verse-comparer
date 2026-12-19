@@ -1,0 +1,164 @@
+[
+  {
+    "verses": [
+      {
+        "text": "For God loved the world."
+      },
+      {
+        "text": "For God sent his Son."
+      },
+      {
+        "text": "Herein is love."
+      }
+    ],
+    "prefixes": [
+      3,
+      3,
+      1
+    ],
+    "suffixes": [
+      1,
+      1,
+      1
+    ],
+    "counts": {
+      "for": 2,
+      "god": 2,
+      "loved": 1,
+      "the": 1,
+      "world": 1,
+      "sent": 1,
+      "his": 1,
+      "son": 1,
+      "herein": 1,
+      "is": 1,
+      "love": 1
+    }
+  },
+  {
+    "verses": [
+      {
+        "text": "The same words."
+      },
+      {
+        "text": "The same words."
+      }
+    ],
+    "prefixes": [
+      3,
+      3
+    ],
+    "suffixes": [
+      3,
+      3
+    ],
+    "counts": {
+      "the": 2,
+      "same": 2,
+      "words": 2
+    }
+  },
+  {
+    "verses": [
+      {
+        "text": "One"
+      },
+      {
+        "text": "One two"
+      }
+    ],
+    "prefixes": [
+      1,
+      2
+    ],
+    "suffixes": [
+      1,
+      1
+    ],
+    "counts": {
+      "one": 2,
+      "two": 1
+    }
+  },
+  {
+    "verses": [
+      {
+        "text": "John’s words, are true."
+      },
+      {
+        "text": "John's words remain."
+      },
+      {
+        "text": "True words!"
+      }
+    ],
+    "prefixes": [
+      3,
+      3,
+      1
+    ],
+    "suffixes": [
+      1,
+      1,
+      1
+    ],
+    "counts": {
+      "john's": 2,
+      "words": 3,
+      "are": 1,
+      "true": 2,
+      "remain": 1
+    }
+  },
+  {
+    "verses": [
+      {
+        "text": "Blue green red black black."
+      },
+      {
+        "text": "Green red black."
+      },
+      {
+        "text": "Red black."
+      }
+    ],
+    "prefixes": [
+      1,
+      1,
+      1
+    ],
+    "suffixes": [
+      2,
+      3,
+      2
+    ],
+    "counts": {
+      "blue": 1,
+      "green": 2,
+      "red": 3,
+      "black": 4
+    }
+  },
+  {
+    "verses": [
+      {
+        "text": ""
+      },
+      {
+        "text": "A word."
+      }
+    ],
+    "prefixes": [
+      0,
+      1
+    ],
+    "suffixes": [
+      0,
+      1
+    ],
+    "counts": {
+      "a": 1,
+      "word": 1
+    }
+  }
+]

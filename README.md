@@ -1,4 +1,12 @@
-# Bible Verse Comparer — native Swift macOS edition
+# Bible Verse Comparer
+
+## Android
+
+The [Android app](android/README.md) runs offline on Android 8.0 or newer. Open the **android** folder in Android Studio and keep **Resources** alongside it. See the [build guide](android/README.md#build-and-verification) for APK and test commands.
+
+On **Verses**, tap **Lists** to find the 2027 Bible Quizzing lists for Beginner, Junior, Intermediate and Experienced. The app uses the same four bundled translations as the Mac edition.
+
+## macOS
 
 A Mac app that compares Bible verses (the King James Version, American Standard Version, Young's Literal Translation and Berean Standard Bible are built in): it marks the words and phrases the verses share and what sets each verse apart, and exports them as HTML, PDF or RTF, flash cards (PDF or an Anki deck), a word index, or PNG and SVG images. It works entirely offline. It needs macOS 14 or later, on Apple Silicon or Intel Macs. Importing its Anki decks into Anki itself hasn't been verified.
 
