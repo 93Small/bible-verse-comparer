@@ -55,7 +55,7 @@ struct HelpView: View {
             "In Marking, turn on Occurrence markers under Word frequency or Shared phrases. Choose Numbers, Letters or Custom separately for each. For numbers and letters, choose Superscript to raise the marker or Subscript to lower it. A means once, B twice, C three times and D four times.",
             "With Custom selected, choose a frequency to set its superscript and subscript. Switching modes keeps your custom settings for later.",
             "Each count under Word frequency and Shared phrases has a bookends button, (), after B I U. Click it to put text such as ( and ) around those words or phrases, or to change that text or turn the bookends off. Phrase bookends surround the whole phrase. Bookends show with any occurrence markers, or none.",
-            "The Style menu at the top of the Marking settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Black and white with count numbers for printing.",
+            "The Style menu at the top of the Marking settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Black and white with count numbers for printing (it also puts shared phrases in parentheses).",
             "Save Current Marking as a Style… keeps your own settings under a name, to use again from the same menu.",
             "Every settings change can be undone with Edit → Undo (⌘Z), including choosing a style and Reset All Settings.",
         ]),

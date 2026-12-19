@@ -1126,6 +1126,10 @@ struct MarkingStyleTests {
         let print = MarkingStyle.builtIn.first { $0.name.hasPrefix("Black and white") }!
         model.applyMarkingStyle(print)
         #expect(!model.options.useColors && model.options.countMarkers)
+        let phrases = model.options.phraseMarking
+        #expect([phrases.styleTwice, phrases.styleThreeTimes, phrases.styleFourTimes].allSatisfy { $0.bookends.enabled },
+                "shared phrases are bookended, so they stand out without color")
+        #expect(!model.options.styleTwice.bookends.enabled, "words aren't")
         #expect(model.options.pdfSize == 17, "output settings aren't part of a style")
         #expect(model.currentMarkingStyle?.id == print.id)
         model.options.countMarkers = false

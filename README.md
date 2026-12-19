@@ -53,7 +53,7 @@ To time the heavy work (loading, search, comparing, indexes, Related Verses and 
 - **Print** (File → Print…, ⌘P) whatever is shown, laid out as its PDF; the print dialog's PDF menu also saves it.
 - **Click a word** in the preview to see how many times the list uses it and the verses it's in (each one a link), with **Find in Preview** to step through it.
 - **Undo and redo settings** (Edit → Undo, ⌘Z), including Reset All Settings; a slider drag is one step.
-- **Marking styles**: a Style menu at the top of the Marking tab switches the whole marking at once (Standard, Easy reading, Other verses at the end of each verse, Highlighter, Black and white with count numbers), and saves your own.
+- **Marking styles**: a Style menu at the top of the Marking tab switches the whole marking at once (Standard, Easy reading, Other verses at the end of each verse, Highlighter, Black and white with count numbers, which also puts shared phrases in parentheses), and saves your own.
 - **Other verses at the end of each verse**: the ⋯ button next to "List other verses" can gather a verse's cross-references after it, labeled with their word or phrase, so the verse reads without interruption.
 - **Title page (or title card) with a key**: an optional first page with your title, the verses covered and a key to every color, underline and reference; flash cards get a title card with the key on its back (PDF and Anki).
 - **Help** (Help → Bible Verse Comparer Help, ⌘?) and **example lists** (Verses → Examples, and in the empty preview).
