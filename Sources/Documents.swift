@@ -736,7 +736,10 @@ struct Documents {
             let wordMarker = wordCounted && options.usesAutomaticMarkers ? self.wordMarker(wordCount) : nil
             let phraseMarker = phraseCounted && endsRun && phrase.usesAutomaticMarkers ? mark.map { self.phraseMarker($0.count) } : nil
             let wordItem = PriorityItem.word(wordCount), phraseItem = mark.flatMap { PriorityItem.phrase($0.count) }
-            if let shown = choose(wordMarker, phraseMarker, wordItem, phraseItem) { result.append(shown) }
+            // A word's marker follows the word (and its bookends); a phrase's follows the phrase's closing
+            // bookend, further down, so it sits just outside the bookends rather than inside them.
+            let shown = choose(wordMarker.map { (run: $0, phrase: false) }, phraseMarker.map { (run: $0, phrase: true) }, wordItem, phraseItem)
+            if let shown, !shown.phrase { result.append(shown.run) }
 
             // Adjacent single-word matches each get a marker. A listed phrase gets just one.
             if let list = listed.lists[i], options.wordLists[list].hasMarkers {
@@ -747,6 +750,7 @@ struct Documents {
             if phraseCounted, endsRun, let mark {
                 phraseStyle(mark.count).savedMarkers?.appendEnding(to: &result)
             }
+            if let shown, shown.phrase { result.append(shown.run) }
 
             // Counts that would be colored only lack a color here when it's switched off.
             let wordReferences = wordCounted && options.showWordReferences && (2...3).contains(wordCount)
