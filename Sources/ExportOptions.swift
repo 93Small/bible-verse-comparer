@@ -71,6 +71,10 @@ struct Options: Equatable, Codable {
             markerStyle = countMarkers ? .numbers : .custom
             countMarkers = true
         }
+        let custom = usesCustomMarkers
+        styleOnce.moveLegacyBookends(custom: custom)
+        styleTwice.moveLegacyBookends(custom: custom)
+        styleThreeTimes.moveLegacyBookends(custom: custom)
         phraseMarking.migrateLegacyMarkers()
     }
     /// The master switch for every color (word and phrase counts, opening and closing words, word lists),

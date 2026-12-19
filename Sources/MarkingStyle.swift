@@ -138,11 +138,32 @@ struct CountStyle: Equatable, Codable, Sendable {
         set { savedMarkers = newValue == CustomMarkers() ? nil : newValue }
     }
 
+    /// Text before and after each word or phrase of this count, like "(" and ")". A style of its own, like
+    /// bold, so it shows whatever the occurrence markers are. Older studies have none.
+    private var savedBookends: WordList.Bookends? = nil
+    var bookends: WordList.Bookends {
+        get { savedBookends ?? WordList.Bookends() }
+        set { savedBookends = newValue == WordList.Bookends() ? nil : newValue }
+    }
+
+    /// The style as drawn: its bookends always, and its custom superscript and subscript only while the
+    /// occurrence markers are Custom (otherwise they're kept for later).
     func displayed(custom: Bool) -> CountStyle {
-        guard !custom, savedMarkers != nil else { return self }
         var style = self
-        style.savedMarkers = nil
+        var shown = custom ? markers : CustomMarkers()
+        shown.bookends = bookends
+        style.markers = shown
         return style
+    }
+
+    /// Bookends used to be one of the custom occurrence markers. They move to the style, on only if they
+    /// were showing (`custom`), so nothing appears that wasn't shown before.
+    mutating func moveLegacyBookends(custom: Bool) {
+        guard markers.bookends != WordList.Bookends() else { return }
+        var moved = markers.bookends
+        moved.enabled = moved.enabled && custom
+        if savedBookends == nil { bookends = moved }
+        markers.bookends = WordList.Bookends()
     }
 
     static let plain = CountStyle()
@@ -194,6 +215,10 @@ struct PhraseMarking: Equatable, Codable {
             markerStyle = countMarkers ? .numbers : .custom
             countMarkers = true
         }
+        let custom = usesCustomMarkers
+        styleTwice.moveLegacyBookends(custom: custom)
+        styleThreeTimes.moveLegacyBookends(custom: custom)
+        styleFourTimes.moveLegacyBookends(custom: custom)
     }
     var showReferences = true, referencesOnlyForColored = true
 

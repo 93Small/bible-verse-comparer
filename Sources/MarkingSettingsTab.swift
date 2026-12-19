@@ -18,7 +18,7 @@ private struct FrequencyMarkerButton: View {
         .popover(isPresented: $editing) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("\(counted.capitalized) \(title.lowercased())").font(.headline)
-                CustomMarkerEditor(markers: $markers)
+                CustomMarkerEditor(markers: $markers, showsBookends: false)
                 HStack {
                     Button("Clear") { markers = CustomMarkers() }
                     Spacer()
@@ -325,8 +325,11 @@ extension SettingsInspector {
             if colorsOn {
                 colorControls(row.title, isOn: row.isOn, color: highlight ? row.highlight : row.text, counted: counted)
             }
-            if styles {
-                styleButtons(row.title, style: row.style, counted: counted)
+            HStack(spacing: 4) {
+                if styles {
+                    styleButtons(row.title, style: row.style, counted: counted)
+                }
+                BookendsButton(described: "\(counted) \(row.title.lowercased())", bookends: row.style.bookends)
             }
         }
         if colorsOn && separateOpacity {

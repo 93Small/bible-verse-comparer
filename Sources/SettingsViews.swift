@@ -485,6 +485,8 @@ struct WordListsSection: View {
 
 struct CustomMarkerEditor: View {
     @Binding var markers: CustomMarkers
+    /// Word lists set their bookends here; word and phrase counts have a bookends button in their row instead.
+    var showsBookends = true
 
     private func marker(_ key: WritableKeyPath<CustomMarkers, String?>) -> Binding<String> {
         Binding(get: { markers[keyPath: key] ?? "" }, set: { markers[keyPath: key] = $0.isEmpty ? nil : $0 })
@@ -505,8 +507,10 @@ struct CustomMarkerEditor: View {
                 }
             }
             .frame(width: 280)
-            Toggle("Bookend words and phrases", isOn: $markers.bookends.enabled)
-            if markers.bookends.enabled {
+            if showsBookends {
+                Toggle("Bookend words and phrases", isOn: $markers.bookends.enabled)
+            }
+            if showsBookends && markers.bookends.enabled {
                 HStack {
                     TextField("Opening", text: $markers.bookends.opening)
                         .accessibilityLabel("Opening bookend")
@@ -516,7 +520,8 @@ struct CustomMarkerEditor: View {
                 }
                 .frame(width: 280)
             }
-            Text("Bookends surround each match. Superscripts and subscripts follow it, even with colors off.")
+            Text(showsBookends ? "Bookends surround each match. Superscripts and subscripts follow it, even with colors off."
+                               : "Superscripts and subscripts follow each match, even with colors off.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 280, alignment: .leading)
@@ -762,4 +767,54 @@ struct PDFFontPicker: View {
     }
 }
 
+/// A count's bookends, as one small button showing the bookend text (highlighted while on). Clicking it
+/// turns them on, if they're off, and opens the editor, whose switch turns them off again.
+struct BookendsButton: View {
+    /// For help and VoiceOver, such as "words used twice".
+    let described: String
+    @Binding var bookends: WordList.Bookends
+    @State private var editing = false
 
+    var body: some View {
+        Toggle(isOn: Binding(get: { bookends.enabled }, set: { _ in
+            bookends.enabled = true
+            editing = true
+        })) {
+            Text(label).monospaced().lineLimit(1)
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .fixedSize()
+        .help(bookends.enabled ? "Change the bookends around the \(described)" : "Put bookends, like ( and ), around the \(described)")
+        .accessibilityLabel("Bookends for the \(described)")
+        .accessibilityValue(bookends.enabled ? "On" : "Off")
+        .popover(isPresented: $editing) {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Bookend the \(described)", isOn: $bookends.enabled)
+                    .font(.headline)
+                HStack {
+                    TextField("Opening", text: $bookends.opening)
+                        .accessibilityLabel("Opening bookend")
+                    Text("match")
+                    TextField("Closing", text: $bookends.closing)
+                        .accessibilityLabel("Closing bookend")
+                }
+                .disabled(!bookends.enabled)
+                Text("They surround each match, even with colors off.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button("Done") { editing = false }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .frame(width: 260)
+            .padding()
+        }
+    }
+
+    /// The bookends as they'll look, shortened so the row stays narrow.
+    private var label: String {
+        let opening = String(bookends.opening.prefix(2)), closing = String(bookends.closing.prefix(2))
+        return opening.isEmpty && closing.isEmpty ? "()" : opening + closing
+    }
+}
