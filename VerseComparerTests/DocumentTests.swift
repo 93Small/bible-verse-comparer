@@ -485,8 +485,33 @@ struct AnkiTests {
         let many = Comparison(Array(repeating: verses, count: 96).flatMap { $0 }.enumerated().map { i, v in
             Verse(book: "Test", chapter: 1, number: i + 1, text: v.text)
         })
-        let deck = try Anki.package(Documents(comparison: many, options: Options()), deckName: "288 verse test")
+        let documents = Documents(comparison: many, options: Options())
+        let deck = try Anki.package(documents, deckName: "288 verse test")
         #expect(!deck.isEmpty)
+        let guids = Set(documents.flashcards.map { Anki.guid(deckName: "288 verse test", key: Anki.noteKey(documents, $0)) })
+        #expect(guids.count == 288, "every card is its own note")
+    }
+
+    /// Re-exporting after changing how references are displayed must update the same notes, not add new ones.
+    @Test func noteIDsIgnoreReferenceDisplay() {
+        let verses = bundledBible.select("Psalms 23:1-3").verses
+        var shortNames = Options()
+        shortNames.singularPsalm = false
+        shortNames.bookNameDisplay = .shortest
+        let plain = Documents(comparison: Comparison(verses), options: Options())
+        let short = Documents(comparison: Comparison(verses), options: shortNames)
+        #expect(plain.reference(0) != short.reference(0), "the displayed references differ")
+        #expect(plain.flashcards.count == 3)
+        #expect(plain.flashcards.map { Anki.noteKey(plain, $0) } == short.flashcards.map { Anki.noteKey(short, $0) })
+    }
+
+    /// Two decks sharing a verse each get their own notes and title card, so importing one never empties
+    /// the other or overwrites its cards.
+    @Test func noteIDsArePerDeck() {
+        #expect(Anki.guid(deckName: "Grace", key: "John 3:16") != Anki.guid(deckName: "Faith", key: "John 3:16"))
+        #expect(Anki.guid(deckName: "Grace", key: "title card") != Anki.guid(deckName: "Faith", key: "title card"))
+        #expect(Anki.guid(deckName: "Grace", key: "John 3:16") == Anki.guid(deckName: "Grace", key: "John 3:16"))
+        #expect(Anki.guid(deckName: "Grace", key: "John 3:16").count == 20)
     }
 }
 
