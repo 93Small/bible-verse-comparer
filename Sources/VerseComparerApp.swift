@@ -2,10 +2,18 @@ import SwiftUI
 import AppKit
 
 @main struct VerseComparerApp: App {
+    /// Whether the app was launched by xcodebuild or Xcode to host the test suite.
+    private static let hostingTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        || ProcessInfo.processInfo.environment["XCTestSessionIdentifier"] != nil
+
     var body: some Scene {
         // One window: each window would hold its own copy of the settings, all saved to the same place,
         // so a second window could silently undo changes made in the first.
-        Window("Bible Verse Comparer", id: "main") { ContentView() }
+        Window("Bible Verse Comparer", id: "main") {
+            // The tests run hosted in the app and don't use its window, so it stays empty for them.
+            // That keeps a test run from depending on the screen it runs on (CI runners have small ones).
+            if Self.hostingTests { EmptyView() } else { ContentView() }
+        }
             .defaultSize(width: 1200, height: 800)
             .commands {
                 AppMenuCommands()
