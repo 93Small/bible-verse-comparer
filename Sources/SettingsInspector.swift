@@ -35,15 +35,16 @@ struct SettingsInspector: View {
         case .output:
             if model.content != .flashcards { hidden.append(.init(name: "Flash cards", detail: "Available when Contents is Flash cards.", destination: .flashcards)) }
             if !model.format.isPaged { hidden.append(.init(name: "Page design", detail: "Available for PDF, PNG and SVG output.", destination: .pageDesign)) }
-        case .marking:
+        case .compare:
             if !verses {
                 hidden.append(.init(name: "Unique verse sections", detail: "Available for Verses and Flash cards.", destination: .uniqueWords))
+            }
+        case .style:
+            if !verses {
                 hidden.append(.init(name: "Marking priority", detail: "Available for Verses and Flash cards.", destination: .priorities))
             } else if !showsAdvanced {
                 hidden.append(.init(name: "Marking priority", detail: "An advanced setting.", destination: .priorities))
             }
-        case .lists:
-            break
         }
         return hidden
     }
@@ -68,16 +69,14 @@ struct SettingsInspector: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             switch tab {
+                            case .compare: compareTab
+                            case .style: styleTab
                             case .output: outputTab
-                            case .marking: markingTab
-                            case .lists: listsTab
                             }
-                            if tab != .lists {
-                                Divider()
-                                advancedToggle
-                            }
+                            Divider()
+                            advancedToggle
                             if !hiddenSections.isEmpty {
-                                if tab != .lists || verses { Divider() }
+                                Divider()
                                 HiddenSettingsView(settings: hiddenSections, reveal: reveal)
                             }
                         } else {
@@ -111,17 +110,24 @@ struct SettingsInspector: View {
         destination == .sameWord && !verses ? .format : destination
     }
 
-    /// The switch for the fine controls, at the end of the Output and Marking tabs.
+    /// The switch for the fine controls, at the end of each tab.
     var advancedToggle: some View {
         VStack(alignment: .leading, spacing: 3) {
             Toggle("Show advanced settings", isOn: $showsAdvanced.animation(.easeInOut(duration: 0.15)))
                 .toggleStyle(.switch)
                 .controlSize(.small)
-            Text(tab == .marking
-                 ? "B I U per count, opacities, cross-reference options, priority."
-                 : "Bold numbers, book name styles, page breaks, text outline.")
+            Text(advancedSummary)
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// What Show advanced settings adds on the current tab.
+    private var advancedSummary: String {
+        switch tab {
+        case .compare: "Cross-reference options."
+        case .style: "B I U per count, opacities, priority."
+        case .output: "Bold numbers, book name styles, page breaks, text outline."
         }
     }
 
@@ -140,11 +146,13 @@ struct SettingsInspector: View {
         case .verseLabels: tab = .output; verseLabelsOpen = true
         case .flashcards: model.content = .flashcards; tab = .output; flashcardsOpen = true
         case .pageDesign: model.format = .pdf; tab = .output; pageDesignOpen = true
-        case .markingStyles, .useColors, .sameWord, .rareWords, .phrases: tab = .marking
-        case .uniqueWords: if !verses { model.content = .verses }; tab = .marking
-        case .priorities: model.content = .verses; tab = .marking; prioritiesOpen = true
-        case .wordLists: tab = .lists; wordListsOpen = true
-        case .listUses: tab = .lists; listUsesOpen = true
+        case .markingStyles, .useColors, .sameWord, .wordLook, .phraseLook, .listLook: tab = .style
+        case .uniqueLook: if !verses { model.content = .verses }; tab = .style
+        case .rareWords, .phrases: tab = .compare
+        case .uniqueWords: if !verses { model.content = .verses }; tab = .compare
+        case .priorities: model.content = .verses; tab = .style; prioritiesOpen = true
+        case .wordLists: tab = .compare; wordListsOpen = true
+        case .listUses: tab = .compare; listUsesOpen = true
         }
         scrollTarget = destination
         highlighted = destination
@@ -153,23 +161,12 @@ struct SettingsInspector: View {
             if highlighted == destination { withAnimation(.easeOut(duration: 0.4)) { highlighted = nil } }
         }
     }
-
-    /// Custom word lists: managed and highlighted here, and chosen here for the word index and flash cards.
-    @ViewBuilder var listsTab: some View {
-        SettingsSection("Word lists", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
-            .settingsAnchor(.wordLists, highlighted: highlighted)
-        if !model.options.wordLists.isEmpty {
-            Divider()
-            SettingsSection("Used in", isExpanded: $listUsesOpen) { WordListUsesSection(model: model) }
-                .settingsAnchor(.listUses, highlighted: highlighted)
-        }
-    }
 }
 
 /// A place in the settings that search results and "hidden settings" lead to.
 enum SettingsDestination: Hashable {
     case format, verseLabels, flashcards, pageDesign, markingStyles, useColors, sameWord, rareWords, phrases,
-         uniqueWords, priorities, wordLists, listUses
+         uniqueWords, priorities, wordLists, listUses, wordLook, phraseLook, uniqueLook, listLook
 
     /// The section's name, as its title reads.
     var section: String {
@@ -187,14 +184,18 @@ enum SettingsDestination: Hashable {
         case .priorities: "Marking priority"
         case .wordLists: "Word lists"
         case .listUses: "Used in"
+        case .wordLook: "Word frequency"
+        case .phraseLook: "Shared phrases"
+        case .uniqueLook: "Unique verse sections"
+        case .listLook: "Word lists"
         }
     }
 
     var tab: SettingsTab {
         switch self {
         case .format, .verseLabels, .flashcards, .pageDesign: .output
-        case .markingStyles, .useColors, .sameWord, .rareWords, .phrases, .uniqueWords, .priorities: .marking
-        case .wordLists, .listUses: .lists
+        case .markingStyles, .useColors, .sameWord, .priorities, .wordLook, .phraseLook, .uniqueLook, .listLook: .style
+        case .rareWords, .phrases, .uniqueWords, .wordLists, .listUses: .compare
         }
     }
 }
@@ -325,12 +326,7 @@ enum SettingsIndex {
         ])
         + entries(.rareWords, [
             ("Word frequency", "rare words once twice three times count mark"),
-            ("Word colors", "color colour text background highlight once twice three"),
-            ("Bold, italic and underline", "bold italic underline double style"),
-            ("Highlight opacity", "opacity transparency highlight strength background"),
-            ("Set each highlight's opacity separately", "opacity highlight separate"),
-            ("Word markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
-            ("Occurrence markers", "count numbers letters superscript subscript position color-blind colour blind black and white key"),
+            ("Mark words used once, twice, 3 times", "which counts once twice three times mark unmarked plain"),
             ("Show cross-references", "cross references other verses links brackets"),
             ("Cross-reference placement", "cross references end of verse after each word placement"),
             ("Show earlier (<) or later (>) direction", "cross references direction arrows"),
@@ -338,17 +334,33 @@ enum SettingsIndex {
         ])
         + entries(.phrases, [
             ("Shared phrases", "phrases repeated longest runs highlight mark"),
+            ("Mark phrases used twice, 3 times, 4 times", "which counts twice three four times mark unmarked plain"),
+            ("Phrase cross-references", "cross references other verses"),
+        ])
+        + entries(.markingStyles, [
             ("Shortest shared phrase", "phrase length minimum words"),
+        ])
+        + entries(.wordLook, [
+            ("Word colors", "color colour text background highlight once twice three"),
+            ("Bold, italic and underline", "bold italic underline double style"),
+            ("Highlight opacity", "opacity transparency highlight strength background"),
+            ("Set each highlight's opacity separately", "opacity highlight separate"),
+            ("Word markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
+            ("Occurrence markers", "count numbers letters superscript subscript position color-blind colour blind black and white key"),
+        ])
+        + entries(.phraseLook, [
             ("Phrase colors", "color colour highlight background twice three four times"),
             ("Phrase bold, italic and underline", "bold italic underline thick style"),
             ("Phrase highlight opacity", "opacity transparency highlight"),
             ("Phrase markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
             ("Phrase occurrence markers", "count numbers letters superscript subscript position"),
-            ("Phrase cross-references", "cross references other verses"),
         ])
         + entries(.uniqueWords, [
-            ("Opening words", "unique beginnings start underline divider slash"),
-            ("Closing words", "unique endings end underline divider slash"),
+            ("Opening words", "unique beginnings start"),
+            ("Closing words", "unique endings end"),
+        ])
+        + entries(.uniqueLook, [
+            ("Opening and closing words' look", "unique beginnings endings color underline bold italic style"),
             ("Same style as opening words", "unique endings match beginnings"),
             ("Divider", "marker slash bar separator / |"),
         ])
@@ -362,9 +374,16 @@ enum SettingsIndex {
             ("Import Lists", "import text file list"),
             ("New List", "create add list"),
             ("Restore Built-in Lists", "built in place names nouns proper verbs people things"),
-            ("List color", "color colour highlight share same color"),
-            ("Word list: highlight or color the text", "color colour text background highlight word lists style"),
+            ("Share a list's color", "color colour share same color"),
+            ("Word list cross-references", "word lists references other verses [ref]"),
+            ("Match word forms", "word lists stems forms love loved"),
             ("Edit Words and Phrases", "edit list words phrases"),
+        ])
+        + entries(.listLook, [
+            ("List color", "word lists color colour highlight checkbox off"),
+            ("Word list: highlight or color the text", "color colour text background highlight word lists style"),
+            ("Word list bold, italic and underline", "word lists bold italic underline dotted style"),
+            ("Word list markers and occurrence numbers", "word lists bookends superscript subscript numbers ¹²³ counts"),
         ])
         + entries(.listUses, [
             ("Word list for the word index", "word index concordance list used in"),

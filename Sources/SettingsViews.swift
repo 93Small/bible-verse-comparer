@@ -118,34 +118,66 @@ extension AppModel {
     }
 }
 
-/// The settings inspector's tabs.
+/// The settings inspector's tabs: what's compared and marked, how it's matched and looks, and the output.
 enum SettingsTab: String, CaseIterable, Identifiable {
-    // The raw values are saved (the last tab shown), so the Output tab keeps its old name there.
-    case output = "Export", marking = "Marking", lists = "Word Lists"
+    // The raw values are saved (the last tab shown): Style keeps the Marking tab's and Output the Export
+    // tab's, so someone who was on one of those comes back to it.
+    case compare = "Compare", style = "Marking", output = "Export"
     var id: Self { self }
 
     var displayName: LocalizedStringResource {
         switch self {
+        case .compare: "Compare"
+        case .style: "Style"
         case .output: "Output"
-        case .marking: "Marking"
-        case .lists: "Word Lists"
         }
     }
 
     var settingsMenuLabel: LocalizedStringResource {
         switch self {
+        case .compare: "Compare Settings"
+        case .style: "Style Settings"
         case .output: "Output Settings"
-        case .marking: "Marking Settings"
-        case .lists: "Word List Settings"
         }
     }
 
     var systemImage: String {
         switch self {
+        case .compare: "text.magnifyingglass"
+        case .style: "paintbrush"
         case .output: "doc.text"
-        case .marking: "highlighter"
-        case .lists: "list.bullet.rectangle"
         }
+    }
+}
+
+/// A kind of marking's look on the Style tab: its title and controls while it's marked, and a note
+/// pointing to the Compare tab while it isn't.
+struct LookSection<Content: View>: View {
+    let title: String
+    var symbol: String?
+    let isOn: Bool
+    @ViewBuilder let content: Content
+
+    init(_ title: String, symbol: String? = nil, isOn: Bool, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.symbol = symbol
+        self.isOn = isOn
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SectionTitle(title: title, symbol: symbol)
+            if isOn {
+                content.padding(.leading, 24).padding(.top, 2)
+            } else {
+                Text("Off. Turn it on on the Compare tab.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.leading, 24)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .settingsCard()
     }
 }
 
@@ -289,7 +321,7 @@ struct FlashcardSettingsView: View {
         }
     }
 
-    /// Which word lists a Word lists side makes cards for, chosen on the Word Lists tab.
+    /// Which word lists a Word lists side makes cards for, chosen on the Compare tab.
     private var wordListControls: some View {
         let names = model.options.cardListIndices.map { model.options.wordLists[$0].name }
         return ListUseSummary(label: "Cards from", names: names, empty: "no lists chosen") {
@@ -358,6 +390,8 @@ struct FontSizeControl: View {
 }
 
 /// Word lists highlighted in the verses, each in its own color. Lists load from text files or are typed in.
+/// The word lists on the Compare tab: which lists mark the verses (a switch each), whether each also
+/// lists its words' other verses, and managing the lists. How each list looks is on the Style tab.
 struct WordListsSection: View {
     @Bindable var model: AppModel
     @State private var editing: WordList.ID?
@@ -365,59 +399,37 @@ struct WordListsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             if model.options.wordLists.isEmpty {
-                Text("Highlight your own words and phrases, each list in its own color.")
+                Text("Mark your own words and phrases, each list in its own color.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .help("Import text files with one word or phrase per line, or start a new list and type it in.")
             }
             ForEach($model.options.wordLists) { $list in
-                // The name gets the room; the count sits under it, and the rest is in the ⋯ menu. The marking
-                // buttons get a line of their own, like a count's row on the Marking tab.
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        // A switch reads as on or off at a glance, and stays bright while the rest of an off list dims.
-                        Toggle("Use \(list.name)", isOn: $list.enabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.mini)
-                            .help(list.enabled ? "Marking the words in “\(list.name)” — click to turn the list off" : "“\(list.name)” is off — click to mark its words")
-                        HStack(spacing: 6) {
-                            // Like a count's color checkbox on the Marking tab: unchecked, the list still marks
-                            // its words with B I U, markers, numbers and references, just uncolored.
-                            Toggle("Color \(list.name)", isOn: $list.colored)
-                                .labelsHidden()
-                                .help(list.colored ? "Uncheck to leave the words in “\(list.name)” uncolored, marked only by the buttons below" : "Check to color the words in “\(list.name)”")
-                            if let index = model.options.wordLists.firstIndex(where: { $0.id == list.id }), list.sharesColorWith != nil {
-                                // Sharing another list's color: show it; the menu changes or ends the sharing.
-                                let shared = model.options.highlightColor(ofList: index)
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Color(nsColor: shared.color.withAlphaComponent(shared.opacity)))
-                                    .frame(width: 30, height: 16)
-                                    .overlay { Image(systemName: "link").font(.caption).foregroundStyle(.black.opacity(0.6)) }
-                                    .help("Shares the color of “\(leaderName(of: list))”")
-                            } else {
-                                ColorPicker("Color for \(list.name)", selection: color(of: $list), supportsOpacity: true)
-                                    .labelsHidden()
-                                    .controlSize(.small)
-                                    .help("The list's color; the color window's opacity slider makes a highlight lighter.")
-                                    .disabled(!list.colored)
-                            }
-                            VStack(alignment: .leading, spacing: 1) {
-                                TextField("Name", text: $list.name)
-                                    .textFieldStyle(.plain)
-                                    .accessibilityLabel("List name")
-                                Text((list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases") + (list.matchesForms ? " · word forms" : ""))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .opacity(list.enabled ? 1 : 0.6)
-                        listMenu(for: list)
+                // The name gets the room; the count sits under it, and the rest is in the ⋯ menu.
+                HStack(spacing: 8) {
+                    // A switch reads as on or off at a glance, and stays bright while the rest of an off list dims.
+                    Toggle("Use \(list.name)", isOn: $list.enabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .help(list.enabled ? "Marking the words in “\(list.name)” — click to turn the list off" : "“\(list.name)” is off — click to mark its words")
+                    VStack(alignment: .leading, spacing: 1) {
+                        TextField("Name", text: $list.name)
+                            .textFieldStyle(.plain)
+                            .accessibilityLabel("List name")
+                        Text((list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases") + (list.matchesForms ? " · word forms" : ""))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    ListMarkingButtons(list: $list, markerStyle: model.options.markerStyle)
-                        .padding(.leading, 40)
-                    colorStylePicker(for: $list)
-                        .padding(.leading, 40)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(list.enabled ? 1 : 0.6)
+                    // Like a count's "Show cross-references": what's added to the verses, so it's here.
+                    Toggle(isOn: $list.style.references) { Text("[ref]").font(.caption.monospaced()) }
+                        .toggleStyle(.button)
+                        .controlSize(.small)
+                        .disabled(!list.enabled)
+                        .help("After each word or phrase from “\(list.name)”, the other verses it's in, placed like the counts' cross-references")
+                        .accessibilityLabel("Cross-references for \(list.name)")
+                    listMenu(for: list)
                 }
                 .popover(isPresented: Binding(get: { editing == list.id }, set: { if !$0 { editing = nil } }), arrowEdge: .leading) {
                     WordListEditor(list: $list)
@@ -440,44 +452,16 @@ struct WordListsSection: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if model.options.wordLists.count > 1 {
-                Text("A word in several lists takes the highest list's color.")
+            if model.options.wordLists.contains(where: \.enabled) {
+                Text("Colors, B I U and numbers for each list are on the Style tab.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .help("Use a list's ⋯ menu to edit its words or give several lists one color.")
             }
         }
     }
 
-    /// Whether a list colors its words' text or highlights them, labeled as on the Marking tab. A list
-    /// sharing another's color follows that list, so it shows the choice without changing it.
-    private func colorStylePicker(for list: Binding<WordList>) -> some View {
-        let shared = list.wrappedValue.sharesColorWith != nil
-        let index = model.options.wordLists.firstIndex { $0.id == list.wrappedValue.id }
-        let style = Binding<ColorStyle>(
-            get: { index.map { model.options.colorsText(ofList: $0) ? .text : .highlight } ?? .highlight },
-            set: { list.wrappedValue.colorStyle = $0 })
-        return HStack(spacing: 6) {
-            Text("Color").foregroundStyle(.secondary)
-            Picker("Color style for \(list.wrappedValue.name)", selection: style) {
-                ForEach(ColorStyle.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .controlSize(.small)
-        }
-        .font(.caption)
-        .disabled(!list.wrappedValue.enabled || !list.wrappedValue.colored || shared)
-        .help(shared ? "Follows “\(leaderName(of: list.wrappedValue))”, whose color this list shares"
-                     : "Text colors the words themselves (a pale color is darkened to read on white). Background keeps them black on a highlighter color.")
-    }
-
-    private func leaderName(of list: WordList) -> String {
-        model.options.wordLists.first { $0.id == list.sharesColorWith }?.name ?? ""
-    }
-
-    /// A list's actions: edit its words, share another list's color (or go back to its own), remove it.
+    /// A list's actions: edit its words, match word forms, share another list's color (or go back to its
+    /// own), remove it.
     private func listMenu(for list: WordList) -> some View {
         let others = model.options.wordLists.filter { $0.id != list.id && $0.sharesColorWith == nil }
         return Menu {
@@ -508,6 +492,92 @@ struct WordListsSection: View {
         .help("Edit, match word forms, share a color with another list, or remove")
         .accessibilityLabel("Actions for \(list.name)")
     }
+}
+
+/// How each word list that's on looks, on the Style tab, laid out like a count's row: its color checkbox
+/// and color, B I U, markers and occurrence numbers, then whether its color is the text or a highlight.
+struct WordListStylesSection: View {
+    @Bindable var model: AppModel
+    /// Whether the master Colors switch is on; off, the color controls are hidden (the choices are kept).
+    var colorsOn: Bool { model.options.useColors }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !model.options.wordLists.contains(where: \.enabled) {
+                Text(model.options.wordLists.isEmpty ? "No word lists yet. Add one on the Compare tab." : "No word list is on. Turn lists on on the Compare tab.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach($model.options.wordLists) { $list in
+                if list.enabled {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(list.name).lineLimit(1)
+                        HStack(spacing: 6) {
+                            if colorsOn { colorControls(for: $list) }
+                            ListMarkingButtons(list: $list, markerStyle: model.options.markerStyle)
+                        }
+                        if colorsOn { colorStylePicker(for: $list) }
+                    }
+                }
+            }
+            if model.options.wordLists.filter(\.enabled).count > 1 {
+                Text("A word in several lists takes the highest list's color.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The color checkbox and color (or the shared color, for a list sharing another's).
+    @ViewBuilder private func colorControls(for list: Binding<WordList>) -> some View {
+        let name = list.wrappedValue.name
+        // Like a count's color checkbox: unchecked, the list still marks its words with the buttons beside it.
+        Toggle("Color \(name)", isOn: list.colored)
+            .labelsHidden()
+            .help(list.wrappedValue.colored ? "Uncheck to leave the words in “\(name)” uncolored, marked only by the buttons beside it" : "Check to color the words in “\(name)”")
+        if let index = model.options.wordLists.firstIndex(where: { $0.id == list.wrappedValue.id }), list.wrappedValue.sharesColorWith != nil {
+            let shared = model.options.highlightColor(ofList: index)
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Color(nsColor: shared.color.withAlphaComponent(shared.opacity)))
+                .frame(width: 30, height: 16)
+                .overlay { Image(systemName: "link").font(.caption).foregroundStyle(.black.opacity(0.6)) }
+                .help("Shares the color of “\(leaderName(of: list.wrappedValue))” (change it in the list's ⋯ menu on the Compare tab)")
+        } else {
+            ColorPicker("Color for \(name)", selection: color(of: list), supportsOpacity: true)
+                .labelsHidden()
+                .controlSize(.small)
+                .help("The list's color; the color window's opacity slider makes a highlight lighter.")
+                .disabled(!list.wrappedValue.colored)
+        }
+    }
+
+    /// Whether a list colors its words' text or highlights them, labeled as for the counts. A list
+    /// sharing another's color follows that list, so it shows the choice without changing it.
+    private func colorStylePicker(for list: Binding<WordList>) -> some View {
+        let shared = list.wrappedValue.sharesColorWith != nil
+        let index = model.options.wordLists.firstIndex { $0.id == list.wrappedValue.id }
+        let style = Binding<ColorStyle>(
+            get: { index.map { model.options.colorsText(ofList: $0) ? .text : .highlight } ?? .highlight },
+            set: { list.wrappedValue.colorStyle = $0 })
+        return HStack(spacing: 6) {
+            Text("Color").foregroundStyle(.secondary)
+            Picker("Color style for \(list.wrappedValue.name)", selection: style) {
+                ForEach(ColorStyle.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.small)
+        }
+        .font(.caption)
+        .disabled(!list.wrappedValue.colored || shared)
+        .help(shared ? "Follows “\(leaderName(of: list.wrappedValue))”, whose color this list shares"
+                     : "Text colors the words themselves (a pale color is darkened to read on white). Background keeps them black on a highlighter color.")
+    }
+
+    private func leaderName(of list: WordList) -> String {
+        model.options.wordLists.first { $0.id == list.sharesColorWith }?.name ?? ""
+    }
 
     /// The list's color with its opacity as the alpha, so the color window's opacity slider sets it.
     private func color(of list: Binding<WordList>) -> Binding<Color> {
@@ -520,8 +590,8 @@ struct WordListsSection: View {
     }
 }
 
-/// A word list's marking besides its color, laid out like a count's row on the Marking tab: bold, italic
-/// and underline, its markers, its words' other verses as references, and an occurrence number.
+/// A word list's marking besides its color, laid out like a count's row: bold, italic and underline, its
+/// markers, and an occurrence number.
 struct ListMarkingButtons: View {
     @Binding var list: WordList
     /// The words' occurrence marker style, which the list's numbers follow (¹ ² ³ or A B C).
@@ -546,18 +616,12 @@ struct ListMarkingButtons: View {
             }
             .help("After each word or phrase from “\(list.name)”, how many times it occurs in the verses, in the occurrence markers' style")
             .accessibilityLabel("Occurrence numbers for \(list.name)")
-            Toggle(isOn: $list.style.references) {
-                Text("[ref]").font(.caption.monospaced())
-            }
-            .help("After each word or phrase from “\(list.name)”, the other verses it's in, placed like the counts' references (Marking tab)")
-            .accessibilityLabel("References for \(list.name)")
         }
         .toggleStyle(.button)
         .controlSize(.small)
-        .disabled(!list.enabled)
     }
 
-    /// The list's bookends, superscript and subscript as a count's style, for the Marking tab's markers button.
+    /// The list's bookends, superscript and subscript as a count's style, for the count rows' markers button.
     private var markers: Binding<CountStyle> {
         Binding(get: {
             var style = CountStyle()
@@ -615,17 +679,23 @@ struct UniqueMarkingControls: View {
     var matchesBeginnings: Binding<Bool>? = nil
     /// The master Colors switch: off, the color controls are hidden (the color choice is kept).
     var colorsOn = true
+    /// Only the look (the Style tab): the on/off switch is on the Compare tab, and nothing shows while off.
+    var styleOnly = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle(name, isOn: $marking.enabled)
-                .help("The \(title == "beginnings" ? "opening" : "closing") words that set each verse apart from the others. Always worked out word by word.")
-            if marking.enabled, let matchesBeginnings {
+            if styleOnly {
+                if marking.enabled { Text(name) }
+            } else {
+                Toggle(name, isOn: $marking.enabled)
+                    .help("The \(title == "beginnings" ? "opening" : "closing") words that set each verse apart from the others. Always worked out word by word.")
+            }
+            if styleOnly, marking.enabled, let matchesBeginnings {
                 Toggle("Same style as opening words", isOn: matchesBeginnings)
                     .padding(.leading, 20)
                     .help("Use the opening words' styles, color, divider and choices (the divider goes before the closing words). Turn off to style closing words separately.")
             }
-            if marking.enabled && matchesBeginnings?.wrappedValue != true {
+            if styleOnly && marking.enabled && matchesBeginnings?.wrappedValue != true {
                 VStack(alignment: .leading, spacing: 6) {
                     // Laid out like a count's row: color box and well (with colors on), then B I U.
                     HStack(spacing: 8) {
@@ -886,7 +956,7 @@ struct CountMarkersButton: View {
 }
 
 /// Where word lists are used besides highlighting the verses: the list a word index lists, and the lists
-/// Word lists flash cards are made from. On the Word Lists tab, so lists are chosen where they're kept.
+/// Word lists flash cards are made from. On the Compare tab, so lists are chosen where they're kept.
 struct WordListUsesSection: View {
     @Bindable var model: AppModel
 
@@ -923,7 +993,7 @@ struct WordListUsesSection: View {
     }
 }
 
-/// A one-line summary of word lists chosen on the Word Lists tab, with a button that goes there.
+/// A one-line summary of word lists chosen on the Compare tab, with a button that goes there.
 struct ListUseSummary: View {
     let label: String
     let names: [String]
@@ -937,9 +1007,9 @@ struct ListUseSummary: View {
                 Spacer(minLength: 4)
                 Button("Change…", action: change)
                     .controlSize(.small)
-                    .help("Choose the lists on the Word Lists tab")
+                    .help("Choose the lists on the Compare tab")
             }
-            Text("Word lists are chosen on the Word Lists tab.")
+            Text("Word lists are chosen on the Compare tab.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

@@ -36,7 +36,7 @@ struct WordList: Codable, Equatable, Identifiable {
 
     var hasMarkers: Bool { markers.isActive }
 
-    /// How a list's words are marked besides their color and markers, like a count's on the Marking tab:
+    /// How a list's words are marked besides their color and markers, like a count's on the Style tab:
     /// bold, italic, a dotted underline, their other verses as references, and an occurrence number.
     struct Style: Codable, Hashable, Sendable {
         var bold = false, italic = false, underline = false

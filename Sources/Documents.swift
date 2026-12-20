@@ -771,7 +771,7 @@ struct Documents {
             if let list, let opening = openingMarker(list) { result.append(opening) }
             var run = Run(text: word.text, list: listColor(list))
             if let list { run = run.styled(options.wordLists[list].style) }
-            if options.markWords {
+            if options.markWords, options.marksWordCount(comparison.counts[word.key, default: 0]) {
                 let count = comparison.counts[word.key, default: 0]
                 let markers = countStyle(count).markers
                 markers.appendOpening(to: &result)
@@ -795,7 +795,7 @@ struct Documents {
             let list = listKeys.first { $0.phrases.contains($0.forms ? keys.map(WordForms.stem) : keys) }?.list
             if let list, let opening = openingMarker(list) { result.append(opening) }
             let run = list.map { Run(text: phrase.text).styled(options.wordLists[$0].style) } ?? Run(text: phrase.text)
-            if options.markPhrases {
+            if options.markPhrases, options.phraseMarking.marksCount(phrase.count) {
                 let markers = phraseStyle(phrase.count).markers
                 markers.appendOpening(to: &result)
                 result.append(countMarked(run, word: nil, phrase: phrase.count))
@@ -832,7 +832,8 @@ struct Documents {
         // Each word's shared phrase: its most preferred one whose color is on, so switching a color off
         // falls back to another shared phrase rather than leaving the word unmarked.
         let phraseMarks: [PhraseMark]? = !options.markPhrases || comparison.phraseCandidates.isEmpty || countingWords ? nil : comparison.phraseCandidates[index].map { candidates in
-            candidates.first { phraseSlot($0.count) != nil } ?? candidates.first ?? .unshared
+            candidates.first { options.phraseMarking.marksCount($0.count) && phraseSlot($0.count) != nil }
+                ?? candidates.first { options.phraseMarking.marksCount($0.count) } ?? candidates.first ?? .unshared
         }
         // With references at the end of the verse: each word or phrase's other verses, gathered in order.
         var gathered = [(label: String, targets: [Int])]()
@@ -855,9 +856,9 @@ struct Documents {
                 result.append(marked(gapRun, unique: within))
             }
             let wordCount = comparison.counts[word.key, default: 0]
-            let wordCounted = options.markWords && (1...3).contains(wordCount)
+            let wordCounted = options.markWords && options.marksWordCount(wordCount)
             let mark = phraseMarks?[i]
-            let phraseCounted = mark.map { Self.coloredPhraseCounts.contains($0.count) } ?? false
+            let phraseCounted = mark.map { options.phraseMarking.marksCount($0.count) } ?? false
             // A phrase's marker and references come once, after the last word of each run sharing its mark.
             let endsRun = phraseMarks.map { i + 1 == $0.count || $0[i + 1] != $0[i] } ?? true
             // Open the phrase once, outside any annotations on its individual words.

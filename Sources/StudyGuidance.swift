@@ -18,7 +18,7 @@ enum TourStep: Int, CaseIterable {
         case .references: "Enter one reference per line, such as John 3:16 or Psalm 23. You can also search the Bible."
         case .preview: "In the verse preview, click a word to see how often it appears and which verses share it."
         case .key: "The key shows how often words and phrases occur. Click a sample to change its marking. CSV has no markings."
-        case .settings: "In Settings, use Marking to change colors or Output to adjust the layout and flash cards."
+        case .settings: "In Settings, Compare chooses what is marked, Style how it looks, and Output the layout and flash cards."
         case .export: "Save Study (⌘S) keeps your work editable. Choose a format and Export (⌘E) to share a copy."
         }
     }

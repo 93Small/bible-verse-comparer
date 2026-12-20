@@ -182,6 +182,16 @@ struct Options: Equatable, Codable {
     @SRGBColor var red = NSColor(srgbRed: 197/255, green: 42/255, blue: 49/255, alpha: 1)
     /// Each count's color can be switched off on its own; those words then stay black.
     var colorOnce = true, colorTwice = true, colorThreeTimes = true
+    /// The word counts (1, 2, 3) left unmarked on the Compare tab: no color, style, markers or references.
+    /// Separate from the color checkboxes, which only take the color away. Older settings have none.
+    private var savedUnmarkedWordCounts: [Int]?
+    /// Whether words used `count` times are marked (once to three times; more are never marked).
+    func marksWordCount(_ count: Int) -> Bool { (1...3).contains(count) && !(savedUnmarkedWordCounts ?? []).contains(count) }
+    mutating func setMarksWordCount(_ count: Int, _ marked: Bool) {
+        var unmarked = Set(savedUnmarkedWordCounts ?? [])
+        if marked { unmarked.remove(count) } else { unmarked.insert(count) }
+        savedUnmarkedWordCounts = unmarked.isEmpty ? nil : unmarked.sorted()
+    }
     /// Bold, italics and a double underline for each count, whether or not colors are on. (The single
     /// underline is the unique beginnings and endings.)
     var styleOnce = CountStyle(), styleTwice = CountStyle(), styleThreeTimes = CountStyle()

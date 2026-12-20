@@ -512,4 +512,28 @@ extension WordListTests {
         list.style.bold = false
         #expect(Documents(comparison: Self.comparison, options: options([list])).listKeys.isEmpty)
     }
+
+    @Test func eachCountCanBeLeftUnmarked() throws {
+        var settings = Options()
+        settings.uniqueBeginning.enabled = false
+        settings.uniqueEnding.enabled = false
+        settings.showWordReferences = false
+        settings.styleTwice.bold = true
+        // "For" and "God" are used twice: marked, then left plain.
+        let marked = try #require(Documents(comparison: Self.comparison, options: settings).verse(0).first { $0.text == "God" })
+        #expect(marked.bold && marked.color != .black)
+        #expect(settings.marksWordCount(2))
+        settings.setMarksWordCount(2, false)
+        let saved = try PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(settings))
+        #expect(!saved.marksWordCount(2) && saved.marksWordCount(1))
+        let plain = try #require(Documents(comparison: Self.comparison, options: saved).verse(0).first { $0.text == "God" })
+        #expect(!plain.bold && plain.color == .black, "unmarked: no color or style, though its color box is still checked")
+        #expect(saved.colorTwice)
+        // Words used once are still marked.
+        #expect(Documents(comparison: Self.comparison, options: saved).verse(0).first { $0.text == "loved" }?.color != .black)
+        var phrases = PhraseMarking()
+        #expect(phrases.marksCount(2) && !phrases.marksCount(5))
+        phrases.setMarksCount(3, false)
+        #expect(!phrases.marksCount(3) && phrases.marksCount(4))
+    }
 }

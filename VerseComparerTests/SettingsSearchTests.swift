@@ -7,9 +7,12 @@ struct SettingsSearchTests {
 
     @Test func findsSettingsInsideSections() {
         // These used to find nothing: only section names were searched.
-        #expect(sections("underline").contains(.rareWords))
-        #expect(sections("underline").contains(.uniqueWords))
-        #expect(sections("opacity").contains(.rareWords))
+        // How marks look is on the Style tab; what's marked (with which counts) on the Compare tab.
+        #expect(sections("underline").contains(.wordLook))
+        #expect(sections("underline").contains(.uniqueLook))
+        #expect(sections("opacity").contains(.wordLook))
+        #expect(sections("twice").contains(.rareWords))
+        #expect(SettingsDestination.wordLook.tab == .style && SettingsDestination.rareWords.tab == .compare)
         #expect(sections("softness") == [.pageDesign])
         #expect(sections("strong's") == [.sameWord])
         #expect(sections("title page") == [.format])

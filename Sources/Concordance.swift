@@ -189,7 +189,7 @@ struct Concordance: Sendable {
     var summary: String {
         let verses = verseCount == 1 ? "1 verse" : "\(verseCount.formatted()) verses"
         if let listName {
-            if listName.isEmpty { return "There are no word lists. Add one on the Word Lists tab." }
+            if listName.isEmpty { return "There are no word lists. Add one on the Compare tab." }
             let words = entries.count == 1 ? "1 word" : "\(entries.count.formatted()) words"
             if !filter.isEmpty { return "\(words) from \(listName) containing “\(filter)” · \(verses)" }
             return "\(words) from \(listName) · \(totalWords.formatted()) occurrences · \(verses)"
@@ -243,13 +243,13 @@ extension Documents {
         // A word-list index is plain bold: its entries aren't counted words or phrases.
         if options.concordanceOfWordLists { return concordanceListRuns(entry) }
         // Phrases are marked like shared phrases (twice to four times), words like word counts; with that
-        // marking switched off on the Marking tab, the entry stays plain (bold black).
+        // marking switched off on the Compare tab, the entry stays plain (bold black).
         let phrases = concordanceListsPhrases
         let marked = countMarked(Run(text: entry.word, bold: true),
-                                 word: !phrases && options.markWords && (1...3).contains(entry.count) ? entry.count : nil,
-                                 phrase: phrases && options.markPhrases && Self.coloredPhraseCounts.contains(entry.count) ? entry.count : nil)
+                                 word: !phrases && options.markWords && options.marksWordCount(entry.count) ? entry.count : nil,
+                                 phrase: phrases && options.markPhrases && options.phraseMarking.marksCount(entry.count) ? entry.count : nil)
         let style = phrases ? phraseStyle(entry.count) : countStyle(entry.count)
-        let enabled = phrases ? options.markPhrases : options.markWords
+        let enabled = phrases ? options.markPhrases && options.phraseMarking.marksCount(entry.count) : options.markWords && options.marksWordCount(entry.count)
         var runs = enabled ? style.markers.wrapping(marked) : [marked]
         runs.append(Run(text: " (\(entry.count)): "))
         for (i, occurrence) in entry.verses.enumerated() {

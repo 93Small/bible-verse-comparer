@@ -205,6 +205,16 @@ struct PhraseMarking: Equatable, Codable {
     var opacity = 1.0, separateOpacities = false
     var twiceOpacity = 1.0, threeTimesOpacity = 1.0, fourTimesOpacity = 1.0
     var colorTwice = true, colorThreeTimes = true, colorFourTimes = true
+    /// The phrase counts (2, 3, 4) left unmarked on the Compare tab, apart from the color checkboxes.
+    /// Older settings have none.
+    private var savedUnmarkedCounts: [Int]?
+    /// Whether phrases shared `count` times are marked (two to four times; others never are).
+    func marksCount(_ count: Int) -> Bool { (2...PhraseMark.mostListed).contains(count) && !(savedUnmarkedCounts ?? []).contains(count) }
+    mutating func setMarksCount(_ count: Int, _ marked: Bool) {
+        var unmarked = Set(savedUnmarkedCounts ?? [])
+        if marked { unmarked.remove(count) } else { unmarked.insert(count) }
+        savedUnmarkedCounts = unmarked.isEmpty ? nil : unmarked.sorted()
+    }
     /// Bold, italics and a thick underline per count. (Word counts underline double, unique parts single.)
     var styleTwice = CountStyle(), styleThreeTimes = CountStyle(), styleFourTimes = CountStyle()
     var countMarkers = false

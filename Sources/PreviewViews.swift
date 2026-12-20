@@ -75,7 +75,7 @@ struct PreviewColumn: View {
 }
 
 /// Quick switches for each kind of marking, above the preview, so the effect shows as you flip them. The
-/// same settings as the Marking and Word Lists tabs, where each one's details are.
+/// same settings as the Compare and Style tabs, where each one's details are.
 struct MarkingSwitches: View {
     @Bindable var model: AppModel
 
@@ -106,13 +106,13 @@ struct MarkingSwitches: View {
                 Toggle(list.name, isOn: $list.enabled)
             }
             Divider()
-            Button("Word Lists Settings…") { model.requestedSetting = .wordLists }
+            Button("Word List Settings…") { model.requestedSetting = .wordLists }
         } label: {
             Text(on == 0 ? "Lists" : "Lists (\(on))")
         }
         .menuStyle(.button)
         .fixedSize()
-        .help("Word lists: turn each list on or off (its color has its own checkbox on the Word Lists tab)")
+        .help("Word lists: turn each list on or off (its color has its own checkbox on the Style tab)")
     }
 }
 
@@ -146,12 +146,14 @@ struct MarkingKey: View {
         [KeyCount(label: "once", number: 1, text: options.blue, highlight: options.highlightOnce, opacity: options.opacity(separate: options.highlightOnceOpacity), on: options.colorOnce, style: options.styleOnce),
          KeyCount(label: "twice", number: 2, text: options.green, highlight: options.highlightTwice, opacity: options.opacity(separate: options.highlightTwiceOpacity), on: options.colorTwice, style: options.styleTwice),
          KeyCount(label: "three times", number: 3, text: options.red, highlight: options.highlightThreeTimes, opacity: options.opacity(separate: options.highlightThreeTimesOpacity), on: options.colorThreeTimes, style: options.styleThreeTimes)]
+            .filter { options.marksWordCount($0.number) }
     }
     private var phraseCounts: [KeyCount] {
         let p = options.phraseMarking
         return [KeyCount(label: "twice", number: 2, text: p.twice, highlight: p.highlightTwice, opacity: p.opacity(separate: p.twiceOpacity), on: p.colorTwice, style: p.styleTwice),
                 KeyCount(label: "three times", number: 3, text: p.threeTimes, highlight: p.highlightThreeTimes, opacity: p.opacity(separate: p.threeTimesOpacity), on: p.colorThreeTimes, style: p.styleThreeTimes),
                 KeyCount(label: "four times", number: 4, text: p.fourTimes, highlight: p.highlightFourTimes, opacity: p.opacity(separate: p.fourTimesOpacity), on: p.colorFourTimes, style: p.styleFourTimes)]
+            .filter { p.marksCount($0.number) }
     }
 
     var body: some View {
@@ -160,19 +162,19 @@ struct MarkingKey: View {
         FlowLayout(horizontalSpacing: 18, verticalSpacing: 4) {
             if showsWords, let group = keyGroup("Word frequency:", wordCounts, colored: options.useColors, highlight: options.colorStyle == .highlight,
                                                 markers: options.countMarkers, phrase: false) {
-                Button { customize(.rareWords) } label: { group }
+                Button { customize(.wordLook) } label: { group }
                     .buttonStyle(.plain)
                     .help("See how often words occur across the comparison. Click to customize word frequency.")
             }
             if showsPhrases, let group = keyGroup("Shared phrases:", phraseCounts, colored: options.useColors, highlight: options.phraseMarking.colorStyle == .highlight,
                                                   markers: options.phraseMarking.countMarkers, phrase: true) {
-                Button { customize(.phrases) } label: { group }
+                Button { customize(.phraseLook) } label: { group }
                     .buttonStyle(.plain)
                     .help("Repeated groups of words. Click to customize shared phrases.")
             }
             if content.showsVerses {
                 if options.uniqueBeginning.enabled || options.uniqueEnding.enabled {
-                    Button { customize(.uniqueWords) } label: {
+                    Button { customize(.uniqueLook) } label: {
                         HStack(spacing: 8) {
                             Text("Unique:").foregroundStyle(.secondary)
                             if options.uniqueBeginning.enabled {
@@ -215,7 +217,7 @@ struct MarkingKey: View {
                 // Lists sharing a color are shown together: "Place Names + Names of People".
                 ForEach(listGroups, id: \.index) { group in
                     // Colored text is shown on white, as it is on the page.
-                    Button { customize(.wordLists) } label: {
+                    Button { customize(.listLook) } label: {
                         let list = options.wordLists[group.index]
                         HStack(spacing: 1) {
                             if list.bookends.enabled { Text(list.bookends.opening) }

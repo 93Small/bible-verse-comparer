@@ -111,7 +111,7 @@ extension SettingsInspector {
                 .help("The deck's name in Anki. Exports suggest the name you last saved under.")
             }
             if !verses {
-                // What the index lists. Choosing phrases finds them for the index even when the Marking tab
+                // What the index lists. Choosing phrases finds them for the index even when the Compare tab
                 // doesn't mark them, as flash-card phrase sides do.
                 Picker("Index entries", selection: $model.options.indexEntries) {
                     Text("Words").tag(Options.IndexEntries.words)
@@ -122,7 +122,7 @@ extension SettingsInspector {
                 .fixedSize()
                 .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses. Word list: the words of one word list found in the verses, with their counts and verses.")
                 if model.options.concordanceOfWordLists {
-                    // Which list the index lists is chosen with the lists themselves, on the Word Lists tab.
+                    // Which list the index lists is chosen with the lists themselves, on the Compare tab.
                     ListUseSummary(label: "Word list", names: model.options.concordanceList.map { [$0.name] } ?? [], empty: "none yet") {
                         model.requestedSetting = .listUses
                     }

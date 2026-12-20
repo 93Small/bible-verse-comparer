@@ -24,9 +24,9 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 
 **Make a word or phrase index.** Choose **Word index** in the toolbar. On the Output tab, **Index entries** switches between words, shared phrases and a word list. Export as HTML, PDF, RTF, CSV (for Excel or Numbers), PNG or SVG.
 
-**Highlight your own words.** On the **Word Lists** tab, switch on a built-in list (Place Names, Names of People, Animals…) or click **Import Lists…** to load a text file with one word or phrase per line.
+**Highlight your own words.** On the **Compare** tab, under **Word lists**, switch on a built-in list (Place Names, Names of People, Animals…) or click **Import Lists…** to load a text file with one word or phrase per line.
 
-**Change how words are marked.** Pick a look from the **Style** menu at the top of the Marking tab (Standard, Easy reading, Highlighter, Print…), then adjust Word frequency, Shared phrases and Unique verse sections below it. If you change a style, the menu says which one you started from and what changed; choose it again to go back. **Save Current Marking as a Style…** keeps your own.
+**Change how words are marked.** Choose what's marked on the **Compare** tab (Word frequency, Shared phrases, Unique verse sections, word lists). Then pick a look from the **Style** menu at the top of the **Style** tab (Standard, Easy reading, Highlighter, Print…) and adjust each kind of marking below it. If you change a style, the menu says which one you started from and what changed; choose it again to go back. **Save Current Marking as a Style…** keeps your own.
 
 **Save your work.** **File → Save Study** (⌘S) keeps the verse list, notes and all settings in one `.vstudy` file. **Save Verse List** keeps just the references, as text.
 
@@ -57,20 +57,22 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 - Click a reference after a shared word (like [John 3:16]) to jump to that verse; **View → Back** (⌘[) returns.
 - **Click a word** in the preview to see how often the list uses it and where.
 - **Edit → Find in Preview…** (⌘F) finds text in the preview, ignoring case and accents (⌘G next, ⇧⌘G previous, Esc closes).
-- **View → Output / Marking / Word Lists Settings** (⌘1, ⌘2, ⌘3) switch the settings tab. The **Output** menu picks the contents (⌥⌘1–3) and the format (⌃⌘1–4).
+- **View → Compare / Style / Output Settings** (⌘1, ⌘2, ⌘3) switch the settings tab. The **Output** menu picks the contents (⌥⌘1–3) and the format (⌃⌘1–4).
 
 ### What gets marked
 
-The Marking tab has three groups, each with a switch in its title row. Any combination can be on.
+The **Compare** tab chooses what's marked. Each group has a switch in its title row, and any combination can be on.
 
-- **Word frequency** (on by default) marks each word by how many times it occurs in the list: blue once, green twice, red three times. Words used four or more times stay unmarked.
-- **Shared phrases** finds the longest run of words each verse shares with another and marks it by how often it's shared: peach twice, teal three times, lavender four times (as highlights by default). These colors are never used for word counts, so a phrase never looks like a repeated word. **Shortest phrase** (2–32 words, default 2) sets the shortest run that counts.
-- **Unique verse sections** marks each verse's **Opening words** and **Closing words**: the shortest beginning and ending no other compared verse shares, worked out word by word, ignoring case and punctuation. Each side can be switched off separately, with its own **B** *I* U, color and **Divider** ("/" by default, or any text up to 8 characters). **Same style as opening words** (on by default) styles the closing words like the opening ones.
-- **Same word** (above the groups) decides what counts as one word: exact spelling, every **word form** (love, loved, loveth…), or, with the KJV, the **Strong's number** behind it.
+- **Word frequency** (on by default) marks each word by how many times it occurs in the list: blue once, green twice, red three times. Words used four or more times stay unmarked. **Mark words used: Once / Twice / 3 times** chooses which counts are marked; an unchecked count is left plain (no color, style, markers or cross-references).
+- **Shared phrases** finds the longest run of words each verse shares with another and marks it by how often it's shared: peach twice, teal three times, lavender four times (as highlights by default). **Mark phrases used: Twice / 3 times / 4 times** chooses which are marked. These colors are never used for word counts, so a phrase never looks like a repeated word. **Shortest shared phrase** (2–32 words, default 2, on the Style tab) sets the shortest run that counts.
+- **Unique verse sections** marks each verse's **Opening words** and **Closing words**: the shortest beginning and ending no other compared verse shares, worked out word by word, ignoring case and punctuation. Each side can be switched off separately; on the Style tab each has its own **B** *I* U, color and **Divider** ("/" by default, or any text up to 8 characters). **Same style as opening words** (on by default) styles the closing words like the opening ones.
+- **Show cross-references** (in Word frequency and Shared phrases) lists the other compared verses that share the word or phrase, like [John 3:16]. Its ⋯ button (advanced) can put them at the end of each verse, add earlier (<) and later (>) marks, make them clickable, or leave out uncolored counts.
+- **Word lists** are switched on and off here too (see below).
+- **Same word** (top of the Style tab) decides what counts as one word: exact spelling, every **word form** (love, loved, loveth…), or, with the KJV, the **Strong's number** behind it.
 
 ### How words are marked
 
-Each count (once, twice, three times; for phrases twice, three and four times) has a row:
+The **Style** tab sets how everything chosen on the Compare tab looks. A kind of marking that's off says so, with a pointer back to Compare. Each marked count (once, twice, three times; for phrases twice, three and four times) has a row:
 
 - **Color.** A checkbox and color well. **Color: Text / Background** colors the words themselves or puts them on a highlighter color. Highlights have an **Opacity** slider (10–100%), or one per color with **Set each highlight's opacity separately**; PDFs use real transparency, so a background image shows through.
 - **B** *I* U (shown with **Show advanced settings**, or whenever one is on). Word underlines are double and phrase underlines thick, so they differ from the single underline of opening and closing words.
@@ -79,7 +81,6 @@ Each count (once, twice, three times; for phrases twice, three and four times) h
 Below the rows:
 
 - **Occurrence markers** add the count after each marked word or phrase as a number (¹ ² ³) or letter (A B C D), raised or lowered, so it can be read without color. HTML, RTF and PDF verses also get a one-line key.
-- **Show cross-references** lists the other compared verses that share the word or phrase, like [John 3:16]. Its ⋯ button (advanced) can put them at the end of each verse, add earlier (<) and later (>) marks, make them clickable, or leave out uncolored counts.
 - **Use colors** (top of the tab) turns every color off at once for black-and-white output; bold, italics, underlines, markers and references stay, and your colors come back when it's on again.
 - **Marking priority** (advanced, at the bottom) ranks every kind of marking. Where two land on the same word, the higher one's text color, underline, count marker and references show; backgrounds blend with the higher on top; bold and italics combine. **Rank each count separately** gives each count its own row.
 - **Styles.** The **Style** menu switches the whole marking at once:
@@ -94,9 +95,9 @@ Below the rows:
 ### Word lists
 
 - Highlight your own words and phrases, each list in its own color. **Import Lists…** loads text files (one word or phrase per line, or separated by commas, semicolons or tabs; up to 5 MB each); **New List** starts an empty one.
-- Each list has an on/off switch (the whole list), a color checkbox (just its color: unchecked, the list still marks its words with its other buttons), a color, **Color: Text / Background** (color the words themselves or highlight them, as on the Marking tab), and a ⋯ menu with **Edit Words & Phrases…**, **Color** (share another list's color) and **Remove List**.
-- Under each list are its marking buttons, like a count's row on the Marking tab: **B I U** (the underline is dotted, told apart from the counts' underlines), **Markers ()** (bookends, superscript, subscript), **¹²³** (how many times each word or phrase occurs in the verses, in the occurrence markers' style) and **[ref]** (its other verses, placed like the counts' references). They show with colors off too.
-- **Match Word Forms** (in a list's ⋯ menu or editor) makes that list mark every form of its words: `love` also marks loved, loveth and loving. It's off for new lists and set per list, so name lists can stay exact. The list's numbers, references, word index and flash cards count the forms together.
+- On the **Compare** tab each list has an on/off switch, **[ref]** (its words' other verses, placed like the counts' cross-references), and a ⋯ menu with **Edit Words & Phrases…**, **Match Word Forms**, **Color** (share another list's color) and **Remove List**. **Used in** below the lists chooses the word index's list and the flash card lists.
+- On the **Style** tab each list that's on has a row like a count's: a color checkbox (unchecked, the list still marks its words with its other buttons), its color, **B I U** (the underline is dotted, told apart from the counts' underlines), **Markers ()** (bookends, superscript, subscript), **¹²³** (how many times each word or phrase occurs in the verses, in the occurrence markers' style) and **Color: Text / Background**. They show with colors off too.
+- **Match Word Forms** (in a list's ⋯ menu or editor, Compare tab) makes that list mark every form of its words: `love` also marks loved, loveth and loving. It's off for new lists and set per list, so name lists can stay exact. The list's numbers, references, word index and flash cards count the forms together.
 - Matching ignores case and punctuation; a multi-word entry is a phrase, matched when its words come in a row (`grace and peace` finds "Grace, and peace"). Since commas, semicolons and tabs separate entries, leave them out of a phrase. Phrases work everywhere words do: highlighting, the word-list index and Word lists flash cards. A word in several lists takes the highest list's color, and **Marking priority** decides between a list's color and a count's.
 - **Built-in lists** come switched off: **Place Names**, **Nouns**, **Proper Nouns**, **Verbs**, **Names of People**, **Names of Things**, **Body Parts** and **Animals**. They were made from the KJV with Apple's NaturalLanguage tagger plus KJV phrasing, with Body Parts and Animals chosen by hand. **Restore Built-in Lists** brings back any you've removed; `xcrun swift Tools/make-word-lists.swift` regenerates them.
 - **Used in** (below the lists) chooses the list a word index shows (with **Index entries: Word list**) and the lists **Word lists** flash cards are made from. The Output tab shows the choice with a **Change…** button that comes here.
@@ -130,8 +131,8 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 
 ### Settings
 
-- Three tabs: **Output**, **Marking** and **Word Lists**. Sections that don't apply to the chosen contents and format are hidden, and a note at the bottom says how to show them.
-- **Show advanced settings** (at the end of the Export and Marking tabs) shows the fine controls: B I U per count, separate opacities, cross-reference options, marking priority, bold numbers, book name styles, page breaks and the text outline. A setting that's in use stays visible either way.
+- Three tabs: **Compare** (what's marked: counts, phrases, unique sections, word lists, cross-references), **Style** (how it's matched and how it looks: style, colors, Same word, shortest phrase, each marking's look, priority) and **Output** (format, labels, flash cards, word index, page design). Sections that don't apply to the chosen contents and format are hidden, and a note at the bottom says how to show them.
+- **Show advanced settings** (at the end of each tab) shows the fine controls: B I U per count, separate opacities, cross-reference options, marking priority, bold numbers, book name styles, page breaks and the text outline. A setting that's in use stays visible either way.
 - **Find a setting** (top of the panel) searches every setting by name and opens its section.
 - **Edit → Undo** (⌘Z) undoes settings changes. **Bible Verse Comparer → Reset All Settings…** resets everything except your verse list, notes, word lists and saved styles; Undo brings the settings back.
 
