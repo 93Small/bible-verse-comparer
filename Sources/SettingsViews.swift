@@ -401,8 +401,6 @@ struct WordListsSection: View {
                                     .controlSize(.small)
                                     .help("The list's color; the color window's opacity slider makes a highlight lighter.")
                                     .disabled(!list.colored)
-                                styleButton(for: $list)
-                                    .disabled(!list.colored)
                             }
                             VStack(alignment: .leading, spacing: 1) {
                                 TextField("Name", text: $list.name)
@@ -417,6 +415,8 @@ struct WordListsSection: View {
                         listMenu(for: list)
                     }
                     ListMarkingButtons(list: $list, markerStyle: model.options.markerStyle)
+                        .padding(.leading, 40)
+                    colorStylePicker(for: $list)
                         .padding(.leading, 40)
                 }
                 .popover(isPresented: Binding(get: { editing == list.id }, set: { if !$0 { editing = nil } }), arrowEdge: .leading) {
@@ -449,21 +449,28 @@ struct WordListsSection: View {
         }
     }
 
-    /// Switches a list between highlighting its words and coloring their text. A list sharing another's
-    /// color has no button: it follows that list.
-    private func styleButton(for list: Binding<WordList>) -> some View {
-        let text = list.wrappedValue.colorStyle == .text
-        return Button {
-            list.wrappedValue.colorStyle = text ? .highlight : .text
-        } label: {
-            Image(systemName: text ? "textformat" : "highlighter")
-                .frame(width: 18)
+    /// Whether a list colors its words' text or highlights them, labeled as on the Marking tab. A list
+    /// sharing another's color follows that list, so it shows the choice without changing it.
+    private func colorStylePicker(for list: Binding<WordList>) -> some View {
+        let shared = list.wrappedValue.sharesColorWith != nil
+        let index = model.options.wordLists.firstIndex { $0.id == list.wrappedValue.id }
+        let style = Binding<ColorStyle>(
+            get: { index.map { model.options.colorsText(ofList: $0) ? .text : .highlight } ?? .highlight },
+            set: { list.wrappedValue.colorStyle = $0 })
+        return HStack(spacing: 6) {
+            Text("Color").foregroundStyle(.secondary)
+            Picker("Color style for \(list.wrappedValue.name)", selection: style) {
+                ForEach(ColorStyle.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.small)
         }
-        .buttonStyle(.borderless)
-        .help(text ? "Coloring the words’ text (a pale color is darkened to read on white) — click to highlight them instead"
-                   : "Highlighting the words — click to color their text instead")
-        .accessibilityLabel(text ? "\(list.wrappedValue.name) colors text" : "\(list.wrappedValue.name) highlights")
-        .accessibilityHint("Switches between highlighting the words and coloring their text")
+        .font(.caption)
+        .disabled(!list.wrappedValue.enabled || !list.wrappedValue.colored || shared)
+        .help(shared ? "Follows “\(leaderName(of: list.wrappedValue))”, whose color this list shares"
+                     : "Text colors the words themselves (a pale color is darkened to read on white). Background keeps them black on a highlighter color.")
     }
 
     private func leaderName(of list: WordList) -> String {
