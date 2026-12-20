@@ -138,8 +138,16 @@ struct Documents {
         let focusWord: Word?
         /// The shared phrase a phrase card is about, as it reads in the verse it was first found in.
         var focusPhrase: FocusPhrase? = nil
+        /// The word-list entry a word-list card is about.
+        var focusListWord: FocusListWord? = nil
         let number: Int
         let destination: Int?
+    }
+    /// A word-list entry found in the verses, and the list (index into `Options.wordLists`) it's from.
+    struct FocusListWord {
+        let text: String
+        let key: String
+        let list: Int
     }
     struct FocusPhrase {
         let text: String
@@ -164,12 +172,30 @@ struct Documents {
     var flashcards: [Flashcard] {
         cards.withLock { cards in
             if let cards { return cards }
-            let made = Self.makeFlashcards(comparison, options)
+            let made = Self.makeFlashcards(comparison, options, listWords: listCardWords)
             cards = made
             return made
         }
     }
     private let cards = Locked<[Flashcard]?>(nil)
+    /// The words of the lists a Word lists card side uses that are in the shown verses, each with its
+    /// verses; a word in two lists counts for the first. Found once, when first needed.
+    var listCardWords: [(word: FocusListWord, verses: [Int])] {
+        listWords.withLock { found in
+            if let found { return found }
+            let matcher = ListMatcher(comparison)
+            var seen = Set<String>(), made = [(word: FocusListWord, verses: [Int])]()
+            for list in options.cardListIndices {
+                for entry in options.wordLists[list].entries {
+                    guard let match = matcher.match(entry), seen.insert(match.key).inserted else { continue }
+                    made.append((FocusListWord(text: match.text, key: match.key, list: list), match.verses.map(\.verse)))
+                }
+            }
+            found = made
+            return made
+        }
+    }
+    private let listWords = Locked<[(word: FocusListWord, verses: [Int])]?>(nil)
     /// Text colors and highlight colors (opacity applied), both indexed by RunColor.
     let textColors: [NSColor]
     let highlightColors: [NSColor?]
@@ -429,9 +455,10 @@ struct Documents {
     /// One card per verse, or with a Words side one card per word used one of the chosen numbers of times
     /// (once, twice, three times), listing every verse it occurs in. Each word's verses come from an index built in one
     /// pass, so this stays linear in the number of words.
-    private static func makeFlashcards(_ comparison: Comparison, _ options: Options) -> [Flashcard] {
+    private static func makeFlashcards(_ comparison: Comparison, _ options: Options, listWords: @autoclosure () -> [(word: FocusListWord, verses: [Int])]) -> [Flashcard] {
         let focus = options.cardFocus
         if focus.showsPhrases { return makePhraseFlashcards(comparison, counts: options.cardPhraseCounts) }
+        if focus.showsListWords { return makeListFlashcards(listWords()) }
         guard focus.showsWords else {
             return comparison.shown.map { Flashcard(verseIndex: $0, verseIndices: [$0], focusWord: nil, number: $0 + 1, destination: $0) }
         }
@@ -452,6 +479,23 @@ struct Documents {
                 let destination = verses.first { destinations.insert($0).inserted }
                 cards.append(Flashcard(verseIndex: verseIndex, verseIndices: verses, focusWord: word, number: cards.count + 1, destination: destination))
             }
+        }
+        return cards
+    }
+
+    /// One card per word-list word in the verses, in the order they first appear (then as listed), each
+    /// listing the verses it's in.
+    private static func makeListFlashcards(_ words: [(word: FocusListWord, verses: [Int])]) -> [Flashcard] {
+        let ordered = words.enumerated().sorted { a, b in
+            let (x, y) = (a.element.verses.first ?? 0, b.element.verses.first ?? 0)
+            return x != y ? x < y : a.offset < b.offset
+        }.map(\.element)
+        var cards = [Flashcard]()
+        var destinations = Set<Int>()
+        for (word, verses) in ordered {
+            guard let first = verses.first else { continue }
+            let destination = verses.first { destinations.insert($0).inserted }
+            cards.append(Flashcard(verseIndex: first, verseIndices: verses, focusWord: nil, focusListWord: word, number: cards.count + 1, destination: destination))
         }
         return cards
     }
@@ -517,6 +561,10 @@ struct Documents {
             result.append(contentsOf: phraseRuns([phrase]))
             return result
         }
+        if content.showsListWords, let word = flashcard.focusListWord {
+            result.append(contentsOf: listWordRuns([word]))
+            return result
+        }
         for (position, index) in flashcard.verseIndices.enumerated() {
             if position > 0 { result.append(Run(text: content == .verseReference ? "\n" : "\n\n")) }
             result.append(contentsOf: card(content, index: index, uniqueWord: nil, number: nil))
@@ -535,6 +583,9 @@ struct Documents {
             let counts = options.cardPhraseCounts
             let phrases = (comparison.wholePhrases.isEmpty ? [] : comparison.wholePhrases[index]).filter { counts.contains($0.mark.count) }.compactMap { FocusPhrase($0, in: row) }
             result.append(contentsOf: phraseRuns(phrases))
+        case .wordLists:
+            // The chosen lists' words in this verse, in the order they're listed.
+            result.append(contentsOf: listWordRuns(listCardWords.filter { $0.verses.contains(index) }.map(\.word)))
         case .verseText:
             result.append(contentsOf: verse(index, countingWords: cardVersesCountWords))
         case .wholeVerse:
@@ -623,6 +674,18 @@ struct Documents {
 
     /// Words on their own, each marked by its count; plain when Repeated words marking is off (a Words
     /// side still finds the words, but doesn't style them; word-list highlights still show).
+    /// Word-list words as a card side shows them: in their list's color and with its markers, as in the verses.
+    private func listWordRuns(_ words: [FocusListWord]) -> [Run] {
+        var result = [Run]()
+        for (position, word) in words.enumerated() {
+            if position > 0 { result.append(Run(text: ", ")) }
+            if let opening = openingMarker(word.list) { result.append(opening) }
+            result.append(Run(text: word.text, list: options.useColors ? word.list : nil))
+            result.append(contentsOf: listMarkers(word.list))
+        }
+        return result
+    }
+
     private func wordRuns(_ words: [Word]) -> [Run] {
         var result = [Run]()
         for (position, word) in words.enumerated() {

@@ -221,6 +221,9 @@ struct FlashcardSettingsView: View {
             if model.options.cardFrontContent.showsPhrases || model.options.cardBackContent.showsPhrases {
                 phraseFrequencyControls
             }
+            if model.options.cardFrontContent.showsListWords || model.options.cardBackContent.showsListWords {
+                wordListControls
+            }
 
             if phrases && (model.options.cardFrontContent.showsVerse || model.options.cardBackContent.showsVerse) {
                 Picker("Mark shared phrases on verse sides", selection: $model.options.flashcardVerseColoring) {
@@ -283,6 +286,31 @@ struct FlashcardSettingsView: View {
             }
             .help("The shortest shared phrase that gets a card. Raise it for only longer passages the verses have in common. The same setting as Marking → Shared phrases.")
         }
+    }
+
+    /// Which word lists a Word lists side makes cards for: the lists turned on for marking until chosen here.
+    private var wordListControls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Create cards for words from:")
+            if model.options.wordLists.isEmpty {
+                Text("There are no word lists yet. Add one on the Word Lists tab.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(model.options.wordLists) { list in
+                    Toggle(list.name, isOn: Binding(get: { model.options.cardsUse(list) },
+                                                    set: { model.options.setCardsUse(list.id, $0) }))
+                }
+                if model.options.cardListIndices.isEmpty {
+                    Label("Choose at least one word list to create word-list cards.", systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                Text("One card per word of these lists that's in your verses, with every verse it's in. Same word (Marking tab) decides what counts as the same word.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .help("The lists whose words get cards, whether or not they're turned on for marking the verses.")
     }
 
     private var wordFrequencyControls: some View {

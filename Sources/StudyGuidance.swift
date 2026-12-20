@@ -146,7 +146,11 @@ struct EmptyCards: View {
         ContentUnavailableView {
             Label("No flash cards generated", systemImage: "rectangle.stack")
         } description: {
-            if model.options.cardFocus.showsPhrases {
+            if model.options.cardFocus.showsListWords {
+                Text(model.options.cardListIndices.isEmpty
+                     ? "Select at least one word list in Flash cards."
+                     : "None of the chosen word lists' words are in these verses. Choose another list or add more verses.")
+            } else if model.options.cardFocus.showsPhrases {
                 Text(model.options.cardPhraseCounts.isEmpty
                      ? "Select at least one phrase frequency in Flash cards."
                      : "No shared phrases match the selected frequencies. Try a different frequency or a shorter phrase.")

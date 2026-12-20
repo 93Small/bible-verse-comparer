@@ -76,11 +76,11 @@ enum Anki {
             let reference = documents.reference(i)
             let front = documents.htmlRuns(documents.card(documents.options.cardFrontContent, flashcard: flashcard, numbered: true), links: false)
             let back = documents.htmlRuns(documents.cardBack(flashcard), links: false)
-            let wordSuffix = (flashcard.focusWord?.text ?? flashcard.focusPhrase?.text).map { " — \($0)" } ?? ""
+            let wordSuffix = (flashcard.focusWord?.text ?? flashcard.focusPhrase?.text ?? flashcard.focusListWord?.text).map { " — \($0)" } ?? ""
             let sortField = (documents.options.numberVerses ? "\(flashcard.number). " : "") + reference + wordSuffix
             let checksum = Insecure.SHA1.hash(data: Data(sortField.utf8)).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
             // Stable GUIDs make later exports update the same scripture note.
-            let guidSuffix = (flashcard.focusWord?.key ?? flashcard.focusPhrase.map { "phrase:\($0.key)" }).map { ":\($0)" } ?? ""
+            let guidSuffix = (flashcard.focusWord?.key ?? flashcard.focusPhrase.map { "phrase:\($0.key)" } ?? flashcard.focusListWord.map { "list:\($0.key)" }).map { ":\($0)" } ?? ""
             let guid = Insecure.SHA1.hash(data: Data(("KJV-Swift:" + reference + guidSuffix).utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
             let id = String(base + Int64(position))
             try insert("INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?,0,'')", [id,guid,String(modelID),String(now),"-1"," KJV VerseComparer ",front + "\u{1f}" + back,sortField,String(checksum)])

@@ -121,7 +121,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 ### Flash cards
 
 - Choose what goes on the **front** and **back**: the reference, the verse, the verse with its reference, its opening or closing words, rare words, or shared phrases.
-- A **Rare words** side makes a card for each word used a chosen number of times (**1× 2× 3×**). A **Shared phrases** side makes a card for each phrase used **2×** to **8×** times.
+- A **Rare words** side makes a card for each word used a chosen number of times (**1× 2× 3×**). A **Shared phrases** side makes a card for each phrase used **2×** to **8×** times. A **Word lists** side makes a card for each word of the word lists you tick that's in your verses, listing every verse it's in (Same word decides what counts as the same word).
 - **Shared phrases on verse sides: Show / Hide** sets whether verse sides show phrase marking.
 - Cards can be centered and their text scaled to fit, on their own page size. An optional **title card** carries the key on its back.
 

@@ -297,3 +297,65 @@ struct WordCardTests {
         #expect(plain.card(.words, index: 0).allSatisfy { $0.color == .black && !$0.bold }, "a verse's word list too")
     }
 }
+
+struct WordListFlashcardTests {
+    static let verses = PhraseFlashcardTests.verses
+
+    /// Options with a Word lists front and reference back, and two lists: Names (turned on) and Gifts (off).
+    static func listOptions() -> Options {
+        var options = Options()
+        options.cardFrontContent = .wordLists
+        options.cardBackContent = .verseReference
+        options.wordLists = [
+            WordList(name: "Names", entries: ["God", "Word", "Moses"], color: .yellow),
+            WordList(name: "Gifts", entries: ["grace and peace", "God"], color: .orange),
+        ]
+        options.wordLists[1].enabled = false
+        return options
+    }
+
+    @Test func oneCardPerListWordInTheVerses() {
+        let documents = Documents(comparison: Comparison(Self.verses), options: Self.listOptions())
+        // The lists turned on for marking until chosen: Names. "Moses" isn't in the verses.
+        #expect(documents.flashcards.compactMap { $0.focusListWord?.text } == ["Word", "God"], "in the order they first appear")
+        #expect(documents.flashcards.map(\.verseIndices) == [[0, 2], [1, 2]])
+        let word = documents.card(.wordLists, flashcard: documents.flashcards[0])
+        #expect(word.map(\.text).joined() == "Word")
+        #expect(word.first?.list == 0, "in its list's color")
+        #expect(documents.card(.verseReference, flashcard: documents.flashcards[1]).map(\.text).joined() == "Test 1:2\nTest 1:3")
+    }
+
+    @Test func choosingListsChangesTheCards() {
+        var options = Self.listOptions()
+        options.setCardsUse(options.wordLists[1].id, true)
+        options.setCardsUse(options.wordLists[0].id, false)
+        #expect(options.cardListIndices == [1])
+        let documents = Documents(comparison: Comparison(Self.verses), options: options)
+        #expect(documents.flashcards.compactMap { $0.focusListWord?.text } == ["God", "grace and peace"])
+        #expect(documents.flashcards[1].verseIndices == [3, 4, 5], "a listed phrase matches its words in a row")
+        // The choice is saved with the settings.
+        let decoded = try? PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(options))
+        #expect(decoded?.cardListIndices == [1])
+        options.setCardsUse(options.wordLists[1].id, false)
+        #expect(Documents(comparison: Comparison(Self.verses), options: options).flashcards.isEmpty)
+    }
+
+    @Test func aVerseSideListsItsListWords() {
+        var options = Self.listOptions()
+        options.cardFrontContent = .verseReference
+        options.cardBackContent = .wordLists
+        options.setCardsUse(options.wordLists[1].id, true)
+        let documents = Documents(comparison: Comparison(Self.verses), options: options)
+        // The back is the focus, so there's still one card per word; a verse's own words show per verse.
+        #expect(documents.flashcards.count == 3)
+        #expect(documents.card(.wordLists, index: 2).map(\.text).joined() == "God, Word", "in list order")
+    }
+
+    @Test func listCardsFollowSameWord() {
+        var options = Self.listOptions()
+        options.wordLists[0].entries = ["create"]
+        let forms = Documents(comparison: Comparison(Self.verses, matching: .forms), options: options)
+        #expect(forms.flashcards.compactMap { $0.focusListWord?.text } == ["create"], "word forms: “create” finds “created”")
+        #expect(Documents(comparison: Comparison(Self.verses), options: options).flashcards.isEmpty)
+    }
+}

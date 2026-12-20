@@ -33,14 +33,18 @@ enum CardContent: String, CaseIterable, Codable, Identifiable {
     /// Shared phrases, from a phrase comparison: one card per phrase, listing every verse it occurs in.
     /// Which ones (used twice up to eight times) is `Options.cardPhraseCounts`.
     case sharedPhrases = "Shared phrases"
+    /// Word lists: one card per word of the chosen lists (`Options.cardWordLists`) found in the verses,
+    /// listing every verse it occurs in.
+    case wordLists = "Word lists"
 
     var id: String { rawValue }
     /// The sides that show a whole verse.
     var showsVerse: Bool { self == .verseText || self == .wholeVerse }
     var showsWords: Bool { self == .words }
     var showsPhrases: Bool { self == .sharedPhrases }
+    var showsListWords: Bool { self == .wordLists }
     /// Whether this side makes one card per word or phrase rather than one per verse.
-    var isFocused: Bool { showsWords || showsPhrases }
+    var isFocused: Bool { showsWords || showsPhrases || showsListWords }
 }
 
 /// Which words a Words card side uses, by how many times they occur in the list (once to three times); any mix.

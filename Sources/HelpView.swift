@@ -71,7 +71,7 @@ struct HelpView: View {
             "Open a list’s ⋯ menu and choose Edit Words, Phrases & Markers. Turn on Bookend words and phrases to surround each match with parentheses or your own opening and closing characters. You can also add a superscript, a subscript, or both. Each marker follows a matching word or the last word of a matching phrase. Clear the fields to remove the markers.",
         ]),
         Topic(title: "Flash cards and the word index", symbol: "rectangle.on.rectangle.angled", paragraphs: [
-            "Choose Flash cards at the top of the window to make cards: one per verse, or one per rare word or shared phrase. Make them as a PDF to print and cut, or as an Anki deck to study on a computer or phone. The Export settings choose what goes on each side.",
+            "Choose Flash cards at the top of the window to make cards: one per verse, or one per rare word, shared phrase or word-list word. Make them as a PDF to print and cut, or as an Anki deck to study on a computer or phone. The Export settings choose what goes on each side.",
             "Word index lists every word (or every shared phrase, or the words of a word list you pick that are in the verses) of the list with its count and where it occurs, as a page or a spreadsheet (CSV). The bar above it narrows the index to entries containing what you type (exports too), and in the HTML and RTF previews its letters jump to each section and a click on a reference shows that verse.",
         ]),
         Topic(title: "Printing and exporting", symbol: "printer", paragraphs: [

@@ -130,6 +130,20 @@ struct Options: Equatable, Codable {
     var concordanceList: WordList? {
         wordLists.first { $0.id == savedConcordanceWordList } ?? wordLists.first
     }
+    /// The word lists a Word lists card side makes cards for (by id); nil until chosen, meaning the lists
+    /// turned on for marking. Optional so studies saved before the choice existed still open.
+    private var savedCardWordLists: [UUID]?
+    /// Whether a Word lists card side uses `list`.
+    func cardsUse(_ list: WordList) -> Bool { savedCardWordLists.map { $0.contains(list.id) } ?? list.enabled }
+    /// Chooses whether a Word lists card side uses the list `id` (the others keep their choice).
+    mutating func setCardsUse(_ id: UUID, _ used: Bool) {
+        var chosen = wordLists.filter(cardsUse).map(\.id)
+        chosen.removeAll { $0 == id }
+        if used { chosen.append(id) }
+        savedCardWordLists = wordLists.map(\.id).filter(chosen.contains)
+    }
+    /// The lists a Word lists card side uses, as indexes into `wordLists`.
+    var cardListIndices: [Int] { wordLists.indices.filter { cardsUse(wordLists[$0]) } }
     /// What the word index lists.
     enum IndexEntries: Hashable { case words, phrases, wordLists }
     var indexEntries: IndexEntries {

@@ -114,60 +114,11 @@ struct Concordance: Sendable {
     /// (a listed spelling finds every word with the numbers it has in the verses). A listed phrase
     /// matches its words in a row.
     init(_ comparison: Comparison, list name: String?, entries listEntries: [String]) {
-        let shown = comparison.verses[comparison.shown]
-        let rows = shown.map { $0.words.map(\.key) }
-        // The keys each spelling has in the verses (one, unless Strong's numbers tell its uses apart).
-        var keysOfForm = [String: Set<String>]()
-        // Every key's verses and the spellings it was found as, found once for all the list's words.
-        var keyVerses = [String: [Occurrence]](), spellingsOfKey = [String: [String: Int]]()
-        for (verse, row) in shown.enumerated() {
-            var times = [String: Int]()
-            for word in row.words {
-                keysOfForm[word.form, default: []].insert(word.key)
-                times[word.key, default: 0] += 1
-                let spelling = word.text == word.text.uppercased() && word.text.count > 1 ? word.text : word.text.lowercased()
-                spellingsOfKey[word.key, default: [:]][spelling, default: 0] += 1
-            }
-            for (key, count) in times { keyVerses[key, default: []].append(Occurrence(verse: verse, times: count)) }
-        }
-        /// The keys a listed word stands for under the comparison's Same word setting.
-        func keys(of form: String) -> Set<String> {
-            switch comparison.matching {
-            case .exact: [form]
-            case .forms: [WordForms.stem(form)]
-            case .strongs: keysOfForm[form] ?? []
-            }
-        }
-        var seen = Set<[String]>()
+        let matcher = ListMatcher(comparison)
+        var seen = Set<String>()
         let found = listEntries.compactMap { text -> Entry? in
-            let forms = Comparison.keys(in: text)
-            guard !forms.isEmpty, seen.insert(forms).inserted else { return nil }
-            let wanted = forms.map(keys)
-            guard wanted.allSatisfy({ !$0.isEmpty }) else { return nil }
-            var verses = [Occurrence]()
-            var spellings = Set<String>()
-            if wanted.count == 1 {
-                // Each key's occurrences, merged in verse order.
-                var times = [Int: Int]()
-                for key in wanted[0] {
-                    for occurrence in keyVerses[key] ?? [] { times[occurrence.verse, default: 0] += occurrence.times }
-                    if let found = spellingsOfKey[key] { spellings.formUnion(found.keys) }
-                }
-                verses = times.keys.sorted().map { Occurrence(verse: $0, times: times[$0]!) }
-            } else {
-                for (verse, row) in rows.enumerated() where wanted.count <= row.count {
-                    let times = (0...(row.count - wanted.count)).filter { start in
-                        wanted.indices.allSatisfy { wanted[$0].contains(row[start + $0]) }
-                    }.count
-                    if times > 0 { verses.append(Occurrence(verse: verse, times: times)) }
-                }
-            }
-            guard !verses.isEmpty else { return nil }
-            // The listed word as written, then any other spellings it was found as: "love (loved, loveth)".
-            let others = spellings.filter { $0.lowercased() != text.lowercased() }
-                .sorted { $0.count != $1.count ? $0.count < $1.count : $0 < $1 }
-            let word = others.isEmpty ? text : "\(text) (\(others.joined(separator: ", ")))"
-            return Entry(word: word, count: verses.reduce(0) { $0 + $1.times }, verses: verses)
+            guard let match = matcher.match(text), seen.insert(match.key).inserted else { return nil }
+            return Entry(word: match.display, count: match.verses.reduce(0) { $0 + $1.times }, verses: match.verses)
         }
         entries = Self.sorted(found)
         listName = name ?? ""
@@ -402,5 +353,85 @@ extension Documents {
         var text = String(decoding: data, as: UTF8.self)
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         return NSAttributedString(string: text, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.black])
+    }
+}
+
+/// Finds word-list entries in a comparison's shown verses. Words count as the same as the comparison
+/// counts them (Same word): by spelling, by word forms ("love" finds "loved"), or by Strong's number (a
+/// listed spelling finds every word with the numbers it has in the verses). A listed phrase matches its
+/// words in a row. Used by the word-list index and word-list flash cards.
+struct ListMatcher {
+    struct Match {
+        /// The entry as written in the list.
+        let text: String
+        /// The entry, then any other spellings it was found as: "love (loved, loveth)".
+        let display: String
+        /// The entry's words, lowercased: the same for entries differing only in case or punctuation.
+        let key: String
+        /// Each shown verse containing it (index into the comparison's verses), in order.
+        let verses: [Concordance.Occurrence]
+    }
+
+    private let matching: WordMatching
+    private let rows: [[String]]
+    /// The keys each spelling has in the verses (one, unless Strong's numbers tell its uses apart).
+    private var keysOfForm = [String: Set<String>]()
+    /// Every key's verses and the spellings it was found as, found once for all the entries.
+    private var keyVerses = [String: [Concordance.Occurrence]](), spellingsOfKey = [String: Set<String>]()
+
+    init(_ comparison: Comparison) {
+        matching = comparison.matching
+        let shown = comparison.verses[comparison.shown]
+        rows = shown.map { $0.words.map(\.key) }
+        for (verse, row) in shown.enumerated() {
+            var times = [String: Int]()
+            for word in row.words {
+                keysOfForm[word.form, default: []].insert(word.key)
+                times[word.key, default: 0] += 1
+                let spelling = word.text == word.text.uppercased() && word.text.count > 1 ? word.text : word.text.lowercased()
+                spellingsOfKey[word.key, default: []].insert(spelling)
+            }
+            for (key, count) in times { keyVerses[key, default: []].append(Concordance.Occurrence(verse: verse, times: count)) }
+        }
+    }
+
+    /// The keys a listed word stands for under the Same word setting.
+    private func keys(of form: String) -> Set<String> {
+        switch matching {
+        case .exact: [form]
+        case .forms: [WordForms.stem(form)]
+        case .strongs: keysOfForm[form] ?? []
+        }
+    }
+
+    /// Where the entry `text` occurs; nil when it's in none of the verses.
+    func match(_ text: String) -> Match? {
+        let forms = Comparison.keys(in: text)
+        guard !forms.isEmpty else { return nil }
+        let wanted = forms.map(keys)
+        guard wanted.allSatisfy({ !$0.isEmpty }) else { return nil }
+        var verses = [Concordance.Occurrence]()
+        var spellings = Set<String>()
+        if wanted.count == 1 {
+            // Each key's occurrences, merged in verse order.
+            var times = [Int: Int]()
+            for key in wanted[0] {
+                for occurrence in keyVerses[key] ?? [] { times[occurrence.verse, default: 0] += occurrence.times }
+                spellings.formUnion(spellingsOfKey[key] ?? [])
+            }
+            verses = times.keys.sorted().map { Concordance.Occurrence(verse: $0, times: times[$0]!) }
+        } else {
+            for (verse, row) in rows.enumerated() where wanted.count <= row.count {
+                let times = (0...(row.count - wanted.count)).filter { start in
+                    wanted.indices.allSatisfy { wanted[$0].contains(row[start + $0]) }
+                }.count
+                if times > 0 { verses.append(Concordance.Occurrence(verse: verse, times: times)) }
+            }
+        }
+        guard !verses.isEmpty else { return nil }
+        let others = spellings.filter { $0.lowercased() != text.lowercased() }
+            .sorted { $0.count != $1.count ? $0.count < $1.count : $0 < $1 }
+        let display = others.isEmpty ? text : "\(text) (\(others.joined(separator: ", ")))"
+        return Match(text: text, display: display, key: forms.joined(separator: " "), verses: verses)
     }
 }
