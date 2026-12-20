@@ -35,6 +35,24 @@ struct WordList: Codable, Equatable, Identifiable {
     }
 
     var hasMarkers: Bool { markers.isActive }
+
+    /// How a list's words are marked besides their color and markers, like a count's on the Marking tab:
+    /// bold, italic, a dotted underline, their other verses as references, and an occurrence number.
+    struct Style: Codable, Hashable, Sendable {
+        var bold = false, italic = false, underline = false
+        /// After each list word or phrase, the other verses it's in (placed as Marking places references).
+        var references = false
+        /// After each list word or phrase, how many times it occurs in the verses (¹ ² ³ or A B C).
+        var occurrences = false
+        /// Whether the style changes anything.
+        var isActive: Bool { self != Style() }
+    }
+    // Older lists have no style; a plain one is saved as nil so they still decode the same.
+    private var savedStyle: Style?
+    var style: Style {
+        get { savedStyle ?? Style() }
+        set { savedStyle = newValue == Style() ? nil : newValue }
+    }
     /// Another list whose color (and opacity) this one shares, so several lists highlight in one color.
     var sharesColorWith: UUID? = nil
     /// The built-in list this came from, if any (its resource name).

@@ -257,7 +257,7 @@ final class PDFRenderer {
 
     /// Text attributes already built, by everything they depend on: a few dozen styles cover a whole
     /// document, so they're built once each rather than once per run.
-    private struct StyleKey: Hashable { let font: Int, color: Int, background: Int?, below: [Int], underline: Bool, doubleUnderline: Bool, thickUnderline: Bool, subscripted: Bool, superscripted: Bool, list: Int?, size: Double }
+    private struct StyleKey: Hashable { let font: Int, color: Int, background: Int?, below: [Int], underline: Bool, doubleUnderline: Bool, thickUnderline: Bool, dottedUnderline: Bool, subscripted: Bool, superscripted: Bool, list: Int?, size: Double }
     private var styles = [StyleKey: [NSAttributedString.Key: Any]]()
     private var fontsBySize = [Double: [NSFont]]()
 
@@ -282,7 +282,7 @@ final class PDFRenderer {
         var groups = [Group]()
         for run in runs {
             let font = run.fontIndex
-            let style = StyleKey(font: font, color: run.color.rawValue, background: run.background?.rawValue, below: run.backgroundsBelow.map(\.rawValue), underline: run.underline, doubleUnderline: run.doubleUnderline, thickUnderline: run.thickUnderline, subscripted: run.subscripted, superscripted: run.superscripted, list: run.list, size: pointSize)
+            let style = StyleKey(font: font, color: run.color.rawValue, background: run.background?.rawValue, below: run.backgroundsBelow.map(\.rawValue), underline: run.underline, doubleUnderline: run.doubleUnderline, thickUnderline: run.thickUnderline, dottedUnderline: run.dottedUnderline, subscripted: run.subscripted, superscripted: run.superscripted, list: run.list, size: pointSize)
             let attrs = styles[style] ?? documents.attributes(run, size: pointSize, fonts: fonts)
             styles[style] = attrs
             for piece in Self.fragments(run.text) {
@@ -583,12 +583,18 @@ final class SVGPages {
         if style.contains(.double) {
             lines = [CGRect(x: 0, y: position - thickness / 2, width: width, height: thickness),
                      CGRect(x: 0, y: position - thickness * 2.5, width: width, height: thickness)]
+        } else if style.contains(.patternDot) {
+            // A word list's dotted underline: square dots a dot and a half apart.
+            let dot = thickness * 1.2, step = dot * 2.5
+            lines = stride(from: CGFloat(0), to: width - dot / 2, by: step).map {
+                CGRect(x: $0, y: position - dot / 2, width: min(dot, width - $0), height: dot)
+            }
         } else {
             let height = style.contains(.thick) ? thickness * 2 : thickness
             lines = [CGRect(x: 0, y: position - height / 2, width: width, height: height)]
         }
         for line in lines {
-            body += "<rect x=\"\(Self.number(origin.x + start.x))\" y=\"\(Self.number(size.height - line.maxY))\" width=\"\(Self.number(line.width))\" height=\"\(Self.number(line.height))\" fill=\"\(paint.color)\"\(Self.opacity("fill-opacity", paint.alpha))/>\n"
+            body += "<rect x=\"\(Self.number(origin.x + start.x + line.minX))\" y=\"\(Self.number(size.height - line.maxY))\" width=\"\(Self.number(line.width))\" height=\"\(Self.number(line.height))\" fill=\"\(paint.color)\"\(Self.opacity("fill-opacity", paint.alpha))/>\n"
         }
     }
 

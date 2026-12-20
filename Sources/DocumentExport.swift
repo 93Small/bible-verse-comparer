@@ -111,6 +111,7 @@ extension Documents {
             if run.doubleUnderline { value = "<span style=\"text-decoration:underline double\">\(value)</span>" }
             if run.thickUnderline { value = "<span style=\"text-decoration:underline;text-decoration-thickness:0.14em\">\(value)</span>" }
             if run.underline { value = "<u>\(value)</u>" }
+            if run.dottedUnderline { value = "<span style=\"text-decoration:underline dotted\">\(value)</span>" }
             let css = run.backgroundsBelow.isEmpty && run.list == nil ? run.background.flatMap { htmlHighlightColors[$0.rawValue] } : background(for: run).map(Self.cssColor)
             let color = colorIndex(of: run)
             // The page's text is black already, so plain text needs no styling of its own.
@@ -187,7 +188,7 @@ extension Documents {
                 let script = run.subscripted ? "\\sub" : run.superscripted ? "\\super" : ""
                 // \cb is the background TextEdit and Cocoa read; \chcbpat is the shading Word reads.
                 let shading = background(for: run).map(shade).map { "\\cb\($0)\\chcbpat\($0)" } ?? ""
-                result += "{\\f0\\fs\(Int((options.rtfSize * (run.small ? 0.58 : 1) * 2).rounded()))\\cf\(color)\(shading)\(run.bold ? "\\b" : "")\(run.italic ? "\\i" : "")\(run.doubleUnderline ? "\\uldb" : run.thickUnderline ? "\\ulth" : run.underline ? "\\ul" : "")\(script) \(value)}"
+                result += "{\\f0\\fs\(Int((options.rtfSize * (run.small ? 0.58 : 1) * 2).rounded()))\\cf\(color)\(shading)\(run.bold ? "\\b" : "")\(run.italic ? "\\i" : "")\(run.doubleUnderline ? "\\uldb" : run.thickUnderline ? "\\ulth" : run.underline ? "\\ul" : run.dottedUnderline ? "\\uld" : "")\(script) \(value)}"
             }
         }
         if options.titlePage {
@@ -240,6 +241,7 @@ extension Documents {
         if run.doubleUnderline { attrs[.underlineStyle] = NSUnderlineStyle.double.rawValue }
         else if run.thickUnderline { attrs[.underlineStyle] = NSUnderlineStyle.thick.rawValue }
         else if run.underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        else if run.dottedUnderline { attrs[.underlineStyle] = NSUnderlineStyle.single.union(.patternDot).rawValue }
         if run.subscripted { attrs[.baselineOffset] = -size / 4 }
         if run.superscripted { attrs[.baselineOffset] = size / 3 }
         return attrs

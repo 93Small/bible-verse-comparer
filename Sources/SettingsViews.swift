@@ -371,41 +371,46 @@ struct WordListsSection: View {
                     .help("Import text files with one word or phrase per line, or start a new list and type it in.")
             }
             ForEach($model.options.wordLists) { $list in
-                // The name gets the room; the count sits under it, and the rest is in the ⋯ menu.
-                HStack(spacing: 8) {
-                    // A switch reads as on or off at a glance, and stays bright while the rest of an off list dims.
-                    Toggle("Highlight \(list.name)", isOn: $list.enabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .help(list.enabled ? "Highlighting “\(list.name)” — click to turn it off" : "Not highlighting “\(list.name)” — click to turn it on")
-                    HStack(spacing: 6) {
-                        if let index = model.options.wordLists.firstIndex(where: { $0.id == list.id }), list.sharesColorWith != nil {
-                            // Sharing another list's color: show it; the menu changes or ends the sharing.
-                            let shared = model.options.highlightColor(ofList: index)
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(Color(nsColor: shared.color.withAlphaComponent(shared.opacity)))
-                                .frame(width: 30, height: 16)
-                                .overlay { Image(systemName: "link").font(.caption).foregroundStyle(.black.opacity(0.6)) }
-                                .help("Shares the color of “\(leaderName(of: list))”")
-                        } else {
-                            ColorPicker("Color for \(list.name)", selection: color(of: $list), supportsOpacity: true)
-                                .labelsHidden()
-                                .controlSize(.small)
-                                .help("The list's color; the color window's opacity slider makes a highlight lighter.")
-                            styleButton(for: $list)
+                // The name gets the room; the count sits under it, and the rest is in the ⋯ menu. The marking
+                // buttons get a line of their own, like a count's row on the Marking tab.
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        // A switch reads as on or off at a glance, and stays bright while the rest of an off list dims.
+                        Toggle("Highlight \(list.name)", isOn: $list.enabled)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            .help(list.enabled ? "Highlighting “\(list.name)” — click to turn it off" : "Not highlighting “\(list.name)” — click to turn it on")
+                        HStack(spacing: 6) {
+                            if let index = model.options.wordLists.firstIndex(where: { $0.id == list.id }), list.sharesColorWith != nil {
+                                // Sharing another list's color: show it; the menu changes or ends the sharing.
+                                let shared = model.options.highlightColor(ofList: index)
+                                RoundedRectangle(cornerRadius: 4)
+                                    .fill(Color(nsColor: shared.color.withAlphaComponent(shared.opacity)))
+                                    .frame(width: 30, height: 16)
+                                    .overlay { Image(systemName: "link").font(.caption).foregroundStyle(.black.opacity(0.6)) }
+                                    .help("Shares the color of “\(leaderName(of: list))”")
+                            } else {
+                                ColorPicker("Color for \(list.name)", selection: color(of: $list), supportsOpacity: true)
+                                    .labelsHidden()
+                                    .controlSize(.small)
+                                    .help("The list's color; the color window's opacity slider makes a highlight lighter.")
+                                styleButton(for: $list)
+                            }
+                            VStack(alignment: .leading, spacing: 1) {
+                                TextField("Name", text: $list.name)
+                                    .textFieldStyle(.plain)
+                                    .accessibilityLabel("List name")
+                                Text(list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        VStack(alignment: .leading, spacing: 1) {
-                            TextField("Name", text: $list.name)
-                                .textFieldStyle(.plain)
-                                .accessibilityLabel("List name")
-                            Text(list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .opacity(list.enabled ? 1 : 0.6)
+                        listMenu(for: list)
                     }
-                    .opacity(list.enabled ? 1 : 0.6)
-                    listMenu(for: list)
+                    ListMarkingButtons(list: $list, markerStyle: model.options.markerStyle)
+                        .padding(.leading, 40)
                 }
                 .popover(isPresented: Binding(get: { editing == list.id }, set: { if !$0 { editing = nil } }), arrowEdge: .leading) {
                     WordListEditor(list: $list)
@@ -462,7 +467,7 @@ struct WordListsSection: View {
     private func listMenu(for list: WordList) -> some View {
         let others = model.options.wordLists.filter { $0.id != list.id && $0.sharesColorWith == nil }
         return Menu {
-            Button("Edit Words, Phrases & Markers…") { editing = list.id }
+            Button("Edit Words & Phrases…") { editing = list.id }
             Menu("Color") {
                 if list.sharesColorWith != nil {
                     Button("Use Its Own Color") { model.useOwnColor(list.id) }
@@ -497,44 +502,56 @@ struct WordListsSection: View {
     }
 }
 
-struct CustomMarkerEditor: View {
-    @Binding var markers: CustomMarkers
-
-    private func marker(_ key: WritableKeyPath<CustomMarkers, String?>) -> Binding<String> {
-        Binding(get: { markers[keyPath: key] ?? "" }, set: { markers[keyPath: key] = $0.isEmpty ? nil : $0 })
-    }
+/// A word list's marking besides its color, laid out like a count's row on the Marking tab: bold, italic
+/// and underline, its markers, its words' other verses as references, and an occurrence number.
+struct ListMarkingButtons: View {
+    @Binding var list: WordList
+    /// The words' occurrence marker style, which the list's numbers follow (¹ ² ³ or A B C).
+    let markerStyle: OccurrenceMarker
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Grid(alignment: .leading) {
-                GridRow {
-                    Text("Superscript")
-                    TextField("e.g. A", text: marker(\.superscriptText))
-                        .accessibilityLabel("Superscript")
-                }
-                GridRow {
-                    Text("Subscript")
-                    TextField("e.g. 1", text: marker(\.subscriptText))
-                        .accessibilityLabel("Subscript")
-                }
+        HStack(spacing: 4) {
+            HStack(spacing: 2) {
+                Toggle(isOn: $list.style.bold) { Image(systemName: "bold") }
+                    .help("Bold the words in “\(list.name)”")
+                    .accessibilityLabel("Bold \(list.name)")
+                Toggle(isOn: $list.style.italic) { Image(systemName: "italic") }
+                    .help("Italicize the words in “\(list.name)”")
+                    .accessibilityLabel("Italic \(list.name)")
+                Toggle(isOn: $list.style.underline) { Image(systemName: "underline") }
+                    .help("Underline the words in “\(list.name)” (dotted, told apart from the counts' underlines)")
+                    .accessibilityLabel("Underline \(list.name)")
             }
-            .frame(width: 280)
-            Toggle("Bookend words and phrases", isOn: $markers.bookends.enabled)
-            if markers.bookends.enabled {
-                HStack {
-                    TextField("Opening", text: $markers.bookends.opening)
-                        .accessibilityLabel("Opening bookend")
-                    Text("match")
-                    TextField("Closing", text: $markers.bookends.closing)
-                        .accessibilityLabel("Closing bookend")
-                }
-                .frame(width: 280)
+            CountMarkersButton(described: "words in “\(list.name)”", style: markers)
+            Toggle(isOn: $list.style.occurrences) {
+                Text(markerStyle == .letters ? "ᴬᴮᶜ" : "¹²³")
             }
-            Text("Bookends surround each match. Superscripts and subscripts follow it, even with colors off.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(width: 280, alignment: .leading)
+            .help("After each word or phrase from “\(list.name)”, how many times it occurs in the verses, in the occurrence markers' style")
+            .accessibilityLabel("Occurrence numbers for \(list.name)")
+            Toggle(isOn: $list.style.references) {
+                Text("[ref]").font(.caption.monospaced())
+            }
+            .help("After each word or phrase from “\(list.name)”, the other verses it's in, placed like the counts' references (Marking tab)")
+            .accessibilityLabel("References for \(list.name)")
         }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .disabled(!list.enabled)
+    }
+
+    /// The list's bookends, superscript and subscript as a count's style, for the Marking tab's markers button.
+    private var markers: Binding<CountStyle> {
+        Binding(get: {
+            var style = CountStyle()
+            style.bookends = list.bookends
+            style.markers.superscriptText = list.superscriptText
+            style.markers.subscriptText = list.subscriptText
+            return style
+        }, set: { style in
+            list.bookends = style.bookends
+            list.superscriptText = style.markers.superscriptText
+            list.subscriptText = style.markers.subscriptText
+        })
     }
 }
 
@@ -546,8 +563,6 @@ struct WordListEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Name", text: $list.name).font(.headline)
-            CustomMarkerEditor(markers: $list.markers)
-            Divider().frame(width: 280)
             Text("One word or phrase per line. Case and punctuation don't matter.").font(.caption).foregroundStyle(.secondary)
             if list.builtIn != nil {
                 Text(WordList.builtInNote).font(.caption).foregroundStyle(.secondary)

@@ -413,4 +413,62 @@ struct BuiltInWordListTests {
         #expect(lists.map(\.name) == ["Kings", "Prophets", "Priests"])
         #expect(lists[0].sharesColorWith == nil && lists[1].sharesColorWith == lists[0].id && lists[2].sharesColorWith == lists[0].id)
     }
+
+}
+
+extension WordListTests {
+    /// Options marking only word lists: no counts, phrases, unique ends, references or colors.
+    func listOnly(_ lists: [WordList]) -> Options {
+        var settings = options(lists)
+        settings.useColors = false
+        settings.markWords = false
+        settings.markPhrases = false
+        settings.showWordReferences = false
+        settings.uniqueBeginning.enabled = false
+        settings.uniqueEnding.enabled = false
+        return settings
+    }
+
+    @Test func listsBoldItalicizeAndUnderlineTheirWords() throws {
+        var list = WordList(name: "Bold", entries: ["God", "the world"], color: Self.yellow)
+        list.style.bold = true
+        list.style.underline = true
+        // Saved and opened again, the style is kept; a plain list stays plain.
+        let saved = try PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(list))
+        #expect(saved.style == list.style)
+        #expect(WordList(name: "Plain", entries: [], color: Self.yellow).style == WordList.Style())
+        // Marked even with colors off.
+        let documents = Documents(comparison: Self.comparison, options: listOnly([saved]))
+        let runs = documents.verse(0)
+        let god = try #require(runs.first { $0.text == "God" })
+        #expect(god.bold && god.dottedUnderline && !god.italic && !god.doubleUnderline)
+        #expect(runs.contains { $0.text == " " && $0.dottedUnderline }, "the underline runs on under “the world”")
+        #expect(!(runs.first { $0.text == "loved" }?.bold ?? true))
+        #expect(String(decoding: documents.html(), as: UTF8.self).contains("underline dotted"))
+    }
+
+    @Test func listsNumberTheirWordsByOccurrences() {
+        var list = WordList(name: "Counted", entries: ["God", "the world"], color: Self.yellow)
+        list.style.occurrences = true
+        let documents = Documents(comparison: Self.comparison, options: listOnly([list]))
+        let runs = documents.verse(0)
+        #expect(runs.map(\.text).joined() == "For God2 so loved the world1, that he gave.", "God is in both verses, “the world” once")
+        #expect(runs.first { $0.text == "2" }?.superscripted == true)
+        var letters = listOnly([list])
+        letters.markerStyle = .letters
+        #expect(Documents(comparison: Self.comparison, options: letters).verse(0).map(\.text).joined().contains("GodB so"))
+    }
+
+    @Test func listsNameTheirWordsOtherVerses() {
+        var list = WordList(name: "Referenced", entries: ["God", "the world"], color: Self.yellow)
+        list.style.references = true
+        var settings = listOnly([list])
+        settings.referencePlacement = .afterWord
+        let inline = Documents(comparison: Self.comparison, options: settings).verse(0).map(\.text).joined()
+        #expect(inline.hasPrefix("For God[John 3:17] so"), "\(inline)")
+        #expect(inline.contains("the world,"), "“the world” is in no other verse")
+        settings.referencePlacement = .endOfVerse
+        let gathered = Documents(comparison: Self.comparison, options: settings).verse(1).map(\.text).joined()
+        #expect(gathered.hasSuffix("[God: John 3:16]"), "\(gathered)")
+    }
 }
