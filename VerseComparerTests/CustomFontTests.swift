@@ -8,15 +8,24 @@ import PDFKit
 @Suite("Custom fonts", .serialized)
 @MainActor
 struct CustomFontTests {
-    /// A font file macOS ships but hasn't activated, so its family isn't installed: a stand-in for one the
-    /// user downloaded. Nil if this Mac has none.
+    /// A font file whose family isn't installed: a stand-in for one the user downloaded. It's the test
+    /// bundle's Gochi Hand (SIL Open Font License, Fixtures/GochiHand-OFL.txt), so the tests run on any Mac,
+    /// CI runners included. If this Mac has Gochi Hand installed, it's a font file macOS ships but hasn't
+    /// activated, from /System/Library/AssetsV2. Nil if this Mac has neither.
     static let uninstalledFont: URL? = {
+        let installed = InstalledFontCatalog.familySet
+        func notInstalled(_ file: URL) -> Bool {
+            let families = FontStore.families(in: file)
+            return families.count == 1 && !installed.contains(families[0])
+        }
+        if let bundled = Bundle(for: FixtureBundleToken.self).url(forResource: "GochiHand-Regular", withExtension: "ttf"),
+           notInstalled(bundled) {
+            return bundled
+        }
         let root = URL(fileURLWithPath: "/System/Library/AssetsV2", isDirectory: true)
         guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return nil }
-        let installed = InstalledFontCatalog.familySet
-        for case let file as URL in files where ["ttf", "otf"].contains(file.pathExtension.lowercased()) {
-            let families = FontStore.families(in: file)
-            if families.count == 1, !installed.contains(families[0]) { return file }
+        for case let file as URL in files where ["ttf", "otf"].contains(file.pathExtension.lowercased()) && notInstalled(file) {
+            return file
         }
         return nil
     }()
@@ -118,3 +127,6 @@ private extension CGPDFDictionaryRef {
         return names.list
     }
 }
+
+/// Finds the test bundle, which holds the font fixture (Bundle.main is the app that hosts the tests).
+private final class FixtureBundleToken {}
