@@ -674,14 +674,17 @@ struct Documents {
 
     /// Words on their own, each marked by its count; plain when Repeated words marking is off (a Words
     /// side still finds the words, but doesn't style them; word-list highlights still show).
-    /// Word-list words as a card side shows them: in their list's color and with its markers, as in the verses.
+    /// Word-list words as a card side shows them: as in the verses, in their list's color and with its
+    /// markers when the list's highlighting is on; plain when it's off (a list can make cards without
+    /// highlighting anything).
     private func listWordRuns(_ words: [FocusListWord]) -> [Run] {
         var result = [Run]()
         for (position, word) in words.enumerated() {
             if position > 0 { result.append(Run(text: ", ")) }
-            if let opening = openingMarker(word.list) { result.append(opening) }
-            result.append(Run(text: word.text, list: options.useColors ? word.list : nil))
-            result.append(contentsOf: listMarkers(word.list))
+            let marked = options.wordLists.indices.contains(word.list) && options.wordLists[word.list].enabled
+            if marked, let opening = openingMarker(word.list) { result.append(opening) }
+            result.append(Run(text: word.text, list: marked && options.useColors ? word.list : nil))
+            if marked { result.append(contentsOf: listMarkers(word.list)) }
         }
         return result
     }

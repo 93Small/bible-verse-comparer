@@ -340,6 +340,22 @@ struct WordListFlashcardTests {
         #expect(Documents(comparison: Comparison(Self.verses), options: options).flashcards.isEmpty)
     }
 
+    @Test func listsWithHighlightingOffMakePlainCards() {
+        var options = Self.listOptions()
+        options.wordLists[1].bookends.enabled = true
+        // Gifts makes cards but its highlighting is off, so its words aren't colored or bookended.
+        options.setCardsUse(options.wordLists[1].id, true)
+        options.setCardsUse(options.wordLists[0].id, false)
+        let documents = Documents(comparison: Comparison(Self.verses), options: options)
+        let runs = documents.card(.wordLists, flashcard: documents.flashcards[1])
+        #expect(runs.map(\.text).joined() == "grace and peace")
+        #expect(runs.allSatisfy { $0.list == nil && $0.background == nil })
+        // Turned on, it's colored as in the verses.
+        options.wordLists[1].enabled = true
+        let on = Documents(comparison: Comparison(Self.verses), options: options)
+        #expect(on.card(.wordLists, flashcard: on.flashcards[1]).contains { $0.list == 1 })
+    }
+
     @Test func aVerseSideListsItsListWords() {
         var options = Self.listOptions()
         options.cardFrontContent = .verseReference
