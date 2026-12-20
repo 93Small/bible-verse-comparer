@@ -318,7 +318,7 @@ struct PhraseConcordanceTests {
     }
 }
 
-/// The word index chooses on its own whether it lists phrases; the Marking tab only sets how they look.
+/// The word index chooses on its own whether it lists phrases; the Style tab only sets how they look.
 @MainActor
 struct PhraseIndexTests {
     @Test func phraseIndexFindsPhrasesWithMarkingOff() async throws {

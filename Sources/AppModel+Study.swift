@@ -230,7 +230,7 @@ struct QuickSetup: Identifiable, Equatable {
                        content: .flashcards, format: .pdf, style: styles[0]),
             QuickSetup(name: "Anki deck", symbol: "rectangle.stack", detail: "The same flash cards as a deck for the Anki app.",
                        content: .flashcards, format: .anki, style: styles[0]),
-            QuickSetup(name: "Print", symbol: "printer", detail: "A PDF of the verses in the Print marking style: black and white, with count numbers instead of colors.",
+            QuickSetup(name: "Print", symbol: "printer", detail: "A PDF of the verses in the Print preset: black and white, with count numbers instead of colors.",
                        content: .verses, format: .pdf, style: styles[4]),
         ]
     }()

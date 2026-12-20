@@ -21,7 +21,7 @@ struct HelpView: View {
             "Make images for slides or social media: choose PNG or SVG in the toolbar's format menu. Pages are saved transparent; set Page design → Background to Image to put a picture behind the text.",
             "Make a word index: choose Word index in the toolbar. Index entries (Output settings) switches between words, shared phrases and word lists.",
             "Highlight your own words: on the Compare tab, under Word lists, switch on a built-in list or import a text file with one word or phrase per line.",
-            "Go back to a standard look: choose a style from the Style menu at the top of the Style settings. A changed marking shows which style it started from.",
+            "Go back to a standard look: choose one from the Preset menu at the top of the Style settings. A changed marking shows which preset it started from.",
         ]),
         Topic(title: "Writing verse lists", symbol: "list.bullet", paragraphs: [
             "Each line can hold one verse (John 3:16), a range (John 3:16–18), a range across chapters (John 3:36–4:2) or a whole chapter (Ps 23). Put several on one line with “;”. Bullets and numbering at the start of a line are ignored.",
@@ -60,12 +60,12 @@ struct HelpView: View {
             "Phrases follow the Same word setting: with Word forms, “he loved the world” and “he loveth the world” are one phrase; with Strong’s numbers (KJV), so are “faith and love” and “faith and charity”.",
             "Words and phrases can be marked at the same time. Where they want the same color or underline, Marking priority decides which shows.",
         ]),
-        Topic(title: "Markers, styles and undo", symbol: "wand.and.stars", paragraphs: [
+        Topic(title: "Markers, presets and undo", symbol: "wand.and.stars", paragraphs: [
             "In Style, turn on Occurrence markers under Word frequency or Shared phrases to number each word or phrase by its count. Choose Numbers or Letters, raised or lowered. A means once, B twice, C three times and D four times.",
             "Each count also has a markers button, (), after B I U: bookends such as ( and ) around those words or phrases, and your own superscript or subscript after them. Phrase bookends surround the whole phrase. They show with or without occurrence markers.",
-            "The Style menu at the top of the Style settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Print (black and white, with count numbers, and shared phrases in parentheses). The Print button under Start from uses the same style. A changed marking shows which style it started from and what changed.",
-            "Save Current Marking as a Style… keeps your own settings under a name, to use again from the same menu.",
-            "Every settings change can be undone with Edit → Undo (⌘Z), including choosing a style and Reset All Settings.",
+            "The Preset menu at the top of the Style settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Print (black and white, with count numbers, and shared phrases in parentheses). The Print button under Start from uses the same preset. A changed marking shows which preset it started from and what changed.",
+            "Save Current Marking as a Preset… keeps your own settings under a name, to use again from the same menu.",
+            "Every settings change can be undone with Edit → Undo (⌘Z), including choosing a preset and Reset All Settings.",
         ]),
         Topic(title: "Word lists", symbol: "list.bullet.rectangle", paragraphs: [
             "Word lists (on the Compare tab) highlight your own words and phrases, each list in its own color. Switch on a built-in list (Place Names, Names of People, Animals…), or import text files with one word or phrase per line.",

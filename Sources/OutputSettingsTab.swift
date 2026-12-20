@@ -423,7 +423,7 @@ struct QuickSetupView: View {
         .buttonStyle(.bordered)
         .tint(selected ? .accentColor : nil)
         .controlSize(.regular)
-        .help("\(setup.detail) Uses the “\(setup.style.name)” marking style.")
+        .help("\(setup.detail) Uses the “\(setup.style.name)” preset.")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

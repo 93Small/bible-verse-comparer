@@ -175,7 +175,7 @@ enum SettingsDestination: Hashable {
         case .verseLabels: "References & Numbering"
         case .flashcards: "Flash cards"
         case .pageDesign: "Page design"
-        case .markingStyles: "Marking styles"
+        case .markingStyles: "Presets"
         case .useColors: "Use colors"
         case .sameWord: "Same word"
         case .rareWords: "Word frequency"
@@ -315,8 +315,8 @@ enum SettingsIndex {
             ("Same outline on both sides", "outline card back"),
         ])
         + entries(.markingStyles, [
-            ("Marking style", "preset styles save saved marking"),
-            ("Save Current Marking as a Style", "preset save style"),
+            ("Preset", "preset presets styles marking style save saved"),
+            ("Save Current Marking as a Preset", "preset save style"),
         ])
         + entries(.useColors, [
             ("Use colors", "black and white grayscale print colour colors off"),

@@ -26,7 +26,7 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 
 **Highlight your own words.** On the **Compare** tab, under **Word lists**, switch on a built-in list (Place Names, Names of People, Animals…) or click **Import Lists…** to load a text file with one word or phrase per line.
 
-**Change how words are marked.** Choose what's marked on the **Compare** tab (Word frequency, Shared phrases, Unique verse sections, word lists). Then pick a look from the **Style** menu at the top of the **Style** tab (Standard, Easy reading, Highlighter, Print…) and adjust each kind of marking below it. If you change a style, the menu says which one you started from and what changed; choose it again to go back. **Save Current Marking as a Style…** keeps your own.
+**Change how words are marked.** Choose what's marked on the **Compare** tab (Word frequency, Shared phrases, Unique verse sections, word lists). Then pick a look from the **Preset** menu at the top of the **Style** tab (Standard, Easy reading, Highlighter, Print…) and adjust each kind of marking below it. If you change a preset, the menu says which one you started from and what changed; choose it again to go back. **Save Current Marking as a Preset…** keeps your own.
 
 **Save your work.** **File → Save Study** (⌘S) keeps the verse list, notes and all settings in one `.vstudy` file. **Save Verse List** keeps just the references, as text.
 
@@ -83,14 +83,14 @@ Below the rows:
 - **Occurrence markers** add the count after each marked word or phrase as a number (¹ ² ³) or letter (A B C D), raised or lowered, so it can be read without color. HTML, RTF and PDF verses also get a one-line key.
 - **Use colors** (top of the tab) turns every color off at once for black-and-white output; bold, italics, underlines, markers and references stay, and your colors come back when it's on again.
 - **Marking priority** (advanced, at the bottom) ranks every kind of marking. Where two land on the same word, the higher one's text color, underline, count marker and references show; backgrounds blend with the higher on top; bold and italics combine. **Rank each count separately** gives each count its own row.
-- **Styles.** The **Style** menu switches the whole marking at once:
+- **Presets.** The **Preset** menu switches the whole marking at once:
   - **Standard**, the default.
   - **Easy reading**, with no references or dividers.
   - **Other verses at the end of each verse**.
   - **Highlighter**, with backgrounds instead of text colors.
   - **Print**: black and white, with count numbers and shared phrases in parentheses.
 
-  **Save Current Marking as a Style…** keeps your own. A changed marking shows the nearest style and what changed, such as "Standard, with changed occurrence markers".
+  **Save Current Marking as a Preset…** keeps your own. A changed marking shows the nearest preset and what changed, such as "Standard, with changed occurrence markers".
 
 ### Word lists
 
@@ -134,7 +134,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - Three tabs: **Compare** (what's marked: counts, phrases, unique sections, word lists, cross-references), **Style** (how it's matched and how it looks: style, colors, Same word, shortest phrase, each marking's look, priority) and **Output** (format, labels, flash cards, word index, page design). Sections that don't apply to the chosen contents and format are hidden, and a note at the bottom says how to show them.
 - **Show advanced settings** (at the end of each tab) shows the fine controls: B I U per count, separate opacities, cross-reference options, marking priority, bold numbers, book name styles, page breaks and the text outline. A setting that's in use stays visible either way.
 - **Find a setting** (top of the panel) searches every setting by name and opens its section.
-- **Edit → Undo** (⌘Z) undoes settings changes. **Bible Verse Comparer → Reset All Settings…** resets everything except your verse list, notes, word lists and saved styles; Undo brings the settings back.
+- **Edit → Undo** (⌘Z) undoes settings changes. **Bible Verse Comparer → Reset All Settings…** resets everything except your verse list, notes, word lists and saved presets; Undo brings the settings back.
 
 ### Bibles
 
@@ -148,7 +148,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - **Verse notes** (Verses → Verse Notes…, ⌥⌘N, or the note button above the verse list): a note for any verse, shown in gray italics under it in HTML, RTF and PDF and on the back of its flash cards (PDF and Anki). Notes are kept by reference, so they follow the verse into other lists and translations, and survive Reset All Settings; *Show verse notes* (Export → References & Numbering) leaves them out without losing them.
 - **Settings search** now finds individual settings ("underline", "opacity", "softness", "Strong's"), matches every word typed in any order, opens the first result on Return, and scrolls to and outlines the section.
 - **Translations** (File → Translation, or the Bible menu under the verse list): KJV, ASV (1901), YLT (1898) and BSB, all public domain. The choice is remembered; Reset All Settings returns to the KJV. See `Resources/Translations/ABOUT THESE TRANSLATIONS.txt` (the ASV and BSB leave out 16 verses).
-- **Same word** (Marking tab): count words by exact spelling (as before), by **word forms** (love, loved, loveth, loving and spake/spoken/speak are one word, with the KJV's -eth/-est endings handled), or — with the KJV — by **Strong's number**, the Hebrew or Greek word behind the English ("lovest" in John 21:15 is G25, in 21:17 G5368; "charity" and "love" are both G26). Word-index entries then list every spelling, with the number and original word: `love, charity (G26 ἀγάπη agápē)`, and clicking a word shows Strong's definition. Shared phrases follow the same setting: with word forms "he loved the world" and "he loveth the world" are one phrase, and with Strong's numbers so are "faith and love" (1 Thessalonians 5:8) and "faith and charity" (1 Timothy 2:15). Word lists still match spellings.
+- **Same word** (Style tab): count words by exact spelling (as before), by **word forms** (love, loved, loveth, loving and spake/spoken/speak are one word, with the KJV's -eth/-est endings handled), or — with the KJV — by **Strong's number**, the Hebrew or Greek word behind the English ("lovest" in John 21:15 is G25, in 21:17 G5368; "charity" and "love" are both G26). Word-index entries then list every spelling, with the number and original word: `love, charity (G26 ἀγάπη agápē)`, and clicking a word shows Strong's definition. Shared phrases follow the same setting: with word forms "he loved the world" and "he loveth the world" are one phrase, and with Strong's numbers so are "faith and love" (1 Thessalonians 5:8) and "faith and charity" (1 Timothy 2:15). Word lists still match spellings.
   The Strong's dictionary is adapted from [Open Scriptures](https://github.com/openscriptures/strongs) and, unlike the rest of the bundled data, is licensed **CC-BY-SA 4.0** (the app's code stays MIT); see `Resources/Strongs/ABOUT STRONG'S NUMBERS.txt`.
 - **PNG and SVG images**: verses, flash cards and word indexes can be saved as a folder of 300 ppi PNG images or SVG drawings, transparent by default, with an optional background image (Page design → Background).
 - **Quick setup** (top of the Output tab): one click for Memorize, Memorize ¹²³, Anki deck or a black-and-white Print sheet.
@@ -161,7 +161,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - **Print** (File → Print…, ⌘P) whatever is shown, laid out as its PDF; the print dialog's PDF menu also saves it.
 - **Click a word** in the preview to see how many times the list uses it and the verses it's in (each one a link), with **Find in Preview** to step through it.
 - **Undo and redo settings** (Edit → Undo, ⌘Z), including Reset All Settings; a slider drag is one step.
-- **Marking styles**: a Style menu at the top of the Marking tab switches the whole marking at once (Standard, Easy reading, Other verses at the end of each verse, Highlighter, Print — black and white with count numbers and shared phrases in parentheses, the same style as Quick setup's Print button), and saves your own. A changed marking shows the nearest style and what changed from it (for example "Standard, with changed occurrence markers").
+- **Marking presets**: a Preset menu at the top of the Style tab switches the whole marking at once (Standard, Easy reading, Other verses at the end of each verse, Highlighter, Print — black and white with count numbers and shared phrases in parentheses, the same preset as Quick setup's Print button), and saves your own. A changed marking shows the nearest preset and what changed from it (for example "Standard, with changed occurrence markers").
 - **Other verses at the end of each verse**: the ⋯ button next to "List other verses" can gather a verse's cross-references after it, labeled with their word or phrase, so the verse reads without interruption.
 - **Title page (or title card) with a key**: an optional first page with your title, the verses covered and a key to every color, underline and reference; flash cards get a title card with the key on its back (PDF and Anki).
 - **Help** (Help → Bible Verse Comparer Help, ⌘?) and **example lists** (Verses → Examples, and in the empty preview).
@@ -202,7 +202,7 @@ To time the heavy work (loading, search, comparing, indexes, Related Verses and 
 
 - `Comparison.swift`, `ComparisonEngine.swift`, `WordForms.swift`, `Strongs.swift`: reference parsing, word counts, shared phrases and the unique opening and closing words.
 - `Documents.swift`, `DocumentExport.swift`, `PDFRenderer.swift`, `Concordance.swift`: styled text runs and the HTML, RTF, PDF, PNG and SVG output, and the word index.
-- `ExportOptions.swift`, `MarkingStyle.swift`, `WordList.swift`, `PreferencesStore.swift`, `StudyFile.swift`: settings, marking styles, word lists and how they're saved.
+- `ExportOptions.swift`, `MarkingStyle.swift`, `WordList.swift`, `PreferencesStore.swift`, `StudyFile.swift`: settings, marking presets, word lists and how they're saved.
 - `Anki.swift`: system SQLite3 database plus a small built-in ZIP writer for Anki packages (no external tools).
 - `AppModel.swift` and its extensions: app state (`@Observable`), async comparing, rendering and exporting, with stale work cancelled.
 - `ContentView.swift`, `SettingsInspector.swift`, `OutputSettingsTab.swift`, `MarkingSettingsTab.swift`, `SettingsViews.swift`, `PreviewViews.swift`, `Previews.swift`: the SwiftUI interface and the PDF and rich-text previews.
@@ -218,7 +218,7 @@ The approved burgundy open-book icon with gold on the left and purple on the rig
 
 ## Settings labels follow the comparison
 
-Labels describe what each option actually does: the Marking tab shows a Word frequency group and a Shared phrases group, each with its own count rows, count numbers and other-verse options, and their help tips and VoiceOver labels say which group they belong to.
+Labels describe what each option actually does: the Compare and Style tabs show a Word frequency group and a Shared phrases group, each with its own count rows, count numbers and other-verse options, and their help tips and VoiceOver labels say which group they belong to.
 
 ## Privacy
 

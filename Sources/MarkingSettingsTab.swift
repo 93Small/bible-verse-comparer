@@ -417,8 +417,9 @@ extension SettingsInspector {
     }
 }
 
-/// The Style menu at the top of the Style tab: the built-in and saved marking styles (the one in use
-/// checked), saving the current marking as a style, and deleting saved ones.
+/// The Preset menu at the top of the Style tab: the built-in and saved presets (the one in use
+/// checked), saving the current marking as a preset, and deleting saved ones. (In code a preset is a
+/// MarkingStyle; only the names people read say preset.)
 struct MarkingStylePicker: View {
     @Bindable var model: AppModel
     @State private var naming = false
@@ -428,7 +429,7 @@ struct MarkingStylePicker: View {
         let current = model.currentMarkingStyle
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Label("Style", systemImage: "wand.and.stars")
+                Label("Preset", systemImage: "wand.and.stars")
                 Menu(current?.name ?? "Custom") {
                     Section("Built in") {
                         ForEach(MarkingStyle.builtIn) { style in item(style, current: current) }
@@ -439,12 +440,12 @@ struct MarkingStylePicker: View {
                         }
                     }
                     Divider()
-                    Button("Save Current Marking as a Style…") {
+                    Button("Save Current Marking as a Preset…") {
                         name = current.map { MarkingStyle.builtIn.contains($0) ? "" : $0.name } ?? ""
                         naming = true
                     }
                     if !model.markingStyles.isEmpty {
-                        Menu("Delete Style") {
+                        Menu("Delete Preset") {
                             ForEach(model.markingStyles) { style in
                                 Button(style.name) { model.deleteMarkingStyle(style.id) }
                             }
@@ -459,16 +460,16 @@ struct MarkingStylePicker: View {
                 Text("\(nearest.style.name), with changed \(nearest.changes.formatted(.list(type: .and))).")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .help("Choose \(nearest.style.name) in the menu to go back to it, or save this marking as a style of your own.")
+                    .help("Choose \(nearest.style.name) in the menu to go back to it, or save this marking as a preset of your own.")
             }
         }
-        .alert("Save marking style", isPresented: $naming) {
+        .alert("Save preset", isPresented: $naming) {
             TextField("Name", text: $name)
             Button("Save") { model.saveMarkingStyle(named: name) }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Saves the colors, styles, count numbers, other-verse and opening/closing word settings under a name, to use again from this menu. A style with the same name is replaced.")
+            Text("Saves the colors, styles, count numbers, other-verse and opening/closing word settings under a name, to use again from this menu. A preset with the same name is replaced.")
         }
     }
 
