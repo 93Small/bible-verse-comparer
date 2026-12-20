@@ -275,7 +275,7 @@ enum SettingsIndex {
             ("Title page with a key", "title card cover legend key"),
             ("Title", "heading name title page"),
             ("Deck name", "anki deck filename"),
-            ("Index entries", "word index concordance words phrases"),
+            ("Index entries", "word index concordance words phrases word lists"),
         ])
         + entries(.verseLabels, [
             ("Number verses and cards (1. 2. 3.)", "numbering numbers order"),

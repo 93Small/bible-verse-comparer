@@ -822,9 +822,16 @@ struct Documents {
     }
     /// Whether the concordance lists shared phrases: when the comparison has them and they're chosen.
     /// The phrases are found for the index when it lists them, whether or not phrases are marked in the verses.
-    var concordanceListsPhrases: Bool { comparison.unit != .words && options.concordanceOfPhrases }
+    var concordanceListsPhrases: Bool { comparison.unit != .words && options.concordanceOfPhrases && !options.concordanceOfWordLists }
     func concordance() -> Concordance {
-        var concordance = Concordance(comparison, phrases: concordanceListsPhrases)
+        var concordance: Concordance
+        if options.concordanceOfWordLists {
+            // The chosen list, whether or not it's turned on for marking the verses.
+            let list = options.concordanceList
+            concordance = Concordance(comparison, list: list?.name, entries: list?.entries ?? [])
+        } else {
+            concordance = Concordance(comparison, phrases: concordanceListsPhrases)
+        }
         concordance.filter(options.concordanceFilter)
         return concordance
     }

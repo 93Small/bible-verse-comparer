@@ -22,7 +22,7 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 
 **Make images for slides or social media.** Choose **PNG** or **SVG** from the format menu in the toolbar. Pages are saved as a folder of images, transparent by default; under **Page design → Background**, choose **Image** to put a picture behind the text. Turn on **Show advanced settings** for a text outline that keeps words readable on busy pictures.
 
-**Make a word or phrase index.** Choose **Word index** in the toolbar. On the Export tab, **Index entries** switches between words and shared phrases. Export as HTML, PDF, RTF, CSV (for Excel or Numbers), PNG or SVG.
+**Make a word or phrase index.** Choose **Word index** in the toolbar. On the Export tab, **Index entries** switches between words, shared phrases and a word list. Export as HTML, PDF, RTF, CSV (for Excel or Numbers), PNG or SVG.
 
 **Highlight your own words.** On the **Word Lists** tab, switch on a built-in list (Place Names, Names of People, Animals…) or click **Import Lists…** to load a text file with one word or phrase per line.
 
@@ -115,7 +115,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - **Backgrounds** (Page design): one background image is shared by PDF, PNG and SVG. The PDF always uses it; PNG and SVG use it when **Background** is set to **Image** (each is **Transparent** by default). Photos, PDF and SVG images all work. **Image size** is **Actual size**, **Scale to fit**, **Fit width** or **Fit height**, always centered. Flash cards can have a different back image. SVG pages embed the image in every page file (a PDF image as a 300 ppi picture).
 - **Text outline** (Page design, advanced) puts a border of color around every letter so text stays readable over a picture. Set its **Transparency**, **Thickness**, **Softness** and color (**Custom color**, or **Contrast with text** for black or white, whichever stands out more). Flash-card backs can have their own outline.
 - **Anki** exports a native `.apkg`; re-exported verses update their earlier notes.
-- **Word index**: every word of the compared verses, alphabetically, in its count color, with its count and verses (`loved (3): John 3:16; 1 John 4:10 (×2)`). **Index entries: Shared phrases** lists the shared phrases instead. A filter above the preview narrows it, and A–Z letters jump between sections.
+- **Word index**: every word of the compared verses, alphabetically, in its count color, with its count and verses (`loved (3): John 3:16; 1 John 4:10 (×2)`). **Index entries: Shared phrases** lists the shared phrases instead, and **Word list** lists the words of the word list you pick that are in the verses, with where each is found (`faith (2): Romans 5:1; Ephesians 2:8`); words not in the verses are left out. Same word applies, so with word forms `love` also finds `loved`. A filter above the preview narrows it, and A–Z letters jump between sections.
 - **Print** (⌘P) prints whatever is shown, laid out as its PDF.
 
 ### Flash cards

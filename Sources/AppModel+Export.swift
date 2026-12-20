@@ -21,7 +21,7 @@ extension AppModel {
         let panel = NSSavePanel()
         panel.message = "Export \(selected.summary). Use Save Study (⌘S) to keep editing your study later."
         // A word index is named after its title: "… Word Index" or "… Phrase Index".
-        let indexSuffix = comparison.unit != .words && options.concordanceOfPhrases ? " Phrase Index" : " Word Index"
+        let indexSuffix = options.concordanceOfWordLists ? " \(options.concordanceList?.name ?? "Word List") Index" : comparison.unit != .words && options.concordanceOfPhrases ? " Phrase Index" : " Word Index"
         let baseName = selectedContent == .concordance ? deckName + indexSuffix : deckName
         if selected.isPageImages {
             // A folder of images, one per page (or card side), named after it.

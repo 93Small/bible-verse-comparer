@@ -19,7 +19,7 @@ struct HelpView: View {
             "Make an Anki deck: click Anki deck under Quick setup, set the Deck name, then Export.",
             "Print a black-and-white sheet: click Print under Quick setup. Counts show as small numbers and shared phrases in parentheses. Then File → Print (⌘P).",
             "Make images for slides or social media: choose PNG or SVG in the toolbar's format menu. Pages are saved transparent; set Page design → Background to Image to put a picture behind the text.",
-            "Make a word index: choose Word index in the toolbar. Index entries (Export settings) switches between words and shared phrases.",
+            "Make a word index: choose Word index in the toolbar. Index entries (Export settings) switches between words, shared phrases and a word list.",
             "Highlight your own words: on the Word Lists tab, switch on a built-in list or import a text file with one word or phrase per line.",
             "Go back to a standard look: choose a style from the Style menu at the top of the Marking settings. A changed marking shows which style it started from.",
         ]),
@@ -72,7 +72,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Flash cards and the word index", symbol: "rectangle.on.rectangle.angled", paragraphs: [
             "Choose Flash cards at the top of the window to make cards: one per verse, or one per rare word or shared phrase. Make them as a PDF to print and cut, or as an Anki deck to study on a computer or phone. The Export settings choose what goes on each side.",
-            "Word index lists every word (or every shared phrase) of the list with its count and where it occurs, as a page or a spreadsheet (CSV). The bar above it narrows the index to entries containing what you type (exports too), and in the HTML and RTF previews its letters jump to each section and a click on a reference shows that verse.",
+            "Word index lists every word (or every shared phrase, or the words of a word list you pick that are in the verses) of the list with its count and where it occurs, as a page or a spreadsheet (CSV). The bar above it narrows the index to entries containing what you type (exports too), and in the HTML and RTF previews its letters jump to each section and a click on a reference shows that verse.",
         ]),
         Topic(title: "Printing and exporting", symbol: "printer", paragraphs: [
             "File → Print… (⌘P) prints what's shown, laid out as its PDF. In the print dialog, the PDF menu also saves it as a PDF or opens it in Preview.",

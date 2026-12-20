@@ -113,6 +113,32 @@ struct Options: Equatable, Codable {
     func ranks(_ item: PriorityItem, above other: PriorityItem) -> Bool { rank(item) < rank(other) }
     /// Whether the word index lists shared phrases (found for it, marked or not) or words; words by default.
     var concordanceOfPhrases = false
+    /// Whether the word index lists the words of the turned-on word lists, one section per list (over
+    /// `concordanceOfPhrases`). Optional so studies saved before the choice existed still open.
+    private var savedConcordanceOfWordLists: Bool?
+    var concordanceOfWordLists: Bool {
+        get { savedConcordanceOfWordLists ?? false }
+        set { savedConcordanceOfWordLists = newValue ? true : nil }
+    }
+    /// The word list a word-list index lists (by id); nil, or a list since removed, means the first list.
+    private var savedConcordanceWordList: UUID?
+    var concordanceWordList: UUID? {
+        get { savedConcordanceWordList }
+        set { savedConcordanceWordList = newValue }
+    }
+    /// The list a word-list index lists: the chosen one, else the first (nil when there are none).
+    var concordanceList: WordList? {
+        wordLists.first { $0.id == savedConcordanceWordList } ?? wordLists.first
+    }
+    /// What the word index lists.
+    enum IndexEntries: Hashable { case words, phrases, wordLists }
+    var indexEntries: IndexEntries {
+        get { concordanceOfWordLists ? .wordLists : concordanceOfPhrases ? .phrases : .words }
+        set {
+            concordanceOfWordLists = newValue == .wordLists
+            concordanceOfPhrases = newValue == .phrases
+        }
+    }
     /// Only the word index entries containing this (ignoring case and accents); blank lists them all.
     var concordanceFilter = ""
     /// How the words that set each verse apart at its start and at its end are marked.

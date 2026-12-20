@@ -167,7 +167,7 @@ enum PerformanceTrace {
     }
     /// Whether the word index lists shared phrases, so the comparison has to find them even when they
     /// aren't marked.
-    var indexNeedsPhrases: Bool { content == .concordance && options.concordanceOfPhrases }
+    var indexNeedsPhrases: Bool { content == .concordance && options.indexEntries == .phrases }
     /// What counts as the same word for the next comparison. Only the built-in KJV has Strong's numbers;
     /// with another Bible, words are matched by spelling instead.
     var activeMatching: WordMatching { options.wordMatching == .strongs && !strongsAvailable ? .exact : options.wordMatching }

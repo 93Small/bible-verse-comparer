@@ -73,11 +73,20 @@ extension SettingsInspector {
         "Front: \(model.options.cardFrontContent.rawValue) · Back: \(model.options.cardBackContent.rawValue)"
     }
 
+    /// What a CSV word index holds, for what the index lists.
+    private var csvCaption: String {
+        switch model.options.indexEntries {
+        case .words: "A spreadsheet of every word, its count and its verses, for Excel or Numbers."
+        case .phrases: "A spreadsheet of the phrases, their counts and their verses, for Excel or Numbers."
+        case .wordLists: "A spreadsheet of the word list's words, their counts and their verses, for Excel or Numbers."
+        }
+    }
+
     @ViewBuilder var formatSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             switch model.format {
             case .html: sizeControl("Text size", value: $model.options.htmlSize)
-            case .csv: Text(model.options.concordanceOfPhrases ? "A spreadsheet of the phrases, their counts and their verses, for Excel or Numbers." : "A spreadsheet of every word, its count and its verses, for Excel or Numbers.")
+            case .csv: Text(csvCaption)
                 .font(.caption).foregroundStyle(.secondary)
             case .pdf, .png, .svg:
                 if model.format == .png {
@@ -104,13 +113,30 @@ extension SettingsInspector {
             if !verses {
                 // What the index lists. Choosing phrases finds them for the index even when the Marking tab
                 // doesn't mark them, as flash-card phrase sides do.
-                Picker("Index entries", selection: $model.options.concordanceOfPhrases) {
-                    Text("Words").tag(false)
-                    Text("Shared phrases").tag(true)
+                Picker("Index entries", selection: $model.options.indexEntries) {
+                    Text("Words").tag(Options.IndexEntries.words)
+                    Text("Shared phrases").tag(Options.IndexEntries.phrases)
+                    Text("Word list").tag(Options.IndexEntries.wordLists)
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
                 .fixedSize()
-                .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses.")
+                .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses. Word list: the words of one word list found in the verses, with their counts and verses.")
+                if model.options.concordanceOfWordLists {
+                    // Which list the index lists: any of them, turned on for marking or not.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Picker("Word list", selection: Binding(get: { model.options.concordanceList?.id },
+                                                               set: { model.options.concordanceWordList = $0 })) {
+                            if model.options.wordLists.isEmpty { Text("None").tag(UUID?.none) }
+                            ForEach(model.options.wordLists) { Text($0.name).tag(Optional($0.id)) }
+                        }
+                        .fixedSize()
+                        .disabled(model.options.wordLists.isEmpty)
+                        Text("The list's words found in your verses, with where they're found. Words not in the verses are left out.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .help("The word list whose words the index lists, whether or not it's turned on for marking the verses.")
+                }
                 // What counts as one entry: a spelling, every form of a word, or a Strong's number. The same
                 // setting as Marking → Same word, which shows there for verses and flash cards.
                 VStack(alignment: .leading, spacing: 2) {
@@ -422,7 +448,11 @@ struct ExportConfigurationSummary: View {
         case .flashcards:
             return "Front: \(model.options.cardFrontContent.rawValue) · Back: \(model.options.cardBackContent.rawValue)"
         case .concordance:
-            return model.options.concordanceOfPhrases ? "Shared-phrase index as \(model.format.rawValue)" : "Word index as \(model.format.rawValue)"
+            switch model.options.indexEntries {
+            case .words: return "Word index as \(model.format.rawValue)"
+            case .phrases: return "Shared-phrase index as \(model.format.rawValue)"
+            case .wordLists: return "\(model.options.concordanceList?.name ?? "Word list") index as \(model.format.rawValue)"
+            }
         }
     }
 

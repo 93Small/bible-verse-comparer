@@ -28,10 +28,13 @@ struct Concordance: Sendable {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         filter = text
-        entries = entries.filter { $0.word.range(of: text, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        func matches(_ entry: Entry) -> Bool { entry.word.range(of: text, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        entries = entries.filter(matches)
     }
     /// Whether the entries are phrases (the comparison counted phrases) rather than single words.
     let phrases: Bool
+    /// In a word-list index, the list's name (nil otherwise; "" when there's no list to index).
+    private(set) var listName: String?
     var totalWords: Int { entries.reduce(0) { $0 + $1.count } }
 
     /// With `phrases` (nil: whenever the comparison has phrases), the shared phrases rather than the words.
@@ -101,11 +104,83 @@ struct Concordance: Sendable {
             phrases = true
             unsorted = Self.phraseEntries(comparison, display: display)
         }
-        entries = unsorted.sorted { a, b in
+        entries = Self.sorted(unsorted)
+        verseCount = comparison.shown.count
+    }
+
+    /// A word-list index: the entries of the word list `name` found in the shown verses, with how often
+    /// and where; entries not in the verses are left out. Words count as the same as the comparison
+    /// counts them (Same word): by spelling, by word forms ("love" finds "loved"), or by Strong's number
+    /// (a listed spelling finds every word with the numbers it has in the verses). A listed phrase
+    /// matches its words in a row.
+    init(_ comparison: Comparison, list name: String?, entries listEntries: [String]) {
+        let shown = comparison.verses[comparison.shown]
+        let rows = shown.map { $0.words.map(\.key) }
+        // The keys each spelling has in the verses (one, unless Strong's numbers tell its uses apart).
+        var keysOfForm = [String: Set<String>]()
+        // Every key's verses and the spellings it was found as, found once for all the list's words.
+        var keyVerses = [String: [Occurrence]](), spellingsOfKey = [String: [String: Int]]()
+        for (verse, row) in shown.enumerated() {
+            var times = [String: Int]()
+            for word in row.words {
+                keysOfForm[word.form, default: []].insert(word.key)
+                times[word.key, default: 0] += 1
+                let spelling = word.text == word.text.uppercased() && word.text.count > 1 ? word.text : word.text.lowercased()
+                spellingsOfKey[word.key, default: [:]][spelling, default: 0] += 1
+            }
+            for (key, count) in times { keyVerses[key, default: []].append(Occurrence(verse: verse, times: count)) }
+        }
+        /// The keys a listed word stands for under the comparison's Same word setting.
+        func keys(of form: String) -> Set<String> {
+            switch comparison.matching {
+            case .exact: [form]
+            case .forms: [WordForms.stem(form)]
+            case .strongs: keysOfForm[form] ?? []
+            }
+        }
+        var seen = Set<[String]>()
+        let found = listEntries.compactMap { text -> Entry? in
+            let forms = Comparison.keys(in: text)
+            guard !forms.isEmpty, seen.insert(forms).inserted else { return nil }
+            let wanted = forms.map(keys)
+            guard wanted.allSatisfy({ !$0.isEmpty }) else { return nil }
+            var verses = [Occurrence]()
+            var spellings = Set<String>()
+            if wanted.count == 1 {
+                // Each key's occurrences, merged in verse order.
+                var times = [Int: Int]()
+                for key in wanted[0] {
+                    for occurrence in keyVerses[key] ?? [] { times[occurrence.verse, default: 0] += occurrence.times }
+                    if let found = spellingsOfKey[key] { spellings.formUnion(found.keys) }
+                }
+                verses = times.keys.sorted().map { Occurrence(verse: $0, times: times[$0]!) }
+            } else {
+                for (verse, row) in rows.enumerated() where wanted.count <= row.count {
+                    let times = (0...(row.count - wanted.count)).filter { start in
+                        wanted.indices.allSatisfy { wanted[$0].contains(row[start + $0]) }
+                    }.count
+                    if times > 0 { verses.append(Occurrence(verse: verse, times: times)) }
+                }
+            }
+            guard !verses.isEmpty else { return nil }
+            // The listed word as written, then any other spellings it was found as: "love (loved, loveth)".
+            let others = spellings.filter { $0.lowercased() != text.lowercased() }
+                .sorted { $0.count != $1.count ? $0.count < $1.count : $0 < $1 }
+            let word = others.isEmpty ? text : "\(text) (\(others.joined(separator: ", ")))"
+            return Entry(word: word, count: verses.reduce(0) { $0 + $1.times }, verses: verses)
+        }
+        entries = Self.sorted(found)
+        listName = name ?? ""
+        phrases = false
+        verseCount = comparison.shown.count
+    }
+
+    /// Entries in alphabetical order, ignoring case and accents and with numbers in numeric order.
+    private static func sorted(_ entries: [Entry]) -> [Entry] {
+        entries.sorted { a, b in
             let order = a.word.compare(b.word, options: [.caseInsensitive, .diacriticInsensitive, .numeric])
             return order == .orderedSame ? a.word < b.word : order == .orderedAscending
         }
-        verseCount = comparison.shown.count
     }
 
     /// The phrases a phrase comparison counts, in the shown verses: each word's longest repeated run.
@@ -161,6 +236,12 @@ struct Concordance: Sendable {
     /// "1,234 words · 456 different · 12 verses", or for phrases "30 shared phrases · 64 occurrences · 12 verses"
     var summary: String {
         let verses = verseCount == 1 ? "1 verse" : "\(verseCount.formatted()) verses"
+        if let listName {
+            if listName.isEmpty { return "There are no word lists. Add one on the Word Lists tab." }
+            let words = entries.count == 1 ? "1 word" : "\(entries.count.formatted()) words"
+            if !filter.isEmpty { return "\(words) from \(listName) containing “\(filter)” · \(verses)" }
+            return "\(words) from \(listName) · \(totalWords.formatted()) occurrences · \(verses)"
+        }
         if !filter.isEmpty {
             let what = phrases ? (entries.count == 1 ? "phrase" : "phrases") : (entries.count == 1 ? "word" : "words")
             return "\(entries.count.formatted()) \(what) containing “\(filter)” · \(verses)"
@@ -168,7 +249,10 @@ struct Concordance: Sendable {
         if phrases { return "\(entries.count.formatted()) phrases · \(totalWords.formatted()) occurrences · \(verses)" }
         return "\(totalWords.formatted()) words · \(entries.count.formatted()) different · \(verses)"
     }
-    var title: String { phrases ? "Phrase Index" : "Word Index" }
+    var title: String {
+        if let listName { return listName.isEmpty ? "Word List Index" : "\(listName) Index" }
+        return phrases ? "Phrase Index" : "Word Index"
+    }
 
     static func sectionTitle(_ word: String) -> String {
         guard let first = word.first, first.isLetter else { return "#" }
@@ -204,6 +288,8 @@ extension Documents {
     /// One entry as styled runs: the word in bold and in its count color (as in the verse exports),
     /// then its count and references.
     func concordanceRuns(_ entry: Concordance.Entry) -> [Run] {
+        // A word-list index is plain bold: its entries aren't counted words or phrases.
+        if options.concordanceOfWordLists { return concordanceListRuns(entry) }
         // Phrases are marked like shared phrases (twice to four times), words like word counts; with that
         // marking switched off on the Marking tab, the entry stays plain (bold black).
         let phrases = concordanceListsPhrases
@@ -213,6 +299,18 @@ extension Documents {
         let style = phrases ? phraseStyle(entry.count) : countStyle(entry.count)
         let enabled = phrases ? options.markPhrases : options.markWords
         var runs = enabled ? style.markers.wrapping(marked) : [marked]
+        runs.append(Run(text: " (\(entry.count)): "))
+        for (i, occurrence) in entry.verses.enumerated() {
+            if i > 0 { runs.append(Run(text: "; ")) }
+            runs.append(Run(text: reference(occurrence.verse), target: occurrence.verse))
+            if occurrence.times > 1 { runs.append(Run(text: " (×\(occurrence.times))")) }
+        }
+        return runs
+    }
+
+    /// A word-list index entry: the word in plain bold, then its count and references.
+    private func concordanceListRuns(_ entry: Concordance.Entry) -> [Run] {
+        var runs = [Run(text: entry.word, bold: true)]
         runs.append(Run(text: " (\(entry.count)): "))
         for (i, occurrence) in entry.verses.enumerated() {
             if i > 0 { runs.append(Run(text: "; ")) }

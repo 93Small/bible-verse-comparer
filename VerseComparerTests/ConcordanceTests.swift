@@ -55,6 +55,74 @@ struct ConcordanceTests {
         #expect(lines.contains("loved,3,2,John 3:16; 1 John 4:10 (×2)"))
     }
 
+    /// Options indexing the words of the second of two lists (switched off for marking).
+    private func wordListOptions() -> Options {
+        var options = Options()
+        options.wordLists = [
+            WordList(name: "Other", entries: ["world"], color: .cyan),
+            WordList(name: "Gospel", entries: ["Love", "hated", "gave", "only begotten Son", "propitiation", "loved"], color: .yellow),
+        ]
+        options.wordLists[1].enabled = false
+        options.concordanceWordList = options.wordLists[1].id
+        options.indexEntries = .wordLists
+        return options
+    }
+
+    @Test func wordListIndexListsTheChosenListsWordsInTheVerses() throws {
+        let docs = Documents(comparison: Self.sample, options: wordListOptions())
+        let concordance = docs.concordance()
+        #expect(concordance.title == "Gospel Index")
+        // Matched by spelling: "Love" in the list finds "love" in 1 John 4:10; "hated" isn't in the verses.
+        #expect(concordance.entries.map(\.word) == ["gave", "Love", "loved", "only begotten Son", "propitiation"])
+        #expect(concordance.sections.map(\.title) == ["G", "L", "O", "P"], "one A–Z index")
+        let loved = try entry("loved", in: concordance)
+        #expect(docs.concordanceReferences(loved) == "John 3:16; 1 John 4:10 (×2)")
+        #expect(docs.concordanceReferences(try entry("only begotten Son", in: concordance)) == "John 3:16", "a listed phrase matches its words in a row")
+        #expect(concordance.summary == "5 words from Gospel · \(concordance.totalWords) occurrences · 4 verses")
+        // Plain bold, without the list's color.
+        let runs = docs.concordanceRuns(loved)
+        #expect(runs.first?.bold == true && runs.first?.list == nil && runs.first?.background == nil)
+    }
+
+    @Test func wordListIndexFollowsSameWord() throws {
+        var options = wordListOptions()
+        options.wordLists[1].entries = ["love"]
+        let forms = Comparison(Self.sample.verses.map(\.verse), matching: .forms)
+        let concordance = Documents(comparison: forms, options: options).concordance()
+        // With word forms, "love" also finds "loved" (three times) as well as "love" (twice).
+        let love = try #require(concordance.entries.first)
+        #expect(love.word == "love (loved)")
+        #expect(love.count == 5)
+        // By spelling it's only "love" (Romans 5:8, 1 John 4:10).
+        #expect(Documents(comparison: Self.sample, options: options).concordance().entries.map(\.count) == [2])
+    }
+
+    @Test func wordListIndexCSVAndChoices() {
+        let data = Documents(comparison: Self.sample, options: wordListOptions()).concordanceCSV()
+        let lines = String(decoding: data, as: UTF8.self).dropFirst().components(separatedBy: "\r\n").filter { !$0.isEmpty }
+        #expect(lines.first == "Word,Occurrences,Verses,References")
+        #expect(lines.contains("loved,3,2,John 3:16; 1 John 4:10 (×2)"))
+        // A removed list falls back to the first; no lists at all says so.
+        var options = wordListOptions()
+        options.concordanceWordList = UUID()
+        #expect(Documents(comparison: Self.sample, options: options).concordance().title == "Other Index")
+        options.wordLists = []
+        let empty = Documents(comparison: Self.sample, options: options).concordance()
+        #expect(empty.entries.isEmpty && empty.summary.hasPrefix("There are no word lists"))
+    }
+
+    @Test func indexEntriesChoiceIsSavedAndOldStudiesOpen() throws {
+        var options = Options()
+        options.indexEntries = .wordLists
+        options.concordanceWordList = UUID(uuidString: "00000000-0000-0000-0000-000000000001")
+        #expect(!options.concordanceOfPhrases)
+        let decoded = try PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(options))
+        #expect(decoded.indexEntries == .wordLists && decoded.concordanceWordList == options.concordanceWordList)
+        options.indexEntries = .phrases
+        #expect(options.concordanceOfPhrases && !options.concordanceOfWordLists)
+        #expect(Options().indexEntries == .words)
+    }
+
     @Test func csvFieldsAreQuotedAndFormulasNeutralized() {
         #expect(Documents.csvField("plain") == "plain")
         #expect(Documents.csvField("a,b") == "\"a,b\"")

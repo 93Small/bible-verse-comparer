@@ -81,9 +81,9 @@ struct MarkingKey: View {
     /// Whether the comparison found shared phrases, so they're marked alongside (or instead of) words.
     private var phrases: Bool { unit != .words && options.markPhrases }
     /// Whether a word index lists shared phrases (rather than words).
-    private var indexListsPhrases: Bool { unit != .words && options.concordanceOfPhrases }
+    private var indexListsPhrases: Bool { unit != .words && options.concordanceOfPhrases && !options.concordanceOfWordLists }
     /// The counts the key explains: for a word index, only the kind it lists, when that kind is marked.
-    private var showsWords: Bool { content == .concordance ? !indexListsPhrases && options.markWords : options.markWords }
+    private var showsWords: Bool { content == .concordance ? !indexListsPhrases && !options.concordanceOfWordLists && options.markWords : options.markWords }
     private var showsPhrases: Bool { content == .concordance ? indexListsPhrases && options.markPhrases : phrases }
     /// Whether there's anything to explain: CSV is plain text, and a word index with its kind unmarked is plain.
     var isShown: Bool { format != .csv && (showsWords || showsPhrases || content.showsVerses) }
@@ -543,7 +543,7 @@ struct IndexBar: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: "line.3.horizontal.decrease.circle").foregroundStyle(.secondary)
-                TextField(model.options.concordanceOfPhrases ? "Show phrases containing…" : "Show words containing…", text: $model.options.concordanceFilter)
+                TextField(model.options.indexEntries == .phrases ? "Show phrases containing…" : "Show words containing…", text: $model.options.concordanceFilter)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 260)
                     .help("Lists only the entries containing this, in the preview and in what you export or print. Clear it to list them all.")
