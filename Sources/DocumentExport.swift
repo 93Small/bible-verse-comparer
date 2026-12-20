@@ -74,7 +74,7 @@ extension Documents {
             lines.append(line)
         }
         for entry in listKeys {
-            let name = Run(text: options.wordLists[entry.list].name, list: options.useColors ? entry.list : nil)
+            let name = Run(text: options.wordLists[entry.list].name, list: listColor(entry.list)).styled(options.wordLists[entry.list].style)
             var line = [Run]()
             if let opening = openingMarker(entry.list) { line.append(opening) }
             line.append(name)

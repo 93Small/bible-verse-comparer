@@ -112,7 +112,7 @@ struct MarkingSwitches: View {
         }
         .menuStyle(.button)
         .fixedSize()
-        .help("Word lists: turn each list's highlighting on or off")
+        .help("Word lists: turn each list on or off (its color has its own checkbox on the Word Lists tab)")
     }
 }
 
@@ -219,10 +219,14 @@ struct MarkingKey: View {
                         let list = options.wordLists[group.index]
                         HStack(spacing: 1) {
                             if list.bookends.enabled { Text(list.bookends.opening) }
+                            let colored = options.useColors && list.colored
                             Text(group.names)
-                                .foregroundStyle(!options.useColors ? Color.primary : group.text ? Color(nsColor: group.color) : .black)
+                                .bold(list.style.bold)
+                                .italic(list.style.italic)
+                                .underline(list.style.underline, pattern: .dot)
+                                .foregroundStyle(!colored ? Color.primary : group.text ? Color(nsColor: group.color) : .black)
                                 .padding(.horizontal, 3)
-                                .background(!options.useColors ? Color.clear : group.text ? .white : Color(nsColor: group.color), in: RoundedRectangle(cornerRadius: 3))
+                                .background(!colored ? Color.clear : group.text ? .white : Color(nsColor: group.color), in: RoundedRectangle(cornerRadius: 3))
                             if list.bookends.enabled { Text(list.bookends.closing) }
                             if let upper = list.superscriptText { Text(upper).font(.caption2).baselineOffset(5) }
                             if let lower = list.subscriptText { Text(lower).font(.caption2).baselineOffset(-3) }
@@ -249,13 +253,15 @@ struct MarkingKey: View {
             let upper: String?
             let lower: String?
             let bookends: WordList.Bookends?
+            let colored: Bool
+            let style: WordList.Style
         }
         var groups = [(index: Int, names: String, color: NSColor, text: Bool)]()
         var positions = [GroupKey: Int]()
         for (index, list) in options.wordLists.enumerated() where list.enabled && !list.entries.isEmpty {
-            guard options.useColors || list.hasMarkers else { continue }
+            guard list.marksWords(useColors: options.useColors) else { continue }
             let key = GroupKey(leader: list.sharesColorWith ?? list.id, upper: list.superscriptText, lower: list.subscriptText,
-                               bookends: list.bookends.enabled ? list.bookends : nil)
+                               bookends: list.bookends.enabled ? list.bookends : nil, colored: list.colored, style: list.style)
             if let position = positions[key] {
                 groups[position].names += " + " + list.name
                 continue

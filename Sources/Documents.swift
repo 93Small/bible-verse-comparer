@@ -278,7 +278,7 @@ struct Documents {
         // Word lists only highlight, so with every color off they mark nothing.
         listKeys = options.wordLists.indices.filter { index in
             let list = options.wordLists[index]
-            return list.enabled && (options.useColors || list.hasMarkers || list.style.isActive)
+            return list.enabled && list.marksWords(useColors: options.useColors)
         }.map { index in
             let keys = options.wordLists[index].matchKeys
             return (index, keys.words, keys.phrases, options.wordLists[index].matchesForms)
@@ -499,7 +499,13 @@ struct Documents {
     func listOccurrenceMarker(_ list: Int, count: Int) -> Run {
         Run(text: options.markerStyle.text(for: count), subscripted: options.markerPosition == .subscript,
             superscripted: options.markerPosition == .superscript,
-            list: options.useColors && listColorsText[list] ? list : nil)
+            list: listColorsText[list] ? listColor(list) : nil)
+    }
+
+    /// The list whose color a run takes: `list`, when colors are on and the list's own color is.
+    func listColor(_ list: Int?) -> Int? {
+        guard let list, options.useColors, options.wordLists[list].colored else { return nil }
+        return list
     }
 
     func openingMarker(_ index: Int) -> Run? {
@@ -750,7 +756,7 @@ struct Documents {
             if position > 0 { result.append(Run(text: ", ")) }
             let marked = options.wordLists.indices.contains(word.list) && options.wordLists[word.list].enabled
             if marked, let opening = openingMarker(word.list) { result.append(opening) }
-            let run = Run(text: word.text, list: marked && options.useColors ? word.list : nil)
+            let run = Run(text: word.text, list: marked ? listColor(word.list) : nil)
             result.append(marked ? run.styled(options.wordLists[word.list].style) : run)
             if marked { result.append(contentsOf: listMarkers(word.list)) }
         }
@@ -763,7 +769,7 @@ struct Documents {
             if position > 0 { result.append(Run(text: " ")) }
             let list = list(forWord: word.form)
             if let list, let opening = openingMarker(list) { result.append(opening) }
-            var run = Run(text: word.text, list: options.useColors ? list : nil)
+            var run = Run(text: word.text, list: listColor(list))
             if let list { run = run.styled(options.wordLists[list].style) }
             if options.markWords {
                 let count = comparison.counts[word.key, default: 0]
@@ -842,7 +848,7 @@ struct Documents {
             } else {
                 // A space inside a unique beginning or ending is marked with it, so underlines and highlights run on.
                 let within = i > 0 && side(i - 1) != nil && side(i - 1) == side(i) ? side(i) : nil
-                var gapRun = countMarked(Run(text: gap, list: options.useColors && listed.continues[i] ? listed.lists[i] : nil), word: nil, phrase: continuingPhrase)
+                var gapRun = countMarked(Run(text: gap, list: listed.continues[i] ? listColor(listed.lists[i]) : nil), word: nil, phrase: continuingPhrase)
                 gapRun.color = .black
                 // A listed phrase's underline runs on under its spaces.
                 if listed.continues[i], let list = listed.lists[i], options.wordLists[list].style.underline { gapRun.dottedUnderline = true }
@@ -864,7 +870,7 @@ struct Documents {
             }
             let customWord = wordCounted ? countStyle(wordCount).savedMarkers : nil
             customWord?.appendOpening(to: &result)
-            var listedWord = Run(text: word.text, list: options.useColors ? listed.lists[i] : nil)
+            var listedWord = Run(text: word.text, list: listColor(listed.lists[i]))
             if let list = listed.lists[i] { listedWord = listedWord.styled(options.wordLists[list].style) }
             let counted = countMarked(listedWord, word: wordCounted ? wordCount : nil, phrase: phraseCounted ? mark?.count : nil)
             result.append(marked(counted, unique: side(i)))

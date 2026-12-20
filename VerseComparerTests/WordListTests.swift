@@ -497,4 +497,19 @@ extension WordListTests {
         cards.setCardsUse(saved.id, true)
         #expect(Documents(comparison: verses, options: cards).flashcards.first?.verseIndices == [0, 1])
     }
+
+    @Test func aListCanBeOnWithItsColorOff() throws {
+        var list = WordList(name: "Plain", entries: ["God"], color: Self.yellow)
+        #expect(list.colored, "lists are colored unless their color is unchecked")
+        list.colored = false
+        list.style.bold = true
+        let saved = try PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(list))
+        #expect(!saved.colored)
+        let runs = Documents(comparison: Self.comparison, options: options([saved])).verse(0)
+        let god = try #require(runs.first { $0.text == "God" })
+        #expect(god.bold && god.list == nil && god.background == nil, "bold, but not highlighted")
+        // With nothing but its color, an uncolored list marks nothing.
+        list.style.bold = false
+        #expect(Documents(comparison: Self.comparison, options: options([list])).listKeys.isEmpty)
+    }
 }

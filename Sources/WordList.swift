@@ -47,6 +47,17 @@ struct WordList: Codable, Equatable, Identifiable {
         /// Whether the style changes anything.
         var isActive: Bool { self != Style() }
     }
+    /// Whether the list colors its words (highlights them, or colors their text). Off, a list that's on
+    /// still marks its words with its other settings (B I U, markers, numbers, references). Older lists
+    /// have none: colored.
+    private var savedColored: Bool?
+    var colored: Bool {
+        get { savedColored ?? true }
+        set { savedColored = newValue ? nil : false }
+    }
+    /// Whether the list marks anything visible: its color (with colors on), markers or style.
+    func marksWords(useColors: Bool) -> Bool { (useColors && colored) || hasMarkers || style.isActive }
+
     /// Whether the list matches other forms of its words too ("love" also marks loved, loveth, loving),
     /// by their stems as Same word: Word forms finds them. Older lists have none: off, exact spelling.
     private var savedMatchesForms: Bool?

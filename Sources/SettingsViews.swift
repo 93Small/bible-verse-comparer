@@ -376,12 +376,17 @@ struct WordListsSection: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         // A switch reads as on or off at a glance, and stays bright while the rest of an off list dims.
-                        Toggle("Highlight \(list.name)", isOn: $list.enabled)
+                        Toggle("Use \(list.name)", isOn: $list.enabled)
                             .labelsHidden()
                             .toggleStyle(.switch)
                             .controlSize(.mini)
-                            .help(list.enabled ? "Highlighting “\(list.name)” — click to turn it off" : "Not highlighting “\(list.name)” — click to turn it on")
+                            .help(list.enabled ? "Marking the words in “\(list.name)” — click to turn the list off" : "“\(list.name)” is off — click to mark its words")
                         HStack(spacing: 6) {
+                            // Like a count's color checkbox on the Marking tab: unchecked, the list still marks
+                            // its words with B I U, markers, numbers and references, just uncolored.
+                            Toggle("Color \(list.name)", isOn: $list.colored)
+                                .labelsHidden()
+                                .help(list.colored ? "Uncheck to leave the words in “\(list.name)” uncolored, marked only by the buttons below" : "Check to color the words in “\(list.name)”")
                             if let index = model.options.wordLists.firstIndex(where: { $0.id == list.id }), list.sharesColorWith != nil {
                                 // Sharing another list's color: show it; the menu changes or ends the sharing.
                                 let shared = model.options.highlightColor(ofList: index)
@@ -395,7 +400,9 @@ struct WordListsSection: View {
                                     .labelsHidden()
                                     .controlSize(.small)
                                     .help("The list's color; the color window's opacity slider makes a highlight lighter.")
+                                    .disabled(!list.colored)
                                 styleButton(for: $list)
+                                    .disabled(!list.colored)
                             }
                             VStack(alignment: .leading, spacing: 1) {
                                 TextField("Name", text: $list.name)
