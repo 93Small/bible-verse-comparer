@@ -4,7 +4,7 @@ A Mac app that compares Bible verses (the King James Version, American Standard 
 
 ## Download
 
-1. Download **Bible-Verse-Comparer-1.1.1.zip** from the [latest release](https://github.com/93Small/bible-verse-comparer/releases/latest) and double-click it to unzip.
+1. Download **Bible-Verse-Comparer-1.2.zip** from the [latest release](https://github.com/93Small/bible-verse-comparer/releases/latest) and double-click it to unzip.
 2. Drag **Bible Verse Comparer** into your **Applications** folder.
 3. Open it. The first time, macOS says it can't verify the app, because it isn't signed with a paid Apple developer certificate. Click **Done** (not Move to Trash), then open **System Settings → Privacy & Security**, scroll down to the message about Bible Verse Comparer and click **Open Anyway**, then confirm. You only do this once; after that it opens normally.
 
@@ -137,7 +137,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - The KJV, ASV (1901), YLT (1898) and BSB are built in; choose with **File → Translation** or the Bible menu under the verse list.
 - **File → Choose Bible Folder…** (⇧⌘O) loads a folder of book JSON files instead; **File → Use Built-in KJV** goes back.
 
-## New since 1.1.1
+## New in 1.2
 
 - **Search the Bible** (Verses → Search the Bible…, ⇧⌘F, or the magnifier above the verse list): find verses anywhere by their words — all words, an exact phrase or any word, `lov*` for prefixes, optionally every form of each word — in the whole Bible, a testament or one book, and add the chosen ones to the list. Verses already listed are skipped, consecutive verses become ranges, and Edit → Undo takes them off.
 - **Related Verses** (Verses → Related Verses…, ⇧⌘R): cross-references for the verses in your list from the public-domain *Treasury of Scripture Knowledge*, which points from the words of each verse to other verses on the same subject. Each suggestion says which of your verses links to it and through which word ("Linked from “loved” in John 3:16"); verses linked from several of yours come first. Filter, pick and add them.
@@ -146,6 +146,11 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - **Translations** (File → Translation, or the Bible menu under the verse list): KJV, ASV (1901), YLT (1898) and BSB, all public domain. The choice is remembered; Reset All Settings returns to the KJV. See `Resources/Translations/ABOUT THESE TRANSLATIONS.txt` (the ASV and BSB leave out 16 verses).
 - **Same word** (Marking tab): count words by exact spelling (as before), by **word forms** (love, loved, loveth, loving and spake/spoken/speak are one word, with the KJV's -eth/-est endings handled), or — with the KJV — by **Strong's number**, the Hebrew or Greek word behind the English ("lovest" in John 21:15 is G25, in 21:17 G5368; "charity" and "love" are both G26). Word-index entries then list every spelling, with the number and original word: `love, charity (G26 ἀγάπη agápē)`, and clicking a word shows Strong's definition. Shared phrases follow the same setting: with word forms "he loved the world" and "he loveth the world" are one phrase, and with Strong's numbers so are "faith and love" (1 Thessalonians 5:8) and "faith and charity" (1 Timothy 2:15). Word lists still match spellings.
   The Strong's dictionary is adapted from [Open Scriptures](https://github.com/openscriptures/strongs) and, unlike the rest of the bundled data, is licensed **CC-BY-SA 4.0** (the app's code stays MIT); see `Resources/Strongs/ABOUT STRONG'S NUMBERS.txt`.
+- **PNG and SVG images**: verses, flash cards and word indexes can be saved as a folder of 300 ppi PNG images or SVG drawings, transparent by default, with an optional background image (Page design → Background).
+- **Quick setup** (top of the Export tab): one click for Memorize, Memorize ¹²³, Anki deck or a black-and-white Print sheet.
+- **Study files** (File → Save Study, ⌘S): the verse list, notes and all settings in one `.vstudy` file. **Help → Take a Tour** walks through the window.
+- **Bookends** (Marking → Markers): ( and ) or your own marks around each counted word or shared phrase, with the count just outside.
+- Smaller things: **Load Font…** uses a font file that isn't installed (PDF, PNG and SVG); word lists can color the text instead of highlighting it, and shared phrases have their own colors; an **Animals** word list; Anki decks preview as a grid of cards; previews keep your place when a setting changes; search, Related Verses and the word index are several times faster.
 
 ## New in 1.1
 
