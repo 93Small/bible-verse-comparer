@@ -356,6 +356,24 @@ struct WordListFlashcardTests {
         #expect(on.card(.wordLists, flashcard: on.flashcards[1]).contains { $0.list == 1 })
     }
 
+    @Test func cardsBarSaysWhatTheCardsAre() {
+        var options = Options()
+        options.cardFrontContent = .verseReference
+        options.cardBackContent = .verseText
+        #expect(options.cardsSummary(full: true) == "Front: Verse reference · Back: Verse text", "verse cards: only the sides")
+        options.cardFrontContent = .words
+        options.cardWordCounts = CardWordCounts(1, 2)
+        #expect(options.cardsFor == "Cards for words used \(["once", "twice"].formatted(.list(type: .or)))")
+        #expect(options.cardsSummary(full: false) == "Front: Rare words · Back: Verse text")
+        options.cardWordCounts = CardWordCounts()
+        options.cardWordCounts.once = false; options.cardWordCounts.twice = false; options.cardWordCounts.threeTimes = false
+        #expect(options.cardsFor == "No word counts chosen")
+        options = Self.listOptions()
+        #expect(options.cardsFor == "Cards for Names")
+        options.wordLists[0].enabled = false
+        #expect(options.cardsFor == "No word lists on")
+    }
+
     @Test func styleOnlyListsMakeNoCardsButStillMark() {
         var options = Self.listOptions()
         options.wordLists[1].enabled = true

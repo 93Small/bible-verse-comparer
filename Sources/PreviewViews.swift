@@ -54,6 +54,10 @@ struct PreviewColumn: View {
                 IndexBar(model: model)
                 Divider()
             }
+            if model.content == .flashcards && model.showsComparison {
+                CardsBar(model: model)
+                Divider()
+            }
             if let study = model.studiedWord, model.showsComparison {
                 StudyBar(model: model, study: study)
                 Divider()
@@ -634,6 +638,35 @@ struct IndexBar: View {
     }
 }
 
+/// Above the flash card preview: what's on each side and which words or phrases get cards, so the card
+/// setup shows where the cards are. Clicking it opens the Flash cards settings (Output tab).
+struct CardsBar: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Button { model.requestedSetting = .flashcards } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "rectangle.on.rectangle.angled").foregroundStyle(.secondary)
+                // Dropped part by part, rather than cut off, when the window is narrow.
+                ViewThatFits(in: .horizontal) {
+                    Text(model.options.cardsSummary(full: true)).fixedSize()
+                    Text(model.options.cardsSummary(full: false)).fixedSize()
+                    Text("Flash cards").fixedSize()
+                }
+                Spacer(minLength: 8)
+                Text("Card Settings…").foregroundStyle(Color.accentColor).fixedSize()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .help("The cards' sides and which words or phrases get cards. Click to change them in the Flash cards settings.")
+        .accessibilityLabel("Flash card settings: \(model.options.cardsSummary(full: true))")
+    }
+}
+
 /// Searches the preview's text: Return (or ⌘G) finds the next match, ⇧⌘G the previous, Esc closes.
 struct FindBar: View {
     @Bindable var model: AppModel
@@ -834,5 +867,32 @@ struct CardSidePreview: View {
         }
         .shadow(color: .black.opacity(0.09), radius: 5, y: 2)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension Options {
+    /// "Front: Rare words · Back: Verse reference · Cards for words used once or twice"; without `full`, only
+    /// the sides.
+    func cardsSummary(full: Bool) -> String {
+        let sides = "Front: \(cardFrontContent.rawValue) · Back: \(cardBackContent.rawValue)"
+        guard full, let which = cardsFor else { return sides }
+        return "\(sides) · \(which)"
+    }
+
+    /// Which words or phrases get cards, when a side makes one card per word or phrase; nil for verse cards.
+    var cardsFor: String? {
+        let focus = cardFocus
+        if focus.showsWords {
+            let counts = CardWordCounts.choices.filter { cardWordCounts.contains($0.count) }.map(\.label)
+            return counts.isEmpty ? "No word counts chosen" : "Cards for words used \(counts.formatted(.list(type: .or)))"
+        }
+        if focus.showsPhrases {
+            let counts = CardPhraseCounts.choices.filter { cardPhraseCounts.contains($0.count) }.map(\.label)
+            return counts.isEmpty ? "No phrase counts chosen" : "Cards for phrases used \(counts.formatted(.list(type: .or)))"
+        }
+        if focus.showsListWords {
+            return usedListsName.map { "Cards for \($0)" } ?? "No word lists on"
+        }
+        return nil
     }
 }

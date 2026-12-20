@@ -7,12 +7,7 @@ extension SettingsInspector {
     @ViewBuilder var outputTab: some View {
         // What's being made, with one-click starting points for common jobs.
         ExportConfigurationSummary(model: model)
-        Divider()
-        SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
-            .settingsAnchor(.format, highlighted: highlighted)
-        Divider()
-        SettingsSection("References & Numbering", isExpanded: $verseLabelsOpen) { verseLabelsSection }
-            .settingsAnchor(.verseLabels, highlighted: highlighted)
+        // Making cards, their sides come first: they're what you came to this tab for.
         if makingCards {
             Divider()
             SettingsSection("Flash cards", summary: flashcardSummary, isExpanded: $flashcardsOpen) {
@@ -20,6 +15,12 @@ extension SettingsInspector {
             }
             .settingsAnchor(.flashcards, highlighted: highlighted)
         }
+        Divider()
+        SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
+            .settingsAnchor(.format, highlighted: highlighted)
+        Divider()
+        SettingsSection("References & Numbering", isExpanded: $verseLabelsOpen) { verseLabelsSection }
+            .settingsAnchor(.verseLabels, highlighted: highlighted)
         if model.format.isPaged {
             Divider()
             SettingsSection("Page design", isExpanded: $pageDesignOpen) {
