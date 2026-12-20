@@ -15,11 +15,11 @@ struct HelpView: View {
             "To see it work at once, choose an example from Verses → Examples. Edit → Undo puts your own list back.",
         ]),
         Topic(title: "How to…", symbol: "checklist", paragraphs: [
-            "Print flash cards: click Memorize under Quick setup (top of the Export settings), then Export (⌘E). Print one card first to check your printer's duplex direction.",
-            "Make an Anki deck: click Anki deck under Quick setup, set the Deck name, then Export.",
-            "Print a black-and-white sheet: click Print under Quick setup. Counts show as small numbers and shared phrases in parentheses. Then File → Print (⌘P).",
+            "Print flash cards: click Memorize under Start from (top of the Output settings), then Export (⌘E). Print one card first to check your printer's duplex direction.",
+            "Make an Anki deck: click Anki deck under Start from, set the Deck name, then Export.",
+            "Print a black-and-white sheet: click Print under Start from. Counts show as small numbers and shared phrases in parentheses. Then File → Print (⌘P).",
             "Make images for slides or social media: choose PNG or SVG in the toolbar's format menu. Pages are saved transparent; set Page design → Background to Image to put a picture behind the text.",
-            "Make a word index: choose Word index in the toolbar. Index entries (Export settings) switches between words, shared phrases and a word list.",
+            "Make a word index: choose Word index in the toolbar. Index entries (Output settings) switches between words, shared phrases and a word list.",
             "Highlight your own words: on the Word Lists tab, switch on a built-in list or import a text file with one word or phrase per line.",
             "Go back to a standard look: choose a style from the Style menu at the top of the Marking settings. A changed marking shows which style it started from.",
         ]),
@@ -41,18 +41,18 @@ struct HelpView: View {
             "Notes are kept by reference, so a note on John 3:16 shows up in any list with John 3:16, in any translation. Reset All Settings keeps them. To leave them out of an export without losing them, turn off Show verse notes under References & Numbering.",
         ]),
         Topic(title: "Translations and the same word", symbol: "character.book.closed", paragraphs: [
-            "File → Translation, or the Bible menu at the bottom of the verse list, switches between the King James Version, the American Standard Version (1901), Young’s Literal Translation (1898) and the Berean Standard Bible, all public domain. The list is compared again in the new translation.",
-            "Same word, in the Marking settings (for a word index, on the Export tab by Index entries), decides what counts as one word: the exact spelling, every form of it (love, loved, loveth and loving are one word), or with the KJV the Hebrew or Greek word it translates, by Strong’s number. In John 21:15–17, “lovest” is two different Greek words; in 1 Corinthians 13 and 1 John 4, “charity” and “love” are one. Clicking a word shows its Hebrew or Greek word and Strong’s definition, and the word index names it: love, charity (G26 ἀγάπη agápē).",
+            "Verses → Translation, or the Bible menu at the bottom of the verse list, switches between the King James Version, the American Standard Version (1901), Young’s Literal Translation (1898) and the Berean Standard Bible, all public domain. The list is compared again in the new translation.",
+            "Same word, in the Marking settings (for a word index, on the Output tab by Index entries), decides what counts as one word: the exact spelling, every form of it (love, loved, loveth and loving are one word), or with the KJV the Hebrew or Greek word it translates, by Strong’s number. In John 21:15–17, “lovest” is two different Greek words; in 1 Corinthians 13 and 1 John 4, “charity” and “love” are one. Clicking a word shows its Hebrew or Greek word and Strong’s definition, and the word index names it: love, charity (G26 ἀγάπη agápē).",
         ]),
         Topic(title: "What the marking means", symbol: "paintpalette", paragraphs: [
             "Word frequency: words used once, twice or three times in the whole list are colored (blue, green, red by default). Words used four or more times stay black.",
             "Opening and closing words: the words at the start and end of each verse that no other verse in the list shares are underlined, with a “/” where they end or begin. They tell verses that start or end alike apart.",
             "Cross-references: after a word used two or three times, the other verses it's in are listed in small gray type, like [Psalm 8:1]. Click one to go there, and ⌘[ to come back. To keep the verses easier to read, the ⋯ button next to “Show cross-references” can gather them at the end of each verse instead.",
-            "The key above the preview always shows what the current colors and styles mean.",
+            "The key above the preview always shows what the current colors and styles mean. Its Words, Phrases, Unique and Lists switches turn each kind of marking on or off while you watch the preview.",
         ]),
         Topic(title: "Studying a word", symbol: "text.magnifyingglass", paragraphs: [
             "Click any word in the preview to see how many times the list uses it and which verses it's in. Click a verse to go to it, or Find in Preview to step through the word (⌘G for the next). Esc closes the bar.",
-            "Find in Preview (⌘F) searches the preview's text, and Go to Verse (⌘L) jumps to any compared verse.",
+            "Find in Preview (⌘F) searches the preview's text, and View → Go to Verse (⌘L) jumps to any compared verse; View → Back (⌘[) returns.",
         ]),
         Topic(title: "Shared phrases", symbol: "text.quote", paragraphs: [
             "Turn on Shared phrases in the Marking settings to find the longest runs of words that verses have in common, highlighted by how many times they occur (twice to four times). Raise Shortest phrase to see only longer passages.",
@@ -62,23 +62,24 @@ struct HelpView: View {
         Topic(title: "Markers, styles and undo", symbol: "wand.and.stars", paragraphs: [
             "In Marking, turn on Occurrence markers under Word frequency or Shared phrases to number each word or phrase by its count. Choose Numbers or Letters, raised or lowered. A means once, B twice, C three times and D four times.",
             "Each count also has a markers button, (), after B I U: bookends such as ( and ) around those words or phrases, and your own superscript or subscript after them. Phrase bookends surround the whole phrase. They show with or without occurrence markers.",
-            "The Style menu at the top of the Marking settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Print (black and white, with count numbers, and shared phrases in parentheses). The Print button in Quick setup uses the same style. A changed marking shows which style it started from and what changed.",
+            "The Style menu at the top of the Marking settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Print (black and white, with count numbers, and shared phrases in parentheses). The Print button under Start from uses the same style. A changed marking shows which style it started from and what changed.",
             "Save Current Marking as a Style… keeps your own settings under a name, to use again from the same menu.",
             "Every settings change can be undone with Edit → Undo (⌘Z), including choosing a style and Reset All Settings.",
         ]),
         Topic(title: "Word lists", symbol: "list.bullet.rectangle", paragraphs: [
             "The Word Lists tab highlights your own words and phrases, each list in its own color. Switch on a built-in list (Place Names, Names of People, Animals…), or import text files with one word or phrase per line.",
             "An entry of several words is a phrase. It matches when its words come in a row in a verse, ignoring capitals and punctuation, so “grace and peace” finds “Grace, and peace”. Commas, semicolons and tabs separate entries, so leave them out of a phrase. Phrases are highlighted whole, listed in the word-list index and get their own Word lists flash cards.",
+            "Used in, below the lists, chooses the list a word index shows and the lists Word lists flash cards are made from.",
             "Open a list’s ⋯ menu and choose Edit Words, Phrases & Markers. Turn on Bookend words and phrases to surround each match with parentheses or your own opening and closing characters. You can also add a superscript, a subscript, or both. Each marker follows a matching word or the last word of a matching phrase. Clear the fields to remove the markers.",
         ]),
         Topic(title: "Flash cards and the word index", symbol: "rectangle.on.rectangle.angled", paragraphs: [
-            "Choose Flash cards at the top of the window to make cards: one per verse, or one per rare word, shared phrase or word-list word. Make them as a PDF to print and cut, or as an Anki deck to study on a computer or phone. The Export settings choose what goes on each side.",
+            "Choose Flash cards at the top of the window to make cards: one per verse, or one per rare word, shared phrase or word-list word. Make them as a PDF to print and cut, or as an Anki deck to study on a computer or phone. The Output settings choose what goes on each side.",
             "Word index lists every word (or every shared phrase, or the words of a word list you pick that are in the verses) of the list with its count and where it occurs, as a page or a spreadsheet (CSV). The bar above it narrows the index to entries containing what you type (exports too), and in the HTML and RTF previews its letters jump to each section and a click on a reference shows that verse.",
         ]),
         Topic(title: "Printing and exporting", symbol: "printer", paragraphs: [
             "File → Print… (⌘P) prints what's shown, laid out as its PDF. In the print dialog, the PDF menu also saves it as a PDF or opens it in Preview.",
-            "Export (⌘E) saves the preview as HTML, PDF, RTF, an Anki deck, CSV, PNG or SVG, depending on what's shown. Choose the format from the menu in the toolbar, or start from Quick setup at the top of the Export settings. PNG and SVG save each page or card side as an image with a transparent background, in a folder (Page design → Background → Image adds a background image instead), for GIMP, Photoshop, Canva and other image tools. SVG draws the letters as shapes, so they stay sharp at any size.",
-            "Turn on “Title page with a key” in the Export settings to start with a page of its own: your title, the verses covered, and a key to what every color, underline and reference means. Flash cards get a title card instead, with the key on its back.",
+            "Export (⌘E) saves the preview as HTML, PDF, RTF, an Anki deck, CSV, PNG or SVG, depending on what's shown. Choose the format from the menu in the toolbar, or click a Start from button at the top of the Output settings. PNG and SVG save each page or card side as an image with a transparent background, in a folder (Page design → Background → Image adds a background image instead), for GIMP, Photoshop, Canva and other image tools. SVG draws the letters as shapes, so they stay sharp at any size.",
+            "Turn on “Title page with a key” in the Output settings to start with a page of its own: your title, the verses covered, and a key to what every color, underline and reference means. Flash cards get a title card instead, with the key on its back.",
         ]),
         Topic(title: "Keyboard shortcuts", symbol: "keyboard", paragraphs: [
             "⇧⌘F Search the Bible · ⇧⌘R Related verses · ⌥⌘N Verse notes",

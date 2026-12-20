@@ -61,12 +61,6 @@ private struct AppMenuCommands: Commands {
             Button("Save Verse List As…") { model?.saveListAs() }
                 .disabled(model == nil)
             Divider()
-            Menu("Translation", systemImage: "character.book.closed") {
-                ForEach(Translation.allCases) { translation in
-                    Toggle(translation.menuTitle, isOn: Binding(get: { model?.translation == translation }, set: { if $0 { model?.use(translation) } }))
-                }
-            }
-            .disabled(model == nil || model?.busy == true)
             Button("Choose Bible Folder…", systemImage: "books.vertical") { model?.chooseBible() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model == nil || model?.busy == true)
@@ -96,6 +90,14 @@ private struct AppMenuCommands: Commands {
                 .disabled(model == nil || model?.busy == true)
             Button("Restore Compared List") { model?.restoreComparedList() }
                 .disabled(model?.canRestoreComparedList != true)
+            // Which Bible the verses come from, with the verse commands rather than the file ones.
+            Menu("Translation", systemImage: "character.book.closed") {
+                ForEach(Translation.allCases) { translation in
+                    Toggle(translation.menuTitle, isOn: Binding(get: { model?.translation == translation }, set: { if $0 { model?.use(translation) } }))
+                }
+            }
+            .disabled(model == nil || model?.busy == true)
+            Divider()
             Button("Search the Bible…", systemImage: "text.magnifyingglass") { model?.showingBibleSearch = true }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model == nil)
@@ -121,8 +123,7 @@ private struct AppMenuCommands: Commands {
     }
 }
 
-/// The Output menu (what's made, and in which format), the Go menu (moving around the preview) and
-/// Find in the Edit menu, each with keyboard shortcuts, so nothing needs the toolbar or the mouse.
+/// The Output menu (what's made, and in which format) and Find in the Edit menu, each with keyboard shortcuts, so nothing needs the toolbar or the mouse.
 private struct NavigationCommands: Commands {
     @FocusedValue(\.appModel) private var model
 
@@ -154,14 +155,6 @@ private struct NavigationCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(number + 1)")), modifiers: [.control, .command])
             }
         }
-        CommandMenu("Go") {
-            Button("Go to Verse…", systemImage: "arrow.turn.down.right") { model?.showingGoToVerse = true }
-                .keyboardShortcut("l", modifiers: .command)
-                .disabled(model?.canGoToVerse != true)
-            Button("Back", systemImage: "chevron.backward") { model?.goBack() }
-                .keyboardShortcut("[", modifiers: .command)
-                .disabled(model?.canGoToVerse != true || model?.format == .anki)
-        }
     }
 }
 
@@ -183,6 +176,7 @@ private struct HelpCommands: Commands {
 /// View → Show/Hide Settings (⌃⌘I), naming the right-hand panel as the toolbar button does, in place of
 /// the standard "Inspector" command.
 private struct SettingsPanelCommands: Commands {
+    @FocusedValue(\.appModel) private var model
     @AppStorage(AppModel.Key.settingsShown) private var settingsShown = AppDefaults.settingsShown
     @AppStorage(AppModel.Key.previewZoom) private var previewZoom = AppDefaults.previewZoom
     @AppStorage(AppModel.Key.section("tab")) private var tab = SettingsTab.output
@@ -208,6 +202,14 @@ private struct SettingsPanelCommands: Commands {
             Button("Zoom Out", systemImage: "minus.magnifyingglass") { previewZoom = AppModel.previewZoom(from: previewZoom, larger: false) }
                 .keyboardShortcut("-", modifiers: .command)
                 .disabled(previewZoom <= AppModel.previewZoomSteps.first!)
+            // Moving around the preview, with the other ways of viewing it (there's no separate Go menu).
+            Divider()
+            Button("Go to Verse…", systemImage: "arrow.turn.down.right") { model?.showingGoToVerse = true }
+                .keyboardShortcut("l", modifiers: .command)
+                .disabled(model?.canGoToVerse != true)
+            Button("Back", systemImage: "chevron.backward") { model?.goBack() }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(model?.canGoToVerse != true || model?.format == .anki)
         }
     }
 }

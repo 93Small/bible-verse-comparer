@@ -14,15 +14,15 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 
 **Compare verses.** Type references in the verse list on the left, one per line (`John 3:16`, `Ps 23`, `1 Cor 13:4-7`). The preview marks what each verse shares with the others and what sets it apart. To find verses by their words, use **Verses → Search the Bible…** (⇧⌘F).
 
-**Make printable flash cards.** Click **Memorize** (or **Memorize ¹²³** for count numbers instead of colors) under **Quick setup** at the top of the Export tab, then **Export…** (⌘E). Each card is a front page and a back page; print at actual size and test one card first to check your printer's duplex direction.
+**Make printable flash cards.** Click **Memorize** (or **Memorize ¹²³** for count numbers instead of colors) under **Start from** at the top of the Output tab, then **Export…** (⌘E). Each card is a front page and a back page; print at actual size and test one card first to check your printer's duplex direction.
 
-**Make an Anki deck.** Click **Anki deck** under Quick setup, set the **Deck name**, then **Export…**. Import the `.apkg` file into Anki.
+**Make an Anki deck.** Click **Anki deck** under Start from, set the **Deck name**, then **Export…**. Import the `.apkg` file into Anki.
 
-**Print a black-and-white quiz sheet.** Click **Print** under Quick setup. Counts show as small numbers and shared phrases in parentheses instead of colors. Then **File → Print…** (⌘P) or export the PDF.
+**Print a black-and-white quiz sheet.** Click **Print** under Start from. Counts show as small numbers and shared phrases in parentheses instead of colors. Then **File → Print…** (⌘P) or export the PDF.
 
 **Make images for slides or social media.** Choose **PNG** or **SVG** from the format menu in the toolbar. Pages are saved as a folder of images, transparent by default; under **Page design → Background**, choose **Image** to put a picture behind the text. Turn on **Show advanced settings** for a text outline that keeps words readable on busy pictures.
 
-**Make a word or phrase index.** Choose **Word index** in the toolbar. On the Export tab, **Index entries** switches between words, shared phrases and a word list. Export as HTML, PDF, RTF, CSV (for Excel or Numbers), PNG or SVG.
+**Make a word or phrase index.** Choose **Word index** in the toolbar. On the Output tab, **Index entries** switches between words, shared phrases and a word list. Export as HTML, PDF, RTF, CSV (for Excel or Numbers), PNG or SVG.
 
 **Highlight your own words.** On the **Word Lists** tab, switch on a built-in list (Place Names, Names of People, Animals…) or click **Import Lists…** to load a text file with one word or phrase per line.
 
@@ -38,7 +38,7 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 - **View → Zoom In / Zoom Out / Actual Size** (⌘=, ⌘−, ⌘0) change the preview on screen only; exports keep their own text sizes.
 - In a narrow window the settings, then the verse list, hide by themselves and come back when there's room.
 - The window's subtitle names the list (its file name, the title page's title, or how many references it has) and what the comparison found, such as "2 references · 2 verses compared".
-- **The key** above the preview explains the markings in use. **The status bar** at the bottom appears while the app is working and for errors and notices.
+- **The key** above the preview explains the markings in use. Its switches (**Words**, **Phrases**, **Unique**, **Lists**) turn each kind of marking on or off while you watch; the Marking and Word Lists tabs have the details. **The status bar** at the bottom appears while the app is working and for errors and notices.
 - Closing the window keeps the app open; **Window → Bible Verse Comparer** brings it back.
 
 ### The verse list
@@ -53,11 +53,11 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 
 ### Getting around
 
-- **Go → Go to Verse…** (⌘L) jumps to a compared verse (type a book or reference to narrow the list). For Anki decks it scrolls to that verse's card.
-- Click a reference after a shared word (like [John 3:16]) to jump to that verse; **Go → Back** (⌘[) returns.
+- **View → Go to Verse…** (⌘L) jumps to a compared verse (type a book or reference to narrow the list). For Anki decks it scrolls to that verse's card.
+- Click a reference after a shared word (like [John 3:16]) to jump to that verse; **View → Back** (⌘[) returns.
 - **Click a word** in the preview to see how often the list uses it and where.
 - **Edit → Find in Preview…** (⌘F) finds text in the preview, ignoring case and accents (⌘G next, ⇧⌘G previous, Esc closes).
-- **View → Export / Marking / Word Lists Settings** (⌘1, ⌘2, ⌘3) switch the settings tab. The **Output** menu picks the contents (⌥⌘1–3) and the format (⌃⌘1–4).
+- **View → Output / Marking / Word Lists Settings** (⌘1, ⌘2, ⌘3) switch the settings tab. The **Output** menu picks the contents (⌥⌘1–3) and the format (⌃⌘1–4).
 
 ### What gets marked
 
@@ -97,11 +97,12 @@ Below the rows:
 - Each list has an on/off switch, a color, a button to highlight its words or color the text, and a ⋯ menu with **Edit Words, Phrases & Markers…**, **Color** (share another list's color) and **Remove List**. Lists can have their own bookends, superscript and subscript too.
 - Matching ignores case and punctuation; a multi-word entry is a phrase, matched when its words come in a row (`grace and peace` finds "Grace, and peace"). Since commas, semicolons and tabs separate entries, leave them out of a phrase. Phrases work everywhere words do: highlighting, the word-list index and Word lists flash cards. A word in several lists takes the highest list's color, and **Marking priority** decides between a list's color and a count's.
 - **Built-in lists** come switched off: **Place Names**, **Nouns**, **Proper Nouns**, **Verbs**, **Names of People**, **Names of Things**, **Body Parts** and **Animals**. They were made from the KJV with Apple's NaturalLanguage tagger plus KJV phrasing, with Body Parts and Animals chosen by hand. **Restore Built-in Lists** brings back any you've removed; `xcrun swift Tools/make-word-lists.swift` regenerates them.
+- **Used in** (below the lists) chooses the list a word index shows (with **Index entries: Word list**) and the lists **Word lists** flash cards are made from. The Output tab shows the choice with a **Change…** button that comes here.
 - **One color for several lists**: ⋯ → **Color** → **Same Color as "…"** (or tick **Highlight all chosen lists in one color** when importing several files).
 
 ### Exporting
 
-Pick the **Contents** in the middle of the toolbar and the format in the menu beside it, then click **Export…** (⌘E). **Quick setup** at the top of the Export tab sets up a common job in one click.
+Pick the **Contents** in the middle of the toolbar and the format in the menu beside it, then click **Export…** (⌘E). The **Start from** buttons at the top of the Output tab set up a common job in one click.
 
 | Contents | Formats |
 |---|---|
@@ -127,14 +128,14 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 
 ### Settings
 
-- Three tabs: **Export**, **Marking** and **Word Lists**. Sections that don't apply to the chosen contents and format are hidden, and a note at the bottom says how to show them.
+- Three tabs: **Output**, **Marking** and **Word Lists**. Sections that don't apply to the chosen contents and format are hidden, and a note at the bottom says how to show them.
 - **Show advanced settings** (at the end of the Export and Marking tabs) shows the fine controls: B I U per count, separate opacities, cross-reference options, marking priority, bold numbers, book name styles, page breaks and the text outline. A setting that's in use stays visible either way.
 - **Find a setting** (top of the panel) searches every setting by name and opens its section.
 - **Edit → Undo** (⌘Z) undoes settings changes. **Bible Verse Comparer → Reset All Settings…** resets everything except your verse list, notes, word lists and saved styles; Undo brings the settings back.
 
 ### Bibles
 
-- The KJV, ASV (1901), YLT (1898) and BSB are built in; choose with **File → Translation** or the Bible menu under the verse list.
+- The KJV, ASV (1901), YLT (1898) and BSB are built in; choose with **Verses → Translation** or the Bible menu under the verse list.
 - **File → Choose Bible Folder…** (⇧⌘O) loads a folder of book JSON files instead; **File → Use Built-in KJV** goes back.
 
 ## New in 1.2
@@ -147,7 +148,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - **Same word** (Marking tab): count words by exact spelling (as before), by **word forms** (love, loved, loveth, loving and spake/spoken/speak are one word, with the KJV's -eth/-est endings handled), or — with the KJV — by **Strong's number**, the Hebrew or Greek word behind the English ("lovest" in John 21:15 is G25, in 21:17 G5368; "charity" and "love" are both G26). Word-index entries then list every spelling, with the number and original word: `love, charity (G26 ἀγάπη agápē)`, and clicking a word shows Strong's definition. Shared phrases follow the same setting: with word forms "he loved the world" and "he loveth the world" are one phrase, and with Strong's numbers so are "faith and love" (1 Thessalonians 5:8) and "faith and charity" (1 Timothy 2:15). Word lists still match spellings.
   The Strong's dictionary is adapted from [Open Scriptures](https://github.com/openscriptures/strongs) and, unlike the rest of the bundled data, is licensed **CC-BY-SA 4.0** (the app's code stays MIT); see `Resources/Strongs/ABOUT STRONG'S NUMBERS.txt`.
 - **PNG and SVG images**: verses, flash cards and word indexes can be saved as a folder of 300 ppi PNG images or SVG drawings, transparent by default, with an optional background image (Page design → Background).
-- **Quick setup** (top of the Export tab): one click for Memorize, Memorize ¹²³, Anki deck or a black-and-white Print sheet.
+- **Quick setup** (top of the Output tab): one click for Memorize, Memorize ¹²³, Anki deck or a black-and-white Print sheet.
 - **Study files** (File → Save Study, ⌘S): the verse list, notes and all settings in one `.vstudy` file. **Help → Take a Tour** walks through the window.
 - **Bookends** (Marking → Markers): ( and ) or your own marks around each counted word or shared phrase, with the count just outside.
 - Smaller things: **Load Font…** uses a font file that isn't installed (PDF, PNG and SVG); word lists can color the text instead of highlighting it, and shared phrases have their own colors; an **Animals** word list; Anki decks preview as a grid of cards; previews keep your place when a setting changes; search, Related Verses and the word index are several times faster.

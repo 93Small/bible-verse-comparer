@@ -5,7 +5,7 @@ import AppKit
 extension SettingsInspector {
     /// The file: its format, page and font, and the flash cards' sides.
     @ViewBuilder var outputTab: some View {
-        QuickSetupView(model: model)
+        // What's being made, with one-click starting points for common jobs.
         ExportConfigurationSummary(model: model)
         Divider()
         SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
@@ -122,20 +122,10 @@ extension SettingsInspector {
                 .fixedSize()
                 .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses. Word list: the words of one word list found in the verses, with their counts and verses.")
                 if model.options.concordanceOfWordLists {
-                    // Which list the index lists: any of them, turned on for marking or not.
-                    VStack(alignment: .leading, spacing: 2) {
-                        Picker("Word list", selection: Binding(get: { model.options.concordanceList?.id },
-                                                               set: { model.options.concordanceWordList = $0 })) {
-                            if model.options.wordLists.isEmpty { Text("None").tag(UUID?.none) }
-                            ForEach(model.options.wordLists) { Text($0.name).tag(Optional($0.id)) }
-                        }
-                        .fixedSize()
-                        .disabled(model.options.wordLists.isEmpty)
-                        Text("The list's words found in your verses, with where they're found. Words not in the verses are left out.")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    // Which list the index lists is chosen with the lists themselves, on the Word Lists tab.
+                    ListUseSummary(label: "Word list", names: model.options.concordanceList.map { [$0.name] } ?? [], empty: "none yet") {
+                        model.requestedSetting = .listUses
                     }
-                    .help("The word list whose words the index lists, whether or not it's turned on for marking the verses.")
                 }
                 // What counts as one entry: a spelling, every form of a word, or a Strong's number. The same
                 // setting as Marking → Same word, which shows there for verses and flash cards.
@@ -406,14 +396,14 @@ extension SettingsInspector {
     }
 }
 
-/// One-click starting points for common jobs, at the top of the Export tab. The one the settings
+/// One-click starting points for common jobs, inside the summary card at the top of the Output tab. The one the settings
 /// currently match is shown selected; changing any setting afterwards is fine.
 struct QuickSetupView: View {
     @Bindable var model: AppModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Quick setup").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Start from").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                 ForEach(0..<2, id: \.self) { row in
                     GridRow {
@@ -457,21 +447,26 @@ struct ExportConfigurationSummary: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "doc.text")
-                .foregroundStyle(.tint)
-                .font(.title3)
-                .frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Exporting \(model.content.shortName)").font(.headline)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "doc.text")
+                    .foregroundStyle(.tint)
+                    .font(.title3)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Making \(model.content.shortName)").font(.headline)
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(model.format.rawValue)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.quaternary, in: Capsule())
             }
-            Spacer()
-            Text(model.format.rawValue)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(.quaternary, in: Capsule())
+            .accessibilityElement(children: .combine)
+            // The Quick setup buttons, inside the card: each sets up a whole job, contents and format included.
+            QuickSetupView(model: model)
         }
         .padding(12)
         .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
@@ -479,6 +474,5 @@ struct ExportConfigurationSummary: View {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(Color.accentColor.opacity(0.16), lineWidth: 1)
         }
-        .accessibilityElement(children: .combine)
     }
 }

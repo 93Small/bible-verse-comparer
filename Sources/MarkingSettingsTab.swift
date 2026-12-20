@@ -9,7 +9,7 @@ extension SettingsInspector {
             Label("Sets how the index's words and phrases look.", systemImage: "info.circle")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .help("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Export tab.")
+                .help("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Output tab.")
             Divider()
         }
         // The tab-wide choices share one card, like the sections below: the style, colors on or off, and
@@ -20,7 +20,7 @@ extension SettingsInspector {
                 .settingsAnchor(.markingStyles, highlighted: highlighted)
             Divider()
             useColorsSection
-            // For a word index, what counts as one word decides what the index lists, so it's on the Export tab.
+            // For a word index, what counts as one word decides what the index lists, so it's on the Output tab.
             if verses {
                 Divider()
                 wordMatchingSection
@@ -96,7 +96,7 @@ extension SettingsInspector {
     }
 
     /// The Same word choice. One setting, shown on the Marking tab for verses and flash cards and on the
-    /// Export tab (by Index entries) for a word index.
+    /// Output tab (by Index entries) for a word index.
     var wordMatchingPicker: some View {
         Picker("Same word", selection: $model.options.wordMatching) {
             ForEach(model.wordMatchingChoices) { Text($0.title).tag($0) }

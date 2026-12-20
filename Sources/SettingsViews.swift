@@ -120,12 +120,13 @@ extension AppModel {
 
 /// The settings inspector's tabs.
 enum SettingsTab: String, CaseIterable, Identifiable {
+    // The raw values are saved (the last tab shown), so the Output tab keeps its old name there.
     case output = "Export", marking = "Marking", lists = "Word Lists"
     var id: Self { self }
 
     var displayName: LocalizedStringResource {
         switch self {
-        case .output: "Export"
+        case .output: "Output"
         case .marking: "Marking"
         case .lists: "Word Lists"
         }
@@ -133,7 +134,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var settingsMenuLabel: LocalizedStringResource {
         switch self {
-        case .output: "Export Settings"
+        case .output: "Output Settings"
         case .marking: "Marking Settings"
         case .lists: "Word List Settings"
         }
@@ -288,29 +289,12 @@ struct FlashcardSettingsView: View {
         }
     }
 
-    /// Which word lists a Word lists side makes cards for: the lists turned on for marking until chosen here.
+    /// Which word lists a Word lists side makes cards for, chosen on the Word Lists tab.
     private var wordListControls: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Create cards for words from:")
-            if model.options.wordLists.isEmpty {
-                Text("There are no word lists yet. Add one on the Word Lists tab.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                ForEach(model.options.wordLists) { list in
-                    Toggle(list.name, isOn: Binding(get: { model.options.cardsUse(list) },
-                                                    set: { model.options.setCardsUse(list.id, $0) }))
-                }
-                if model.options.cardListIndices.isEmpty {
-                    Label("Choose at least one word list to create word-list cards.", systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                Text("One card per word of these lists that's in your verses, with every verse it's in. Same word (Marking tab) decides what counts as the same word.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        let names = model.options.cardListIndices.map { model.options.wordLists[$0].name }
+        return ListUseSummary(label: "Cards from", names: names, empty: "no lists chosen") {
+            model.requestedSetting = .listUses
         }
-        .help("The lists whose words get cards, whether or not they're turned on for marking the verses.")
     }
 
     private var wordFrequencyControls: some View {
@@ -861,5 +845,65 @@ struct CountMarkersButton: View {
         if let upper = style.markers.superscriptText { result = result + Text(String(upper.prefix(2))).font(.caption2).baselineOffset(4) }
         if let lower = style.markers.subscriptText { result = result + Text(String(lower.prefix(2))).font(.caption2).baselineOffset(-2) }
         return result
+    }
+}
+
+/// Where word lists are used besides highlighting the verses: the list a word index lists, and the lists
+/// Word lists flash cards are made from. On the Word Lists tab, so lists are chosen where they're kept.
+struct WordListUsesSection: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Word index", selection: Binding(get: { model.options.concordanceList?.id },
+                                                        set: { model.options.concordanceWordList = $0 })) {
+                    ForEach(model.options.wordLists) { Text($0.name).tag(Optional($0.id)) }
+                }
+                .fixedSize()
+                Text("The list a word index shows when Index entries is Word list (Output tab).")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .help("The word list whose words the word index lists, whether or not it's turned on for highlighting.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Flash cards")
+                ForEach(model.options.wordLists) { list in
+                    Toggle(list.name, isOn: Binding(get: { model.options.cardsUse(list) },
+                                                    set: { model.options.setCardsUse(list.id, $0) }))
+                }
+                if model.options.cardListIndices.isEmpty {
+                    Label("Choose at least one list to make word-list cards.", systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                Text("The lists a Word lists card side makes cards from: one card per word that's in your verses.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .help("The lists whose words get cards, whether or not they're turned on for highlighting.")
+        }
+    }
+}
+
+/// A one-line summary of word lists chosen on the Word Lists tab, with a button that goes there.
+struct ListUseSummary: View {
+    let label: String
+    let names: [String]
+    let empty: String
+    let change: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(label): ") + Text(names.isEmpty ? empty : names.formatted(.list(type: .and))).foregroundStyle(names.isEmpty ? .orange : .secondary)
+                Spacer(minLength: 4)
+                Button("Change…", action: change)
+                    .controlSize(.small)
+                    .help("Choose the lists on the Word Lists tab")
+            }
+            Text("Word lists are chosen on the Word Lists tab.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 }

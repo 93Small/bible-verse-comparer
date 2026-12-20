@@ -27,9 +27,17 @@ struct PreviewColumn: View {
                     HStack {
                         Label("Marking key", systemImage: "list.bullet.below.rectangle")
                             .font(.callout.weight(.medium))
+                            .layoutPriority(1)
                         if markingKeyExpanded {
-                            Text("Click a sample to customize").font(.caption).foregroundStyle(.secondary)
+                            // Dropped, rather than cut off, when the switches need the room.
+                            ViewThatFits(in: .horizontal) {
+                                Text("Click a sample to customize").font(.caption).foregroundStyle(.secondary).fixedSize()
+                                Color.clear.frame(width: 0, height: 0)
+                            }
                         }
+                        Spacer(minLength: 8)
+                        // What's marked, switched on and off while watching the preview.
+                        if model.content.showsVerses { MarkingSwitches(model: model) }
                     }
                 }
                 .padding(.horizontal, 12)
@@ -63,6 +71,48 @@ struct PreviewColumn: View {
             // The usual summary is in the window's subtitle; the bar shows work in progress, errors and notices.
             if model.showsStatusBar { StatusBar(model: model) }
         }
+    }
+}
+
+/// Quick switches for each kind of marking, above the preview, so the effect shows as you flip them. The
+/// same settings as the Marking and Word Lists tabs, where each one's details are.
+struct MarkingSwitches: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Toggle(isOn: $model.options.markWords) { Label("Words", systemImage: "number") }
+                .help("Word frequency: color and style words by how often they occur")
+            Toggle(isOn: $model.markPhrases) { Label("Phrases", systemImage: "text.quote") }
+                .help("Shared phrases: mark the runs of words verses share")
+            Toggle(isOn: $model.options.marksUniqueSections) { Label("Unique", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                .help("Unique verse sections: mark the opening and closing words that set each verse apart")
+            listsMenu
+        }
+        .toggleStyle(.button)
+        .labelStyle(.titleOnly)
+        .controlSize(.small)
+        .fixedSize()
+    }
+
+    /// Each word list's highlighting, in a menu since there can be many.
+    private var listsMenu: some View {
+        let on = model.options.wordLists.filter(\.enabled).count
+        return Menu {
+            if model.options.wordLists.isEmpty {
+                Text("No word lists yet")
+            }
+            ForEach($model.options.wordLists) { $list in
+                Toggle(list.name, isOn: $list.enabled)
+            }
+            Divider()
+            Button("Word Lists Settings…") { model.requestedSetting = .wordLists }
+        } label: {
+            Text(on == 0 ? "Lists" : "Lists (\(on))")
+        }
+        .menuStyle(.button)
+        .fixedSize()
+        .help("Word lists: turn each list's highlighting on or off")
     }
 }
 

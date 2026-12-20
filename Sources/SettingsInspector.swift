@@ -16,6 +16,7 @@ struct SettingsInspector: View {
     @AppStorage(AppModel.Key.section("pageDesign")) var pageDesignOpen = true
     @AppStorage(AppModel.Key.section("verseLabels")) var verseLabelsOpen = true
     @AppStorage(AppModel.Key.section("wordLists")) var wordListsOpen = true
+    @AppStorage(AppModel.Key.section("listUses")) var listUsesOpen = true
     @AppStorage(AppModel.Key.section("priorities")) var prioritiesOpen = false
     /// Shows the fine controls (SettingsIndex.advanced). Off, the tabs keep to what most people need.
     @AppStorage(AppModel.Key.section("advanced")) var showsAdvanced = AppDefaults.showsAdvanced
@@ -42,7 +43,7 @@ struct SettingsInspector: View {
                 hidden.append(.init(name: "Marking priority", detail: "An advanced setting.", destination: .priorities))
             }
         case .lists:
-            if !verses { hidden.append(.init(name: "Word lists", detail: "Available for Verses and Flash cards.", destination: .wordLists)) }
+            break
         }
         return hidden
     }
@@ -110,7 +111,7 @@ struct SettingsInspector: View {
         destination == .sameWord && !verses ? .format : destination
     }
 
-    /// The switch for the fine controls, at the end of the Export and Marking tabs.
+    /// The switch for the fine controls, at the end of the Output and Marking tabs.
     var advancedToggle: some View {
         VStack(alignment: .leading, spacing: 3) {
             Toggle("Show advanced settings", isOn: $showsAdvanced.animation(.easeInOut(duration: 0.15)))
@@ -142,7 +143,8 @@ struct SettingsInspector: View {
         case .markingStyles, .useColors, .sameWord, .rareWords, .phrases: tab = .marking
         case .uniqueWords: if !verses { model.content = .verses }; tab = .marking
         case .priorities: model.content = .verses; tab = .marking; prioritiesOpen = true
-        case .wordLists: if !verses { model.content = .verses }; tab = .lists; wordListsOpen = true
+        case .wordLists: tab = .lists; wordListsOpen = true
+        case .listUses: tab = .lists; listUsesOpen = true
         }
         scrollTarget = destination
         highlighted = destination
@@ -152,11 +154,14 @@ struct SettingsInspector: View {
         }
     }
 
-    /// Custom word lists that are marked in the verses.
+    /// Custom word lists: managed and highlighted here, and chosen here for the word index and flash cards.
     @ViewBuilder var listsTab: some View {
-        if verses {
-            SettingsSection("Word lists", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
-                .settingsAnchor(.wordLists, highlighted: highlighted)
+        SettingsSection("Word lists", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
+            .settingsAnchor(.wordLists, highlighted: highlighted)
+        if !model.options.wordLists.isEmpty {
+            Divider()
+            SettingsSection("Used in", isExpanded: $listUsesOpen) { WordListUsesSection(model: model) }
+                .settingsAnchor(.listUses, highlighted: highlighted)
         }
     }
 }
@@ -164,7 +169,7 @@ struct SettingsInspector: View {
 /// A place in the settings that search results and "hidden settings" lead to.
 enum SettingsDestination: Hashable {
     case format, verseLabels, flashcards, pageDesign, markingStyles, useColors, sameWord, rareWords, phrases,
-         uniqueWords, priorities, wordLists
+         uniqueWords, priorities, wordLists, listUses
 
     /// The section's name, as its title reads.
     var section: String {
@@ -181,6 +186,7 @@ enum SettingsDestination: Hashable {
         case .uniqueWords: "Unique verse sections"
         case .priorities: "Marking priority"
         case .wordLists: "Word lists"
+        case .listUses: "Used in"
         }
     }
 
@@ -188,7 +194,7 @@ enum SettingsDestination: Hashable {
         switch self {
         case .format, .verseLabels, .flashcards, .pageDesign: .output
         case .markingStyles, .useColors, .sameWord, .rareWords, .phrases, .uniqueWords, .priorities: .marking
-        case .wordLists: .lists
+        case .wordLists, .listUses: .lists
         }
     }
 }
@@ -359,6 +365,10 @@ enum SettingsIndex {
             ("List color", "color colour highlight share same color"),
             ("Word list: highlight or color the text", "color colour text background highlight word lists style"),
             ("Edit Words and Phrases", "edit list words phrases"),
+        ])
+        + entries(.listUses, [
+            ("Word list for the word index", "word index concordance list used in"),
+            ("Word lists for flash cards", "flash cards cards word lists used in"),
         ])
 
     /// The settings matching every word typed, in any order; those whose own name matches first.

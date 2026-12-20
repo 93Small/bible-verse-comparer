@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import Bible_Verse_Comparer
 
-/// The Export tab's Quick setup buttons, and which settings count as advanced.
+/// The Output tab's Quick setup buttons, and which settings count as advanced.
 @Suite("Quick setup")
 @MainActor
 struct QuickSetupTests {
