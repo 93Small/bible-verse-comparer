@@ -68,6 +68,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Word lists", symbol: "list.bullet.rectangle", paragraphs: [
             "The Word Lists tab highlights your own words and phrases, each list in its own color. Switch on a built-in list (Place Names, Names of People, Animals…), or import text files with one word or phrase per line.",
+            "An entry of several words is a phrase. It matches when its words come in a row in a verse, ignoring capitals and punctuation, so “grace and peace” finds “Grace, and peace”. Commas, semicolons and tabs separate entries, so leave them out of a phrase. Phrases are highlighted whole, listed in the word-list index and get their own Word lists flash cards.",
             "Open a list’s ⋯ menu and choose Edit Words, Phrases & Markers. Turn on Bookend words and phrases to surround each match with parentheses or your own opening and closing characters. You can also add a superscript, a subscript, or both. Each marker follows a matching word or the last word of a matching phrase. Clear the fields to remove the markers.",
         ]),
         Topic(title: "Flash cards and the word index", symbol: "rectangle.on.rectangle.angled", paragraphs: [

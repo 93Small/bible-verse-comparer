@@ -95,7 +95,7 @@ Below the rows:
 
 - Highlight your own words and phrases, each list in its own color. **Import Lists…** loads text files (one word or phrase per line, or separated by commas, semicolons or tabs; up to 5 MB each); **New List** starts an empty one.
 - Each list has an on/off switch, a color, a button to highlight its words or color the text, and a ⋯ menu with **Edit Words, Phrases & Markers…**, **Color** (share another list's color) and **Remove List**. Lists can have their own bookends, superscript and subscript too.
-- Matching ignores case and punctuation; a multi-word entry matches that phrase. A word in several lists takes the highest list's color, and **Marking priority** decides between a list's color and a count's.
+- Matching ignores case and punctuation; a multi-word entry is a phrase, matched when its words come in a row (`grace and peace` finds "Grace, and peace"). Since commas, semicolons and tabs separate entries, leave them out of a phrase. Phrases work everywhere words do: highlighting, the word-list index and Word lists flash cards. A word in several lists takes the highest list's color, and **Marking priority** decides between a list's color and a count's.
 - **Built-in lists** come switched off: **Place Names**, **Nouns**, **Proper Nouns**, **Verbs**, **Names of People**, **Names of Things**, **Body Parts** and **Animals**. They were made from the KJV with Apple's NaturalLanguage tagger plus KJV phrasing, with Body Parts and Animals chosen by hand. **Restore Built-in Lists** brings back any you've removed; `xcrun swift Tools/make-word-lists.swift` regenerates them.
 - **One color for several lists**: ⋯ → **Color** → **Same Color as "…"** (or tick **Highlight all chosen lists in one color** when importing several files).
 
