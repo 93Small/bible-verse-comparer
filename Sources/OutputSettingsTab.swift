@@ -120,11 +120,11 @@ extension SettingsInspector {
                 }
                 .pickerStyle(.menu)
                 .fixedSize()
-                .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses. Word list: the words of the word lists chosen under Used in (Compare tab) found in the verses, as one index, with their counts and verses.")
+                .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses. Word lists: the words of the lists that are on (Compare tab, except Style Only ones) found in the verses, as one index, with their counts and verses.")
                 if model.options.concordanceOfWordLists {
                     // Which lists the index lists is chosen with the lists themselves, on the Compare tab.
                     ListUseSummary(label: "Word lists", names: model.options.usedLists.map(\.name), empty: "none chosen") {
-                        model.requestedSetting = .listUses
+                        model.requestedSetting = .wordLists
                     }
                 }
                 // What counts as one entry: a spelling, every form of a word, or a Strong's number. The same

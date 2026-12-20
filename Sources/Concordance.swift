@@ -193,7 +193,7 @@ struct Concordance: Sendable {
     var summary: String {
         let verses = verseCount == 1 ? "1 verse" : "\(verseCount.formatted()) verses"
         if let listName {
-            if listName.isEmpty { return "No word lists are chosen. Choose them under Word lists → Used in on the Compare tab." }
+            if listName.isEmpty { return "No word lists are chosen. Switch one on under Word lists on the Compare tab (Style Only lists are left out)." }
             let words = entries.count == 1 ? "1 word" : "\(entries.count.formatted()) words"
             if !filter.isEmpty { return "\(words) from \(listName) containing “\(filter)” · \(verses)" }
             return "\(words) from \(listName) · \(totalWords.formatted()) occurrences · \(verses)"

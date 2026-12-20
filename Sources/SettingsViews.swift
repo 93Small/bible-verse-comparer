@@ -325,7 +325,7 @@ struct FlashcardSettingsView: View {
     private var wordListControls: some View {
         let names = model.options.usedListIndices.map { model.options.wordLists[$0].name }
         return ListUseSummary(label: "Cards from", names: names, empty: "no lists chosen") {
-            model.requestedSetting = .listUses
+            model.requestedSetting = .wordLists
         }
     }
 
@@ -417,7 +417,7 @@ struct WordListsSection: View {
                         TextField("Name", text: $list.name)
                             .textFieldStyle(.plain)
                             .accessibilityLabel("List name")
-                        Text((list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases") + (list.matchesForms ? " · word forms" : ""))
+                        Text((list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases") + (list.matchesForms ? " · word forms" : "") + (list.styleOnly ? " · style only" : ""))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -453,15 +453,15 @@ struct WordListsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if model.options.wordLists.contains(where: \.enabled) {
-                Text("Colors, B I U and numbers for each list are on the Style tab.")
+                Text("Lists that are on are also in the word index and Word lists flash cards, unless set to Style Only in their ⋯ menu. Colors, B I U and numbers for each list are on the Style tab.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    /// A list's actions: edit its words, match word forms, share another list's color (or go back to its
-    /// own), remove it.
+    /// A list's actions: edit its words, match word forms, style only (left out of the word index and
+    /// flash cards), share another list's color (or go back to its own), remove it.
     private func listMenu(for list: WordList) -> some View {
         let others = model.options.wordLists.filter { $0.id != list.id && $0.sharesColorWith == nil }
         return Menu {
@@ -470,6 +470,10 @@ struct WordListsSection: View {
                 if let index = model.options.wordLists.firstIndex(where: { $0.id == list.id }) { model.options.wordLists[index].matchesForms = on }
             }))
             .help("Also mark other forms of the list's words: “love” marks loved, loveth and loving too")
+            Toggle("Style Only", isOn: Binding(get: { list.styleOnly }, set: { on in
+                if let index = model.options.wordLists.firstIndex(where: { $0.id == list.id }) { model.options.wordLists[index].styleOnly = on }
+            }))
+            .help("Mark the list's words in the verses but leave them out of the word index and Word lists flash cards")
             Menu("Color") {
                 if list.sharesColorWith != nil {
                     Button("Use Its Own Color") { model.useOwnColor(list.id) }
@@ -489,7 +493,7 @@ struct WordListsSection: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Edit, match word forms, share a color with another list, or remove")
+        .help("Edit, match word forms, style only (not in the word index or flash cards), share a color with another list, or remove")
         .accessibilityLabel("Actions for \(list.name)")
     }
 }
@@ -649,6 +653,8 @@ struct WordListEditor: View {
                 .help("Also mark other forms of the list's words: “love” marks loved, loveth and loving too")
             Text(list.matchesForms ? "“love” also marks loved, loveth and loving." : "Only the spellings listed are marked.")
                 .font(.caption).foregroundStyle(.secondary)
+            Toggle("Style only (not in the word index or flash cards)", isOn: $list.styleOnly)
+                .help("Mark the list's words in the verses but leave them out of the word index and Word lists flash cards")
             Text("One word or phrase per line. Case and punctuation don't matter.").font(.caption).foregroundStyle(.secondary)
             if list.builtIn != nil {
                 Text(WordList.builtInNote).font(.caption).foregroundStyle(.secondary)
@@ -952,33 +958,6 @@ struct CountMarkersButton: View {
         if let upper = style.markers.superscriptText { result = result + Text(String(upper.prefix(2))).font(.caption2).baselineOffset(4) }
         if let lower = style.markers.subscriptText { result = result + Text(String(lower.prefix(2))).font(.caption2).baselineOffset(-2) }
         return result
-    }
-}
-
-/// Where word lists are used besides marking the verses: one choice of lists for both the word index
-/// (all of them as one index) and Word lists flash cards. On the Compare tab, so lists are chosen where
-/// they're kept.
-struct WordListUsesSection: View {
-    @Bindable var model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Word index and flash cards")
-            ForEach(model.options.wordLists) { list in
-                Toggle(list.name, isOn: Binding(get: { model.options.usesList(list) },
-                                                set: { model.options.setUsesList(list.id, $0) }))
-            }
-            if model.options.usedListIndices.isEmpty {
-                Label("Choose at least one list for a word-list index or word-list cards.", systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            } else if let name = model.options.usedListsName {
-                Text("Index: “\(name) Index”, one A–Z list of their words in your verses. Cards: one per word.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .help("The lists whose words the word index lists (Index entries: Word lists, Output tab) and Word lists flash cards are made from, whether or not they mark the verses.")
     }
 }
 

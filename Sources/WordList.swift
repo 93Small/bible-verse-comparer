@@ -66,6 +66,14 @@ struct WordList: Codable, Equatable, Identifiable {
         set { savedMatchesForms = newValue ? true : nil }
     }
 
+    /// Whether the list only marks the verses, left out of the word index and Word lists flash cards
+    /// (a list that's on is in both otherwise). Older lists have none: off.
+    private var savedStyleOnly: Bool?
+    var styleOnly: Bool {
+        get { savedStyleOnly ?? false }
+        set { savedStyleOnly = newValue ? true : nil }
+    }
+
     // Older lists have no style; a plain one is saved as nil so they still decode the same.
     private var savedStyle: Style?
     var style: Style {

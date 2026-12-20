@@ -42,11 +42,6 @@ extension SettingsInspector {
         Divider()
         SettingsSection("Word lists", symbol: "list.bullet.rectangle", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
             .settingsAnchor(.wordLists, highlighted: highlighted)
-        if !model.options.wordLists.isEmpty {
-            Divider()
-            SettingsSection("Used in", isExpanded: $listUsesOpen) { WordListUsesSection(model: model) }
-                .settingsAnchor(.listUses, highlighted: highlighted)
-        }
     }
 
     /// Which counts of a kind are marked (a checkbox each), and whether each marked one lists the other

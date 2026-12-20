@@ -133,6 +133,7 @@ extension AppModel {
             }
             var restored = try study.restoredOptions(in: backgroundStore)
             restored.wordLists = WordList.removingStrayEntries(restored.wordLists)
+            restored.adoptSavedListChoice()
             beginStudy()
             studyFile = url
             studyCreated = study.created

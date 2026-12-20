@@ -148,7 +148,7 @@ struct EmptyCards: View {
         } description: {
             if model.options.cardFocus.showsListWords {
                 Text(model.options.usedListIndices.isEmpty
-                     ? "Select at least one word list in Flash cards."
+                     ? "Switch on a word list on the Compare tab (Style Only lists are left out)."
                      : "None of the chosen word lists' words are in these verses. Choose another list or add more verses.")
             } else if model.options.cardFocus.showsPhrases {
                 Text(model.options.cardPhraseCounts.isEmpty

@@ -340,20 +340,31 @@ struct WordListFlashcardTests {
         #expect(Documents(comparison: Comparison(Self.verses), options: options).flashcards.isEmpty)
     }
 
-    @Test func listsWithHighlightingOffMakePlainCards() {
+    @Test func listsWithTheirColorOffMakePlainCards() {
         var options = Self.listOptions()
-        options.wordLists[1].bookends.enabled = true
-        // Gifts makes cards but its highlighting is off, so its words aren't colored or bookended.
+        // Gifts makes cards but its color is off, so its words aren't colored.
         options.setUsesList(options.wordLists[1].id, true)
         options.setUsesList(options.wordLists[0].id, false)
+        options.wordLists[1].colored = false
         let documents = Documents(comparison: Comparison(Self.verses), options: options)
         let runs = documents.card(.wordLists, flashcard: documents.flashcards[1])
         #expect(runs.map(\.text).joined() == "grace and peace")
         #expect(runs.allSatisfy { $0.list == nil && $0.background == nil })
-        // Turned on, it's colored as in the verses.
-        options.wordLists[1].enabled = true
+        // With its color on, it's colored as in the verses.
+        options.wordLists[1].colored = true
         let on = Documents(comparison: Comparison(Self.verses), options: options)
         #expect(on.card(.wordLists, flashcard: on.flashcards[1]).contains { $0.list == 1 })
+    }
+
+    @Test func styleOnlyListsMakeNoCardsButStillMark() {
+        var options = Self.listOptions()
+        options.wordLists[1].enabled = true
+        options.wordLists[1].styleOnly = true
+        #expect(options.usedListIndices == [0])
+        let documents = Documents(comparison: Comparison(Self.verses), options: options)
+        #expect(!documents.flashcards.contains { $0.focusListWord?.text == "grace and peace" }, "Gifts makes no cards")
+        let verses = Documents(comparison: Comparison(Self.verses), options: options)
+        #expect(verses.verse(3).contains { $0.list == 1 }, "but its words are still marked in the verses")
     }
 
     @Test func aVerseSideListsItsListWords() {

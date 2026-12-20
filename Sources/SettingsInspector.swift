@@ -16,7 +16,6 @@ struct SettingsInspector: View {
     @AppStorage(AppModel.Key.section("pageDesign")) var pageDesignOpen = true
     @AppStorage(AppModel.Key.section("verseLabels")) var verseLabelsOpen = true
     @AppStorage(AppModel.Key.section("wordLists")) var wordListsOpen = true
-    @AppStorage(AppModel.Key.section("listUses")) var listUsesOpen = true
     @AppStorage(AppModel.Key.section("priorities")) var prioritiesOpen = false
     /// Shows the fine controls (SettingsIndex.advanced). Off, the tabs keep to what most people need.
     @AppStorage(AppModel.Key.section("advanced")) var showsAdvanced = AppDefaults.showsAdvanced
@@ -152,7 +151,6 @@ struct SettingsInspector: View {
         case .uniqueWords: if !verses { model.content = .verses }; tab = .compare
         case .priorities: model.content = .verses; tab = .style; prioritiesOpen = true
         case .wordLists: tab = .compare; wordListsOpen = true
-        case .listUses: tab = .compare; listUsesOpen = true
         }
         scrollTarget = destination
         highlighted = destination
@@ -166,7 +164,7 @@ struct SettingsInspector: View {
 /// A place in the settings that search results and "hidden settings" lead to.
 enum SettingsDestination: Hashable {
     case format, verseLabels, flashcards, pageDesign, markingStyles, useColors, sameWord, rareWords, phrases,
-         uniqueWords, priorities, wordLists, listUses, wordLook, phraseLook, uniqueLook, listLook
+         uniqueWords, priorities, wordLists, wordLook, phraseLook, uniqueLook, listLook
 
     /// The section's name, as its title reads.
     var section: String {
@@ -183,7 +181,6 @@ enum SettingsDestination: Hashable {
         case .uniqueWords: "Unique verse sections"
         case .priorities: "Marking priority"
         case .wordLists: "Word lists"
-        case .listUses: "Used in"
         case .wordLook: "Word frequency"
         case .phraseLook: "Shared phrases"
         case .uniqueLook: "Unique verse sections"
@@ -195,7 +192,7 @@ enum SettingsDestination: Hashable {
         switch self {
         case .format, .verseLabels, .flashcards, .pageDesign: .output
         case .markingStyles, .useColors, .sameWord, .priorities, .wordLook, .phraseLook, .uniqueLook, .listLook: .style
-        case .rareWords, .phrases, .uniqueWords, .wordLists, .listUses: .compare
+        case .rareWords, .phrases, .uniqueWords, .wordLists: .compare
         }
     }
 }
@@ -385,8 +382,8 @@ enum SettingsIndex {
             ("Word list bold, italic and underline", "word lists bold italic underline dotted style"),
             ("Word list markers and occurrence numbers", "word lists bookends superscript subscript numbers ¹²³ counts"),
         ])
-        + entries(.listUses, [
-            ("Word lists for the word index and flash cards", "word index concordance flash cards cards lists used in combine several multiple"),
+        + entries(.wordLists, [
+            ("Style Only (leave a list out of the word index and flash cards)", "style only word index concordance flash cards cards lists used in exclude leave out combine several multiple"),
         ])
 
     /// The settings matching every word typed, in any order; those whose own name matches first.

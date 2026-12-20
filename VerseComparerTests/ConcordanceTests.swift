@@ -55,7 +55,7 @@ struct ConcordanceTests {
         #expect(lines.contains("loved,3,2,John 3:16; 1 John 4:10 (×2)"))
     }
 
-    /// Options indexing the words of the second of two lists (switched off for marking).
+    /// Options indexing the words of the second of two lists (the first styles only).
     private func wordListOptions() -> Options {
         var options = Options()
         options.wordLists = [
@@ -63,7 +63,7 @@ struct ConcordanceTests {
             WordList(name: "Gospel", entries: ["Love", "hated", "gave", "only begotten Son", "propitiation", "loved"], color: .yellow),
         ]
         options.wordLists[1].enabled = false
-        // The index uses the lists chosen for it and for flash cards, marking the verses or not.
+        // The index uses the lists that are on, except Style Only ones; choosing one switches it on.
         options.setUsesList(options.wordLists[1].id, true)
         options.setUsesList(options.wordLists[0].id, false)
         options.indexEntries = .wordLists
@@ -127,6 +127,43 @@ struct ConcordanceTests {
         #expect(empty.entries.isEmpty && empty.summary.hasPrefix("No word lists are chosen"))
         options.wordLists = []
         #expect(Documents(comparison: Self.sample, options: options).concordance().entries.isEmpty)
+    }
+
+    @Test func styleOnlyListsAreLeftOutOfTheIndex() {
+        var options = wordListOptions()
+        #expect(options.wordLists[0].enabled && options.wordLists[0].styleOnly)
+        #expect(options.usedLists.map(\.name) == ["Gospel"])
+        // Switched off, a list is in nothing; switched on again it's back in the index.
+        options.wordLists[1].enabled = false
+        #expect(options.usedLists.isEmpty)
+        options.wordLists[0].styleOnly = false
+        #expect(options.usedLists.map(\.name) == ["Other"])
+        // Saved with the list.
+        let saved = try? PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(options.wordLists[1]))
+        #expect(saved?.styleOnly == false)
+        var styleOnly = options.wordLists[1]
+        styleOnly.styleOnly = true
+        #expect((try? PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(styleOnly)))?.styleOnly == true)
+    }
+
+    @Test func aChoiceSavedBeforeStyleOnlyBecomesStyleOnly() throws {
+        var options = Options()
+        options.wordLists = [
+            WordList(name: "Chosen", entries: ["world"], color: .cyan),
+            WordList(name: "Not chosen", entries: ["love"], color: .yellow),
+            WordList(name: "Off", entries: ["gave"], color: .green),
+        ]
+        options.wordLists[2].enabled = false
+        // Settings from before: Used in chose only the first list.
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(options)) as? [String: Any])
+        json["savedCardWordLists"] = [options.wordLists[0].id.uuidString]
+        var old = try JSONDecoder().decode(Options.self, from: JSONSerialization.data(withJSONObject: json))
+        old.adoptSavedListChoice()
+        #expect(old.wordLists.map(\.styleOnly) == [false, true, false], "the list that was on but not chosen styles only")
+        #expect(old.usedLists.map(\.name) == ["Chosen"])
+        // Done once: the old choice isn't saved again.
+        let again = try JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any]
+        #expect(again?["savedCardWordLists"] == nil)
     }
 
     @Test func indexEntriesChoiceIsSavedAndOldStudiesOpen() throws {

@@ -120,18 +120,26 @@ struct Options: Equatable, Codable {
         get { savedConcordanceOfWordLists ?? false }
         set { savedConcordanceOfWordLists = newValue ? true : nil }
     }
-    /// The word lists the word index and a Word lists card side use (by id); nil until chosen, meaning the
-    /// lists turned on for marking. One choice for both, so the index and the cards cover the same words.
-    /// Optional so studies saved before the choice existed still open.
+    /// The lists the word index and Word lists cards used, by id, when that was chosen apart from the
+    /// lists' switches. Only read, by `adoptSavedListChoice`, so settings saved with it keep their choice.
     private var savedCardWordLists: [UUID]?
-    /// Whether the word index and a Word lists card side use `list`.
-    func usesList(_ list: WordList) -> Bool { savedCardWordLists.map { $0.contains(list.id) } ?? list.enabled }
-    /// Chooses whether the word index and Word lists cards use the list `id` (the others keep their choice).
+    /// Turns a choice saved by an older version into Style Only: a list that's on but wasn't chosen for the
+    /// index and cards is set to Style Only. (A list chosen but switched off can't be kept: it's simply off.)
+    mutating func adoptSavedListChoice() {
+        guard let chosen = savedCardWordLists else { return }
+        for index in wordLists.indices where wordLists[index].enabled && !chosen.contains(wordLists[index].id) {
+            wordLists[index].styleOnly = true
+        }
+        savedCardWordLists = nil
+    }
+    /// Whether the word index and a Word lists card side use `list`: every list that's on, except Style Only.
+    func usesList(_ list: WordList) -> Bool { list.enabled && !list.styleOnly }
+    /// Puts the list `id` in the word index and Word lists cards (switching it on, not Style Only), or
+    /// leaves it out of them (Style Only).
     mutating func setUsesList(_ id: UUID, _ used: Bool) {
-        var chosen = wordLists.filter(usesList).map(\.id)
-        chosen.removeAll { $0 == id }
-        if used { chosen.append(id) }
-        savedCardWordLists = wordLists.map(\.id).filter(chosen.contains)
+        guard let index = wordLists.firstIndex(where: { $0.id == id }) else { return }
+        if used { wordLists[index].enabled = true }
+        wordLists[index].styleOnly = !used
     }
     /// The lists the word index and a Word lists card side use, as indexes into `wordLists`.
     var usedListIndices: [Int] { wordLists.indices.filter { usesList(wordLists[$0]) } }
