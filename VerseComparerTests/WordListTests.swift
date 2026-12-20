@@ -471,4 +471,30 @@ extension WordListTests {
         let gathered = Documents(comparison: Self.comparison, options: settings).verse(1).map(\.text).joined()
         #expect(gathered.hasSuffix("[God: John 3:16]"), "\(gathered)")
     }
+
+    @Test func listsCanMatchWordForms() throws {
+        let verses = Comparison([
+            Verse(book: "John", chapter: 3, number: 16, text: "For God so loved the world."),
+            Verse(book: "1 John", chapter: 4, number: 8, text: "God is love; he that loveth knoweth God."),
+        ])
+        var list = WordList(name: "Love", entries: ["love", "the worlds"], color: Self.yellow)
+        #expect(!list.matchesForms, "lists match exact spellings unless asked")
+        let exact = Documents(comparison: verses, options: options([list]))
+        #expect(exact.listMarks(verses.verses[1]).lists.compactMap { $0 }.count == 1, "only “love”")
+        list.matchesForms = true
+        list.style.occurrences = true
+        let saved = try PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(list))
+        #expect(saved.matchesForms)
+        let forms = Documents(comparison: verses, options: listOnly([saved]))
+        #expect(forms.verse(0).map(\.text).joined() == "For God so loved3 the world1.", "loved, love and loveth are three; “the worlds” finds “the world”")
+        #expect(forms.verse(1).map(\.text).joined() == "God is love3; he that loveth3 knoweth God.")
+        // The word index and flash cards find the forms too, even with Same word on exact spelling.
+        let index = Concordance(verses, list: "Love", entries: saved.entries, forms: true)
+        #expect(index.entries.first?.count == 3)
+        #expect(Concordance(verses, list: "Love", entries: saved.entries).entries.first?.count == 1)
+        var cards = listOnly([saved])
+        cards.cardFrontContent = .wordLists
+        cards.setCardsUse(saved.id, true)
+        #expect(Documents(comparison: verses, options: cards).flashcards.first?.verseIndices == [0, 1])
+    }
 }

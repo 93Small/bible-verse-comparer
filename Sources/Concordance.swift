@@ -113,11 +113,12 @@ struct Concordance: Sendable {
     /// counts them (Same word): by spelling, by word forms ("love" finds "loved"), or by Strong's number
     /// (a listed spelling finds every word with the numbers it has in the verses). A listed phrase
     /// matches its words in a row.
-    init(_ comparison: Comparison, list name: String?, entries listEntries: [String]) {
+    /// With `forms` (a list matching word forms), a listed word also finds its other forms.
+    init(_ comparison: Comparison, list name: String?, entries listEntries: [String], forms: Bool = false) {
         let matcher = ListMatcher(comparison)
         var seen = Set<String>()
         let found = listEntries.compactMap { text -> Entry? in
-            guard let match = matcher.match(text), seen.insert(match.key).inserted else { return nil }
+            guard let match = matcher.match(text, forms: forms), seen.insert(match.key).inserted else { return nil }
             return Entry(word: match.display, count: match.verses.reduce(0) { $0 + $1.times }, verses: match.verses)
         }
         entries = Self.sorted(found)
@@ -378,6 +379,8 @@ struct ListMatcher {
     private var keysOfForm = [String: Set<String>]()
     /// Every key's verses and the spellings it was found as, found once for all the entries.
     private var keyVerses = [String: [Concordance.Occurrence]](), spellingsOfKey = [String: Set<String>]()
+    /// The spellings in the verses sharing each stem, for lists that match word forms.
+    private var spellingsOfStem = [String: Set<String>]()
 
     init(_ comparison: Comparison) {
         matching = comparison.matching
@@ -393,6 +396,7 @@ struct ListMatcher {
             }
             for (key, count) in times { keyVerses[key, default: []].append(Concordance.Occurrence(verse: verse, times: count)) }
         }
+        for form in keysOfForm.keys { spellingsOfStem[WordForms.stem(form), default: []].insert(form) }
     }
 
     /// The keys a listed word stands for under the Same word setting.
@@ -404,11 +408,18 @@ struct ListMatcher {
         }
     }
 
-    /// Where the entry `text` occurs; nil when it's in none of the verses.
-    func match(_ text: String) -> Match? {
+    /// The keys a listed word stands for in a list matching word forms: those of every spelling in the
+    /// verses with its stem (so "love" finds "loved" whatever Same word is).
+    private func keys(ofAnyForm form: String) -> Set<String> {
+        (spellingsOfStem[WordForms.stem(form)] ?? []).reduce(into: keys(of: form)) { $0.formUnion(keys(of: $1)) }
+    }
+
+    /// Where the entry `text` occurs; nil when it's in none of the verses. With `forms`, its words match
+    /// their other forms too, as a list matching word forms highlights them.
+    func match(_ text: String, forms matchForms: Bool = false) -> Match? {
         let forms = Comparison.keys(in: text)
         guard !forms.isEmpty else { return nil }
-        let wanted = forms.map(keys)
+        let wanted = forms.map(matchForms ? keys(ofAnyForm:) : keys(of:))
         guard wanted.allSatisfy({ !$0.isEmpty }) else { return nil }
         var verses = [Concordance.Occurrence]()
         var spellings = Set<String>()

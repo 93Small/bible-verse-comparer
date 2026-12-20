@@ -198,7 +198,7 @@ struct Documents {
             var seen = Set<String>(), made = [(word: FocusListWord, verses: [Int])]()
             for list in options.cardListIndices {
                 for entry in options.wordLists[list].entries {
-                    guard let match = matcher.match(entry), seen.insert(match.key).inserted else { continue }
+                    guard let match = matcher.match(entry, forms: options.wordLists[list].matchesForms), seen.insert(match.key).inserted else { continue }
                     made.append((FocusListWord(text: match.text, key: match.key, list: list), match.verses.map(\.verse)))
                 }
             }
@@ -218,7 +218,8 @@ struct Documents {
     let listColors: [NSColor]
     /// By list index, whether the list colors its words' text rather than highlighting them.
     let listColorsText: [Bool]
-    let listKeys: [(list: Int, words: Set<String>, phrases: [[String]])]
+    /// Lists matching word forms (`forms`) have stemmed keys, matched against the verse words' stems.
+    let listKeys: [(list: Int, words: Set<String>, phrases: [[String]], forms: Bool)]
     /// Where the PDF background images named in the options are stored.
     var backgroundStore = BackgroundStore.shared
     /// Writes only the first this many verses (or flash cards): a quick first draw of a long list's
@@ -279,8 +280,8 @@ struct Documents {
             let list = options.wordLists[index]
             return list.enabled && (options.useColors || list.hasMarkers || list.style.isActive)
         }.map { index in
-            let keys = options.wordLists[index].keys
-            return (index, keys.words, keys.phrases)
+            let keys = options.wordLists[index].matchKeys
+            return (index, keys.words, keys.phrases, options.wordLists[index].matchesForms)
         }
     }
 
@@ -432,10 +433,13 @@ struct Documents {
     func listMarks(_ row: ComparedVerse) -> (lists: [Int?], continues: [Bool]) {
         var lists = [Int?](repeating: nil, count: row.words.count), continues = [Bool](repeating: false, count: row.words.count)
         guard !listKeys.isEmpty else { return (lists, continues) }
-        // Word lists match spellings, whatever the comparison counts as the same word.
-        let keys = row.words.map(\.form)
+        // Word lists match spellings, whatever the comparison counts as the same word, or their stems
+        // for lists matching word forms.
+        let spellings = row.words.map(\.form)
+        let stems = listKeys.contains(where: \.forms) ? spellings.map(WordForms.stem) : []
         // Lists are applied last to first, so the first list containing a word has the final say.
         for entry in listKeys.reversed() {
+            let keys = entry.forms ? stems : spellings
             for (i, key) in keys.enumerated() where entry.words.contains(key) { lists[i] = entry.list; continues[i] = false }
             for phrase in entry.phrases where phrase.count <= keys.count {
                 for start in 0...(keys.count - phrase.count) where Array(keys[start..<start + phrase.count]) == phrase {
@@ -460,9 +464,12 @@ struct Documents {
         return spans
     }
 
-    /// The spelling a list match is counted by: its words' forms, as lists match them.
-    private static func listKey(_ row: ComparedVerse, _ words: Range<Int>) -> String {
-        row.words[words].map(\.form).joined(separator: " ")
+    /// What a list match is counted by: its words' spellings, as lists match them, or their stems (marked
+    /// apart from spellings) for a list matching word forms.
+    private func listKey(_ row: ComparedVerse, _ words: Range<Int>, list: Int) -> String {
+        let forms = row.words[words].map(\.form)
+        guard options.wordLists[list].matchesForms else { return forms.joined(separator: " ") }
+        return "~" + forms.map(WordForms.stem).joined(separator: " ")
     }
 
     /// For each listed word or phrase as highlighted in the verses (all of them, as counts are), how many
@@ -474,7 +481,7 @@ struct Documents {
             var made = [String: (count: Int, verses: [Int])]()
             for (index, row) in comparison.verses.enumerated() {
                 for span in Self.listSpans(listMarks(row)) {
-                    let key = Self.listKey(row, span.words)
+                    let key = listKey(row, span.words, list: span.list)
                     var entry = made[key] ?? (0, [])
                     entry.count += 1
                     if entry.verses.last != index { entry.verses.append(index) }
@@ -509,7 +516,7 @@ struct Documents {
 
     /// The first enabled list containing the single word `key`.
     private func list(forWord key: String) -> Int? {
-        listKeys.first { $0.words.contains(key) }?.list
+        listKeys.first { $0.words.contains($0.forms ? WordForms.stem(key) : key) }?.list
     }
 
     /// One card per verse, or with a Words side one card per word used one of the chosen numbers of times
@@ -779,7 +786,7 @@ struct Documents {
         for (position, phrase) in phrases.enumerated() {
             if position > 0 { result.append(Run(text: "\n")) }
             let keys = listKeys.isEmpty ? [] : Comparison.keys(in: phrase.text)
-            let list = listKeys.first { $0.phrases.contains(keys) }?.list
+            let list = listKeys.first { $0.phrases.contains($0.forms ? keys.map(WordForms.stem) : keys) }?.list
             if let list, let opening = openingMarker(list) { result.append(opening) }
             let run = list.map { Run(text: phrase.text).styled(options.wordLists[$0].style) } ?? Run(text: phrase.text)
             if options.markPhrases {
@@ -881,7 +888,7 @@ struct Documents {
                 result.append(contentsOf: listMarkers(list))
                 var start = i
                 while start > 0, listed.continues[start], listed.lists[start - 1] == list { start -= 1 }
-                let key = Self.listKey(row, start..<i + 1)
+                let key = listKey(row, start..<i + 1, list: list)
                 listEnd = (list, key, start)
                 if options.wordLists[list].style.occurrences, let count = listOccurrences[key]?.count {
                     result.append(listOccurrenceMarker(list, count: count))
@@ -987,7 +994,7 @@ struct Documents {
         if options.concordanceOfWordLists {
             // The chosen list, whether or not it's turned on for marking the verses.
             let list = options.concordanceList
-            concordance = Concordance(comparison, list: list?.name, entries: list?.entries ?? [])
+            concordance = Concordance(comparison, list: list?.name, entries: list?.entries ?? [], forms: list?.matchesForms ?? false)
         } else {
             concordance = Concordance(comparison, phrases: concordanceListsPhrases)
         }

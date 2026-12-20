@@ -47,6 +47,14 @@ struct WordList: Codable, Equatable, Identifiable {
         /// Whether the style changes anything.
         var isActive: Bool { self != Style() }
     }
+    /// Whether the list matches other forms of its words too ("love" also marks loved, loveth, loving),
+    /// by their stems as Same word: Word forms finds them. Older lists have none: off, exact spelling.
+    private var savedMatchesForms: Bool?
+    var matchesForms: Bool {
+        get { savedMatchesForms ?? false }
+        set { savedMatchesForms = newValue ? true : nil }
+    }
+
     // Older lists have no style; a plain one is saved as nil so they still decode the same.
     private var savedStyle: Style?
     var style: Style {
@@ -135,4 +143,18 @@ struct WordList: Codable, Equatable, Identifiable {
         return (words, phrases)
     }
     private static let keyCache = Locked([[String]: (words: Set<String>, phrases: [[String]])]())
+
+    /// The keys a verse's words are matched against: the list's keys, stemmed when it matches word forms.
+    var matchKeys: (words: Set<String>, phrases: [[String]]) {
+        guard matchesForms else { return keys }
+        if let cached = Self.stemCache.withLock({ $0[entries] }) { return cached }
+        let plain = keys
+        let stemmed = (Set(plain.words.map(WordForms.stem)), plain.phrases.map { $0.map(WordForms.stem) })
+        Self.stemCache.withLock { cache in
+            if cache.count > 64 { cache.removeAll() }
+            cache[entries] = stemmed
+        }
+        return stemmed
+    }
+    private static let stemCache = Locked([[String]: (words: Set<String>, phrases: [[String]])]())
 }

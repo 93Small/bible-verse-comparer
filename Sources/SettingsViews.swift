@@ -401,7 +401,7 @@ struct WordListsSection: View {
                                 TextField("Name", text: $list.name)
                                     .textFieldStyle(.plain)
                                     .accessibilityLabel("List name")
-                                Text(list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases")
+                                Text((list.entries.count == 1 ? "1 word or phrase" : "\(list.entries.count.formatted()) words and phrases") + (list.matchesForms ? " · word forms" : ""))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -468,6 +468,10 @@ struct WordListsSection: View {
         let others = model.options.wordLists.filter { $0.id != list.id && $0.sharesColorWith == nil }
         return Menu {
             Button("Edit Words & Phrases…") { editing = list.id }
+            Toggle("Match Word Forms", isOn: Binding(get: { list.matchesForms }, set: { on in
+                if let index = model.options.wordLists.firstIndex(where: { $0.id == list.id }) { model.options.wordLists[index].matchesForms = on }
+            }))
+            .help("Also mark other forms of the list's words: “love” marks loved, loveth and loving too")
             Menu("Color") {
                 if list.sharesColorWith != nil {
                     Button("Use Its Own Color") { model.useOwnColor(list.id) }
@@ -487,7 +491,7 @@ struct WordListsSection: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Edit, share a color with another list, or remove")
+        .help("Edit, match word forms, share a color with another list, or remove")
         .accessibilityLabel("Actions for \(list.name)")
     }
 
@@ -563,6 +567,10 @@ struct WordListEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Name", text: $list.name).font(.headline)
+            Toggle("Match word forms", isOn: $list.matchesForms)
+                .help("Also mark other forms of the list's words: “love” marks loved, loveth and loving too")
+            Text(list.matchesForms ? "“love” also marks loved, loveth and loving." : "Only the spellings listed are marked.")
+                .font(.caption).foregroundStyle(.secondary)
             Text("One word or phrase per line. Case and punctuation don't matter.").font(.caption).foregroundStyle(.secondary)
             if list.builtIn != nil {
                 Text(WordList.builtInNote).font(.caption).foregroundStyle(.secondary)
