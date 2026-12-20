@@ -36,11 +36,15 @@ if [[ "${1:-}" == "--test" ]]; then
     exit 1
   fi
   # Show only the test results; the exit status reports overall success or failure.
+  # The full output is kept in Build/test.log for when a run fails without a test result.
   set +e
   xcodebuild test -project VerseComparer.xcodeproj -scheme VerseComparer -destination "platform=macOS,arch=$(uname -m)" 2>&1 \
-    | grep -E "✔|✘|Test run with|error:|\*\* TEST"
+    | tee Build/test.log | grep -E "✔|✘|Test run with|error:|\*\* TEST"
   status=${PIPESTATUS[0]}
   set -e
+  if [[ "$status" != 0 ]]; then
+    echo "The full test output is in Build/test.log."
+  fi
   exit "$status"
 else
   open "$APP"
