@@ -323,7 +323,7 @@ struct FlashcardSettingsView: View {
 
     /// Which word lists a Word lists side makes cards for, chosen on the Compare tab.
     private var wordListControls: some View {
-        let names = model.options.cardListIndices.map { model.options.wordLists[$0].name }
+        let names = model.options.usedListIndices.map { model.options.wordLists[$0].name }
         return ListUseSummary(label: "Cards from", names: names, empty: "no lists chosen") {
             model.requestedSetting = .listUses
         }
@@ -955,41 +955,30 @@ struct CountMarkersButton: View {
     }
 }
 
-/// Where word lists are used besides highlighting the verses: the list a word index lists, and the lists
-/// Word lists flash cards are made from. On the Compare tab, so lists are chosen where they're kept.
+/// Where word lists are used besides marking the verses: one choice of lists for both the word index
+/// (all of them as one index) and Word lists flash cards. On the Compare tab, so lists are chosen where
+/// they're kept.
 struct WordListUsesSection: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Picker("Word index", selection: Binding(get: { model.options.concordanceList?.id },
-                                                        set: { model.options.concordanceWordList = $0 })) {
-                    ForEach(model.options.wordLists) { Text($0.name).tag(Optional($0.id)) }
-                }
-                .fixedSize()
-                Text("The list a word index shows when Index entries is Word list (Output tab).")
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Word index and flash cards")
+            ForEach(model.options.wordLists) { list in
+                Toggle(list.name, isOn: Binding(get: { model.options.usesList(list) },
+                                                set: { model.options.setUsesList(list.id, $0) }))
+            }
+            if model.options.usedListIndices.isEmpty {
+                Label("Choose at least one list for a word-list index or word-list cards.", systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else if let name = model.options.usedListsName {
+                Text("Index: “\(name) Index”, one A–Z list of their words in your verses. Cards: one per word.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .help("The word list whose words the word index lists, whether or not it's turned on for highlighting.")
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Flash cards")
-                ForEach(model.options.wordLists) { list in
-                    Toggle(list.name, isOn: Binding(get: { model.options.cardsUse(list) },
-                                                    set: { model.options.setCardsUse(list.id, $0) }))
-                }
-                if model.options.cardListIndices.isEmpty {
-                    Label("Choose at least one list to make word-list cards.", systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                Text("The lists a Word lists card side makes cards from: one card per word that's in your verses.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .help("The lists whose words get cards, whether or not they're turned on for highlighting.")
         }
+        .help("The lists whose words the word index lists (Index entries: Word lists, Output tab) and Word lists flash cards are made from, whether or not they mark the verses.")
     }
 }
 

@@ -22,7 +22,7 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 
 **Make images for slides or social media.** Choose **PNG** or **SVG** from the format menu in the toolbar. Pages are saved as a folder of images, transparent by default; under **Page design → Background**, choose **Image** to put a picture behind the text. Turn on **Show advanced settings** for a text outline that keeps words readable on busy pictures.
 
-**Make a word or phrase index.** Choose **Word index** in the toolbar. On the Output tab, **Index entries** switches between words, shared phrases and a word list. Export as HTML, PDF, RTF, CSV (for Excel or Numbers), PNG or SVG.
+**Make a word or phrase index.** Choose **Word index** in the toolbar. On the Output tab, **Index entries** switches between words, shared phrases and word lists. Export as HTML, PDF, RTF, CSV (for Excel or Numbers), PNG or SVG.
 
 **Highlight your own words.** On the **Compare** tab, under **Word lists**, switch on a built-in list (Place Names, Names of People, Animals…) or click **Import Lists…** to load a text file with one word or phrase per line.
 
@@ -100,7 +100,7 @@ Below the rows:
 - **Match Word Forms** (in a list's ⋯ menu or editor, Compare tab) makes that list mark every form of its words: `love` also marks loved, loveth and loving. It's off for new lists and set per list, so name lists can stay exact. The list's numbers, references, word index and flash cards count the forms together.
 - Matching ignores case and punctuation; a multi-word entry is a phrase, matched when its words come in a row (`grace and peace` finds "Grace, and peace"). Since commas, semicolons and tabs separate entries, leave them out of a phrase. Phrases work everywhere words do: highlighting, the word-list index and Word lists flash cards. A word in several lists takes the highest list's color, and **Marking priority** decides between a list's color and a count's.
 - **Built-in lists** come switched off: **Place Names**, **Nouns**, **Proper Nouns**, **Verbs**, **Names of People**, **Names of Things**, **Body Parts** and **Animals**. They were made from the KJV with Apple's NaturalLanguage tagger plus KJV phrasing, with Body Parts and Animals chosen by hand. **Restore Built-in Lists** brings back any you've removed; `xcrun swift Tools/make-word-lists.swift` regenerates them.
-- **Used in** (below the lists) chooses the list a word index shows (with **Index entries: Word list**) and the lists **Word lists** flash cards are made from. The Output tab shows the choice with a **Change…** button that comes here.
+- **Used in** (below the lists) chooses the lists the word index (with **Index entries: Word lists**) and **Word lists** flash cards both use. Several lists make one A–Z index titled with their names together ("Faith words and Place Names Index"); a word in two lists is listed once. The Output tab shows the choice with a **Change…** button that comes here.
 - **One color for several lists**: ⋯ → **Color** → **Same Color as "…"** (or tick **Highlight all chosen lists in one color** when importing several files).
 
 ### Exporting
@@ -119,7 +119,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - **Backgrounds** (Page design): one background image is shared by PDF, PNG and SVG. The PDF always uses it; PNG and SVG use it when **Background** is set to **Image** (each is **Transparent** by default). Photos, PDF and SVG images all work. **Image size** is **Actual size**, **Scale to fit**, **Fit width** or **Fit height**, always centered. Flash cards can have a different back image. SVG pages embed the image in every page file (a PDF image as a 300 ppi picture).
 - **Text outline** (Page design, advanced) puts a border of color around every letter so text stays readable over a picture. Set its **Transparency**, **Thickness**, **Softness** and color (**Custom color**, or **Contrast with text** for black or white, whichever stands out more). Flash-card backs can have their own outline.
 - **Anki** exports a native `.apkg`; re-exported verses update their earlier notes.
-- **Word index**: every word of the compared verses, alphabetically, in its count color, with its count and verses (`loved (3): John 3:16; 1 John 4:10 (×2)`). **Index entries: Shared phrases** lists the shared phrases instead, and **Word list** lists the words of the word list you pick that are in the verses, with where each is found (`faith (2): Romans 5:1; Ephesians 2:8`); words not in the verses are left out. Same word applies, so with word forms `love` also finds `loved`. A filter above the preview narrows it, and A–Z letters jump between sections.
+- **Word index**: every word of the compared verses, alphabetically, in its count color, with its count and verses (`loved (3): John 3:16; 1 John 4:10 (×2)`). **Index entries: Shared phrases** lists the shared phrases instead, and **Word lists** lists the words of the lists chosen under **Used in** (one combined index) that are in the verses, with where each is found (`faith (2): Romans 5:1; Ephesians 2:8`); words not in the verses are left out. Same word applies, so with word forms `love` also finds `loved`. A filter above the preview narrows it, and A–Z letters jump between sections.
 - **Print** (⌘P) prints whatever is shown, laid out as its PDF.
 
 ### Flash cards

@@ -72,7 +72,7 @@ extension Options {
         key.cardFrontContent = plain.cardFrontContent; key.cardBackContent = plain.cardBackContent
         key.cardPhraseCounts = plain.cardPhraseCounts; key.cardWordCounts = plain.cardWordCounts
         key.flashcardVerseColoring = plain.flashcardVerseColoring; key.concordanceOfPhrases = plain.concordanceOfPhrases
-        key.concordanceOfWordLists = plain.concordanceOfWordLists; key.concordanceWordList = plain.concordanceWordList
+        key.concordanceOfWordLists = plain.concordanceOfWordLists
         return key
     }
 

@@ -108,21 +108,25 @@ struct Concordance: Sendable {
         verseCount = comparison.shown.count
     }
 
-    /// A word-list index: the entries of the word list `name` found in the shown verses, with how often
-    /// and where; entries not in the verses are left out. Words count as the same as the comparison
+    /// A word-list index: the entries of the word lists `lists` found in the shown verses, as one A–Z
+    /// index under their names joined ("Faith words and Place Names"), with how often and where; entries
+    /// not in the verses are left out, and an entry in several lists is listed once. Words count as the same as the comparison
     /// counts them (Same word): by spelling, by word forms ("love" finds "loved"), or by Strong's number
     /// (a listed spelling finds every word with the numbers it has in the verses). A listed phrase
     /// matches its words in a row.
-    /// With `forms` (a list matching word forms), a listed word also finds its other forms.
-    init(_ comparison: Comparison, list name: String?, entries listEntries: [String], forms: Bool = false) {
+    /// In a list matching word forms, a listed word also finds its other forms.
+    init(_ comparison: Comparison, lists: [WordList]) {
         let matcher = ListMatcher(comparison)
         var seen = Set<String>()
-        let found = listEntries.compactMap { text -> Entry? in
-            guard let match = matcher.match(text, forms: forms), seen.insert(match.key).inserted else { return nil }
-            return Entry(word: match.display, count: match.verses.reduce(0) { $0 + $1.times }, verses: match.verses)
+        let found = lists.flatMap { list in
+            list.entries.compactMap { text -> Entry? in
+                guard let match = matcher.match(text, forms: list.matchesForms), seen.insert(match.key).inserted else { return nil }
+                return Entry(word: match.display, count: match.verses.reduce(0) { $0 + $1.times }, verses: match.verses)
+            }
         }
         entries = Self.sorted(found)
-        listName = name ?? ""
+        let names = lists.map(\.name)
+        listName = names.isEmpty ? "" : ListFormatter.localizedString(byJoining: names)
         phrases = false
         verseCount = comparison.shown.count
     }
@@ -189,7 +193,7 @@ struct Concordance: Sendable {
     var summary: String {
         let verses = verseCount == 1 ? "1 verse" : "\(verseCount.formatted()) verses"
         if let listName {
-            if listName.isEmpty { return "There are no word lists. Add one on the Compare tab." }
+            if listName.isEmpty { return "No word lists are chosen. Choose them under Word lists → Used in on the Compare tab." }
             let words = entries.count == 1 ? "1 word" : "\(entries.count.formatted()) words"
             if !filter.isEmpty { return "\(words) from \(listName) containing “\(filter)” · \(verses)" }
             return "\(words) from \(listName) · \(totalWords.formatted()) occurrences · \(verses)"

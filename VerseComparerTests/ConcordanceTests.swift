@@ -63,7 +63,9 @@ struct ConcordanceTests {
             WordList(name: "Gospel", entries: ["Love", "hated", "gave", "only begotten Son", "propitiation", "loved"], color: .yellow),
         ]
         options.wordLists[1].enabled = false
-        options.concordanceWordList = options.wordLists[1].id
+        // The index uses the lists chosen for it and for flash cards, marking the verses or not.
+        options.setUsesList(options.wordLists[1].id, true)
+        options.setUsesList(options.wordLists[0].id, false)
         options.indexEntries = .wordLists
         return options
     }
@@ -84,6 +86,22 @@ struct ConcordanceTests {
         #expect(runs.first?.bold == true && runs.first?.list == nil && runs.first?.background == nil)
     }
 
+    @Test func wordListIndexCombinesTheChosenLists() throws {
+        var options = wordListOptions()
+        options.wordLists.append(WordList(name: "Places", entries: ["world", "Jerusalem"], color: .green))
+        options.setUsesList(options.wordLists[2].id, true)
+        options.setUsesList(options.wordLists[0].id, true)
+        let concordance = Documents(comparison: Self.sample, options: options).concordance()
+        // The names joined as the Mac's language joins a list ("Other, Gospel and Places").
+        let joined = ListFormatter.localizedString(byJoining: ["Other", "Gospel", "Places"])
+        #expect(concordance.title == "\(joined) Index")
+        // One A–Z index; "world" is in two lists but listed once, and Jerusalem isn't in the verses.
+        #expect(concordance.entries.map(\.word) == ["gave", "Love", "loved", "only begotten Son", "propitiation", "world"])
+        #expect(options.usedListsName == joined)
+        // Flash cards use the same lists.
+        #expect(options.usedListIndices == [0, 1, 2])
+    }
+
     @Test func wordListIndexFollowsSameWord() throws {
         var options = wordListOptions()
         options.wordLists[1].entries = ["love"]
@@ -102,22 +120,21 @@ struct ConcordanceTests {
         let lines = String(decoding: data, as: UTF8.self).dropFirst().components(separatedBy: "\r\n").filter { !$0.isEmpty }
         #expect(lines.first == "Word,Occurrences,Verses,References")
         #expect(lines.contains("loved,3,2,John 3:16; 1 John 4:10 (×2)"))
-        // A removed list falls back to the first; no lists at all says so.
+        // No list chosen says so.
         var options = wordListOptions()
-        options.concordanceWordList = UUID()
-        #expect(Documents(comparison: Self.sample, options: options).concordance().title == "Other Index")
-        options.wordLists = []
+        options.setUsesList(options.wordLists[1].id, false)
         let empty = Documents(comparison: Self.sample, options: options).concordance()
-        #expect(empty.entries.isEmpty && empty.summary.hasPrefix("There are no word lists"))
+        #expect(empty.entries.isEmpty && empty.summary.hasPrefix("No word lists are chosen"))
+        options.wordLists = []
+        #expect(Documents(comparison: Self.sample, options: options).concordance().entries.isEmpty)
     }
 
     @Test func indexEntriesChoiceIsSavedAndOldStudiesOpen() throws {
         var options = Options()
         options.indexEntries = .wordLists
-        options.concordanceWordList = UUID(uuidString: "00000000-0000-0000-0000-000000000001")
         #expect(!options.concordanceOfPhrases)
         let decoded = try PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(options))
-        #expect(decoded.indexEntries == .wordLists && decoded.concordanceWordList == options.concordanceWordList)
+        #expect(decoded.indexEntries == .wordLists)
         options.indexEntries = .phrases
         #expect(options.concordanceOfPhrases && !options.concordanceOfWordLists)
         #expect(Options().indexEntries == .words)

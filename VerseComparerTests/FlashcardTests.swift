@@ -327,16 +327,16 @@ struct WordListFlashcardTests {
 
     @Test func choosingListsChangesTheCards() {
         var options = Self.listOptions()
-        options.setCardsUse(options.wordLists[1].id, true)
-        options.setCardsUse(options.wordLists[0].id, false)
-        #expect(options.cardListIndices == [1])
+        options.setUsesList(options.wordLists[1].id, true)
+        options.setUsesList(options.wordLists[0].id, false)
+        #expect(options.usedListIndices == [1])
         let documents = Documents(comparison: Comparison(Self.verses), options: options)
         #expect(documents.flashcards.compactMap { $0.focusListWord?.text } == ["God", "grace and peace"])
         #expect(documents.flashcards[1].verseIndices == [3, 4, 5], "a listed phrase matches its words in a row")
         // The choice is saved with the settings.
         let decoded = try? PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(options))
-        #expect(decoded?.cardListIndices == [1])
-        options.setCardsUse(options.wordLists[1].id, false)
+        #expect(decoded?.usedListIndices == [1])
+        options.setUsesList(options.wordLists[1].id, false)
         #expect(Documents(comparison: Comparison(Self.verses), options: options).flashcards.isEmpty)
     }
 
@@ -344,8 +344,8 @@ struct WordListFlashcardTests {
         var options = Self.listOptions()
         options.wordLists[1].bookends.enabled = true
         // Gifts makes cards but its highlighting is off, so its words aren't colored or bookended.
-        options.setCardsUse(options.wordLists[1].id, true)
-        options.setCardsUse(options.wordLists[0].id, false)
+        options.setUsesList(options.wordLists[1].id, true)
+        options.setUsesList(options.wordLists[0].id, false)
         let documents = Documents(comparison: Comparison(Self.verses), options: options)
         let runs = documents.card(.wordLists, flashcard: documents.flashcards[1])
         #expect(runs.map(\.text).joined() == "grace and peace")
@@ -360,7 +360,7 @@ struct WordListFlashcardTests {
         var options = Self.listOptions()
         options.cardFrontContent = .verseReference
         options.cardBackContent = .wordLists
-        options.setCardsUse(options.wordLists[1].id, true)
+        options.setUsesList(options.wordLists[1].id, true)
         let documents = Documents(comparison: Comparison(Self.verses), options: options)
         // The back is the focus, so there's still one card per word; a verse's own words show per verse.
         #expect(documents.flashcards.count == 3)

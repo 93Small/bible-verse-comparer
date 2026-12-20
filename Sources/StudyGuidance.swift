@@ -147,7 +147,7 @@ struct EmptyCards: View {
             Label("No flash cards generated", systemImage: "rectangle.stack")
         } description: {
             if model.options.cardFocus.showsListWords {
-                Text(model.options.cardListIndices.isEmpty
+                Text(model.options.usedListIndices.isEmpty
                      ? "Select at least one word list in Flash cards."
                      : "None of the chosen word lists' words are in these verses. Choose another list or add more verses.")
             } else if model.options.cardFocus.showsPhrases {

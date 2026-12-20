@@ -489,12 +489,14 @@ extension WordListTests {
         #expect(forms.verse(0).map(\.text).joined() == "For God so loved3 the world1.", "loved, love and loveth are three; “the worlds” finds “the world”")
         #expect(forms.verse(1).map(\.text).joined() == "God is love3; he that loveth3 knoweth God.")
         // The word index and flash cards find the forms too, even with Same word on exact spelling.
-        let index = Concordance(verses, list: "Love", entries: saved.entries, forms: true)
+        let index = Concordance(verses, lists: [saved])
         #expect(index.entries.first?.count == 3)
-        #expect(Concordance(verses, list: "Love", entries: saved.entries).entries.first?.count == 1)
+        var spellings = saved
+        spellings.matchesForms = false
+        #expect(Concordance(verses, lists: [spellings]).entries.first?.count == 1)
         var cards = listOnly([saved])
         cards.cardFrontContent = .wordLists
-        cards.setCardsUse(saved.id, true)
+        cards.setUsesList(saved.id, true)
         #expect(Documents(comparison: verses, options: cards).flashcards.first?.verseIndices == [0, 1])
     }
 

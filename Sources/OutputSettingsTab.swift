@@ -116,14 +116,14 @@ extension SettingsInspector {
                 Picker("Index entries", selection: $model.options.indexEntries) {
                     Text("Words").tag(Options.IndexEntries.words)
                     Text("Shared phrases").tag(Options.IndexEntries.phrases)
-                    Text("Word list").tag(Options.IndexEntries.wordLists)
+                    Text("Word lists").tag(Options.IndexEntries.wordLists)
                 }
                 .pickerStyle(.menu)
                 .fixedSize()
-                .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses. Word list: the words of one word list found in the verses, with their counts and verses.")
+                .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses. Word list: the words of the word lists chosen under Used in (Compare tab) found in the verses, as one index, with their counts and verses.")
                 if model.options.concordanceOfWordLists {
-                    // Which list the index lists is chosen with the lists themselves, on the Compare tab.
-                    ListUseSummary(label: "Word list", names: model.options.concordanceList.map { [$0.name] } ?? [], empty: "none yet") {
+                    // Which lists the index lists is chosen with the lists themselves, on the Compare tab.
+                    ListUseSummary(label: "Word lists", names: model.options.usedLists.map(\.name), empty: "none chosen") {
                         model.requestedSetting = .listUses
                     }
                 }
@@ -441,7 +441,7 @@ struct ExportConfigurationSummary: View {
             switch model.options.indexEntries {
             case .words: return "Word index as \(model.format.rawValue)"
             case .phrases: return "Shared-phrase index as \(model.format.rawValue)"
-            case .wordLists: return "\(model.options.concordanceList?.name ?? "Word list") index as \(model.format.rawValue)"
+            case .wordLists: return "\(model.options.usedListsName ?? "Word list") index as \(model.format.rawValue)"
             }
         }
     }

@@ -386,8 +386,7 @@ enum SettingsIndex {
             ("Word list markers and occurrence numbers", "word lists bookends superscript subscript numbers ¹²³ counts"),
         ])
         + entries(.listUses, [
-            ("Word list for the word index", "word index concordance list used in"),
-            ("Word lists for flash cards", "flash cards cards word lists used in"),
+            ("Word lists for the word index and flash cards", "word index concordance flash cards cards lists used in combine several multiple"),
         ])
 
     /// The settings matching every word typed, in any order; those whose own name matches first.

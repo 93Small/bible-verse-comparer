@@ -196,7 +196,7 @@ struct Documents {
             if let found { return found }
             let matcher = ListMatcher(comparison)
             var seen = Set<String>(), made = [(word: FocusListWord, verses: [Int])]()
-            for list in options.cardListIndices {
+            for list in options.usedListIndices {
                 for entry in options.wordLists[list].entries {
                     guard let match = matcher.match(entry, forms: options.wordLists[list].matchesForms), seen.insert(match.key).inserted else { continue }
                     made.append((FocusListWord(text: match.text, key: match.key, list: list), match.verses.map(\.verse)))
@@ -999,9 +999,8 @@ struct Documents {
     func concordance() -> Concordance {
         var concordance: Concordance
         if options.concordanceOfWordLists {
-            // The chosen list, whether or not it's turned on for marking the verses.
-            let list = options.concordanceList
-            concordance = Concordance(comparison, list: list?.name, entries: list?.entries ?? [], forms: list?.matchesForms ?? false)
+            // The chosen lists (the same as Word lists cards use), whether or not they mark the verses.
+            concordance = Concordance(comparison, lists: options.usedLists)
         } else {
             concordance = Concordance(comparison, phrases: concordanceListsPhrases)
         }

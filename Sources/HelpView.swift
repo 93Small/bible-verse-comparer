@@ -19,7 +19,7 @@ struct HelpView: View {
             "Make an Anki deck: click Anki deck under Start from, set the Deck name, then Export.",
             "Print a black-and-white sheet: click Print under Start from. Counts show as small numbers and shared phrases in parentheses. Then File → Print (⌘P).",
             "Make images for slides or social media: choose PNG or SVG in the toolbar's format menu. Pages are saved transparent; set Page design → Background to Image to put a picture behind the text.",
-            "Make a word index: choose Word index in the toolbar. Index entries (Output settings) switches between words, shared phrases and a word list.",
+            "Make a word index: choose Word index in the toolbar. Index entries (Output settings) switches between words, shared phrases and word lists.",
             "Highlight your own words: on the Compare tab, under Word lists, switch on a built-in list or import a text file with one word or phrase per line.",
             "Go back to a standard look: choose a style from the Style menu at the top of the Style settings. A changed marking shows which style it started from.",
         ]),
@@ -70,7 +70,7 @@ struct HelpView: View {
         Topic(title: "Word lists", symbol: "list.bullet.rectangle", paragraphs: [
             "Word lists (on the Compare tab) highlight your own words and phrases, each list in its own color. Switch on a built-in list (Place Names, Names of People, Animals…), or import text files with one word or phrase per line.",
             "An entry of several words is a phrase. It matches when its words come in a row in a verse, ignoring capitals and punctuation, so “grace and peace” finds “Grace, and peace”. Commas, semicolons and tabs separate entries, so leave them out of a phrase. Phrases are highlighted whole, listed in the word-list index and get their own Word lists flash cards.",
-            "Used in, below the lists, chooses the list a word index shows and the lists Word lists flash cards are made from.",
+            "Used in, below the lists, chooses the lists the word index and Word lists flash cards both use. With several chosen, the index lists all their words as one A–Z index, titled with their names together (“Faith words and Place Names Index”).",
             "On the Compare tab, each list's switch turns the whole list on or off, and [ref] adds the other verses each of its words or phrases is in, placed like the counts' cross-references. On the Style tab, each list that's on has a color checkbox, like a count's: unchecked, the list still marks its words with the buttons beside it, uncolored. Color: Text colors the words themselves (a pale color is darkened to read on white); Background highlights them.",
             "On the Style tab each list's row works like a count's row: B I U bold, italicize or underline its words (the underline is dotted, to tell it from the counts' underlines). The markers button, (), adds bookends around each match and your own superscript or subscript after it. ¹²³ adds how many times each word or phrase occurs in the verses, in the occurrence markers' style (numbers or letters). Color: Text or Background sets whether its color is the text or a highlight. All of these show with colors off too.",
             "To change a list's words, open its ⋯ menu and choose Edit Words & Phrases….",
@@ -78,7 +78,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Flash cards and the word index", symbol: "rectangle.on.rectangle.angled", paragraphs: [
             "Choose Flash cards at the top of the window to make cards: one per verse, or one per rare word, shared phrase or word-list word. Make them as a PDF to print and cut, or as an Anki deck to study on a computer or phone. The Output settings choose what goes on each side.",
-            "Word index lists every word (or every shared phrase, or the words of a word list you pick that are in the verses) of the list with its count and where it occurs, as a page or a spreadsheet (CSV). The bar above it narrows the index to entries containing what you type (exports too), and in the HTML and RTF previews its letters jump to each section and a click on a reference shows that verse.",
+            "Word index lists every word (or every shared phrase, or the words of the chosen word lists that are in the verses) of the list with its count and where it occurs, as a page or a spreadsheet (CSV). The bar above it narrows the index to entries containing what you type (exports too), and in the HTML and RTF previews its letters jump to each section and a click on a reference shows that verse.",
         ]),
         Topic(title: "Printing and exporting", symbol: "printer", paragraphs: [
             "File → Print… (⌘P) prints what's shown, laid out as its PDF. In the print dialog, the PDF menu also saves it as a PDF or opens it in Preview.",
