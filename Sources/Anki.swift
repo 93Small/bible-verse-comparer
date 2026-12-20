@@ -8,6 +8,20 @@ enum Anki {
         ".card{font-family:Georgia;line-height:1.65;text-align:left;color:black;background:white}.front{font-size:\(options.ankiFrontSize)pt}.back{font-size:\(options.ankiBackSize)pt}sub{font-size:58%}"
     }
 
+    /// A note's GUID. Anki matches notes by GUID when importing, so the same deck name and note key update
+    /// the note already there, while a different deck name keeps its own notes (and its own title card).
+    static func guid(deckName: String, key: String) -> String {
+        Insecure.SHA1.hash(data: Data("KJV-Swift:\(deckName)\u{1f}\(key)".utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// What a flash card's note is about: the verse's canonical reference (never the displayed one, which
+    /// changes with the Psalm and book-name settings), plus its focus word or phrase.
+    static func noteKey(_ documents: Documents, _ flashcard: Documents.Flashcard) -> String {
+        let reference = documents.comparison.verses[flashcard.verseIndex].verse.reference
+        let suffix = (flashcard.focusWord?.key ?? flashcard.focusPhrase.map { "phrase:\($0.key)" }).map { ":\($0)" } ?? ""
+        return reference + suffix
+    }
+
     static func package(_ documents: Documents, deckName: String) throws -> Data {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -66,9 +80,9 @@ enum Anki {
             let back = documents.htmlRuns(card.back, links: false).replacingOccurrences(of: "\n", with: "<br>")
             let sortField = "0. " + documents.title
             let checksum = Insecure.SHA1.hash(data: Data(sortField.utf8)).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-            let guid = Insecure.SHA1.hash(data: Data("KJV-Swift:title card".utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
+            let noteGUID = Self.guid(deckName: deckName, key: "title card")
             let id = String(base - 1)
-            try insert("INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?,0,'')", [id,guid,String(modelID),String(now),"-1"," KJV VerseComparer ",front + "\u{1f}" + back,sortField,String(checksum)])
+            try insert("INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?,0,'')", [id,noteGUID,String(modelID),String(now),"-1"," KJV VerseComparer ",front + "\u{1f}" + back,sortField,String(checksum)])
             try insert("INSERT INTO cards VALUES(?,?,?,?,?,-1,0,0,?,0,0,0,0,0,0,0,0,'')", [id,id,String(deckID),"0",String(now),"0"])
         }
         for (position, flashcard) in documents.flashcards.enumerated() {
@@ -79,11 +93,9 @@ enum Anki {
             let wordSuffix = (flashcard.focusWord?.text ?? flashcard.focusPhrase?.text).map { " — \($0)" } ?? ""
             let sortField = (documents.options.numberVerses ? "\(flashcard.number). " : "") + reference + wordSuffix
             let checksum = Insecure.SHA1.hash(data: Data(sortField.utf8)).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-            // Stable GUIDs make later exports update the same scripture note.
-            let guidSuffix = (flashcard.focusWord?.key ?? flashcard.focusPhrase.map { "phrase:\($0.key)" }).map { ":\($0)" } ?? ""
-            let guid = Insecure.SHA1.hash(data: Data(("KJV-Swift:" + reference + guidSuffix).utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
+            let noteGUID = Self.guid(deckName: deckName, key: noteKey(documents, flashcard))
             let id = String(base + Int64(position))
-            try insert("INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?,0,'')", [id,guid,String(modelID),String(now),"-1"," KJV VerseComparer ",front + "\u{1f}" + back,sortField,String(checksum)])
+            try insert("INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?,0,'')", [id,noteGUID,String(modelID),String(now),"-1"," KJV VerseComparer ",front + "\u{1f}" + back,sortField,String(checksum)])
             try insert("INSERT INTO cards VALUES(?,?,?,?,?,-1,0,0,?,0,0,0,0,0,0,0,0,'')", [id,id,String(deckID),"0",String(now),String(position + 1)])
         }
         try execute("COMMIT;")
