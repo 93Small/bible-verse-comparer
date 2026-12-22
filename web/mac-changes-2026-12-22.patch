@@ -1,0 +1,1454 @@
+--- a/index.html
++++ b/index.html
+@@ -228,15 +228,32 @@
+ details.group { display: block; }
+ details.group > summary h3 { margin: 0; }
+ .group-body { display: flex; flex-direction: column; gap: 0.4em; margin-top: 0.4em; }
+-#panel-marking section > details.group { border: none; padding: 0.25em 0 0; }
+-#panel-marking section > details.group > summary h3 { color: var(--muted); font-weight: 500; }
+ 
+ .tabs { display: flex; gap: 0.3em; margin-bottom: 0.8em; }
+-.tabs button[hidden] { display: none; }
++.tabs button { flex: 1; }
+ .tabs button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: white; }
+ .group { border-top: 1px solid var(--line); padding: 0.7em 0; display: flex; flex-direction: column; gap: 0.4em; }
+ .group:first-child { border-top: none; padding-top: 0; }
+ .group h3 { margin: 0 0 0.2em; font-size: 0.95em; display: flex; align-items: center; gap: 0.4em; }
++/* A section switched on and off by the switch at the end of its title. */
++.switch-title { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
++.switch-title h3 { margin: 0; }
++.switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 2.3em; height: 1.35em; margin: 0; border-radius: 1em; background: var(--muted); cursor: pointer; transition: background 0.15s; }
++.switch::before { content: ""; position: absolute; top: 0.15em; left: 0.15em; width: 1.05em; height: 1.05em; border-radius: 50%; background: white; transition: transform 0.15s; }
++.switch:checked { background: var(--accent); }
++.switch:checked::before { transform: translateX(0.95em); }
++.subheading { margin: 0.2em 0 0; font-weight: 600; font-size: 0.9em; }
++#preset-box { display: flex; flex-direction: column; gap: 0.4em; }
++#preset-box .row:empty { display: none; }
++.preset-row select { flex: 1; min-width: 0; }
++button.link { all: unset; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
++button.link:focus-visible { outline: 2px solid var(--accent); }
++.list-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
++/* Above the flash cards: what's on each side, opening the card settings. */
++.cards-bar { display: flex; justify-content: space-between; align-items: center; gap: 1em; width: 100%; margin: 0 0 1em; padding: 0.5em 0.8em; text-align: left;
++    background: #f2f2f5; color: #1d1d1f; border-color: #d0d0d6; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
++.cards-bar-link { flex: none; color: #0a64d6; }
++@media (max-width: 600px) { .cards-for { display: none; } }
+ .row { display: flex; align-items: center; gap: 0.5em; flex-wrap: wrap; }
+ /* A checkbox or radio button with its label beside it; long labels wrap under themselves, not under the box. */
+ .check { display: grid; grid-template-columns: auto 1fr; column-gap: 0.4em; align-items: start; }
+@@ -402,7 +419,7 @@
+                 <label class="check"><input id="limit-output" type="checkbox"><span>Show only the first
+                     <input id="output-limit" type="number" min="1" step="1" value="10"> verses</span></label>
+                 <label class="check indented" title="On: every verse in the list is compared, so word counts and other verses count all of them, but only the first verses are shown. Off: only the first verses are compared."><input id="compare-whole-list" type="checkbox"><span>Count the rest toward word counts and other verses</span></label>
+-                <p class="hint">Turn that off to compare only the first verses. How verses are compared is under Settings → Marking.</p>
++                <p class="hint">Turn that off to compare only the first verses. What’s marked is under Settings → Compare.</p>
+             </fieldset>
+         </aside>
+ 
+@@ -430,16 +447,13 @@
+ 
+         <aside id="settings" class="settings" aria-label="Settings">
+             <div class="tabs" role="tablist">
+-                <!-- Cards and Index show only with their view. -->
+-                <button role="tab" id="tab-cards" aria-selected="false" aria-controls="panel-cards" hidden>Cards</button>
+-                <button role="tab" id="tab-index" aria-selected="false" aria-controls="panel-index" hidden>Index</button>
+-                <button role="tab" id="tab-marking" aria-selected="true" aria-controls="panel-marking">Marking</button>
+-                <button role="tab" id="tab-page" aria-selected="false" aria-controls="panel-page">Page</button>
++                <button role="tab" id="tab-compare" aria-selected="true" aria-controls="panel-compare">Compare</button>
++                <button role="tab" id="tab-style" aria-selected="false" aria-controls="panel-style">Style</button>
++                <button role="tab" id="tab-output" aria-selected="false" aria-controls="panel-output">Output</button>
+             </div>
+-            <div id="panel-cards" role="tabpanel" aria-labelledby="tab-cards" hidden></div>
+-            <div id="panel-index" role="tabpanel" aria-labelledby="tab-index" hidden></div>
+-            <div id="panel-marking" role="tabpanel" aria-labelledby="tab-marking"></div>
+-            <div id="panel-page" role="tabpanel" aria-labelledby="tab-page" hidden></div>
++            <div id="panel-compare" role="tabpanel" aria-labelledby="tab-compare"></div>
++            <div id="panel-style" role="tabpanel" aria-labelledby="tab-style" hidden></div>
++            <div id="panel-output" role="tabpanel" aria-labelledby="tab-output" hidden></div>
+         </aside>
+     </main>
+ 
+@@ -460,6 +474,7 @@
+             <div class="row"><label class="row">Superscript <input id="list-editor-superscript" type="text" maxlength="8" size="5" placeholder="e.g. A"></label>
+                 <label class="row">Subscript <input id="list-editor-subscript" type="text" maxlength="8" size="5" placeholder="e.g. 1"></label></div>
+             <p class="hint">Bookends, superscripts and subscripts show with or without colors.</p>
++            <label class="check"><input id="list-editor-style-only" type="checkbox"><span>Style Only (leave its words out of the word index and flash cards)</span></label>
+             <div class="dialog-buttons">
+                 <button value="cancel">Cancel</button>
+                 <button value="save" class="primary">Done</button>
+@@ -482,6 +497,17 @@
+             </div>
+         </form>
+     </dialog>
++    <dialog id="preset-editor" aria-labelledby="preset-editor-title">
++        <form method="dialog">
++            <h2 id="preset-editor-title">Save preset</h2>
++            <label class="row">Name <input id="preset-name" type="text" size="24" maxlength="60"></label>
++            <p class="hint">Saves the colors, styles, count numbers, other-verse and opening and closing word settings under a name, to use again from the Preset menu. A preset with the same name is replaced.</p>
++            <div class="dialog-buttons">
++                <button value="cancel">Cancel</button>
++                <button value="save" class="primary">Save</button>
++            </div>
++        </form>
++    </dialog>
+     <dialog id="help" class="help" aria-labelledby="help-title">
+         <form method="dialog">
+             <!-- Focused on opening, so the guide opens at its top rather than at its first button. -->
+@@ -499,16 +525,26 @@
+                     Words used more often stay black.</li>
+                 <li><strong>Small references</strong> after a word: the other verses it’s in. Click one to jump there.</li>
+                 <li><strong>Underlines and “/”</strong>: each verse’s opening and closing words that no other verse shares.</li>
+-                <li><strong>Shared phrases</strong> (Settings → Marking): runs of words that verses share.</li>
+-                <li><strong>Same word</strong> (Settings → Marking): choose <em>Word forms</em> to count <em>love</em>,
++                <li><strong>Shared phrases</strong> (Settings → Compare): runs of words that verses share.</li>
++                <li><strong>Same word</strong> (Settings → Style): choose <em>Word forms</em> to count <em>love</em>,
+                     <em>loved</em>, <em>loveth</em> and <em>loving</em> as one word.</li>
+             </ul>
+             <p>The key above the verses lists what’s marked; click a part of it to change it. Point at a marked word
+                 to see why it’s marked.</p>
++            <h3>Settings</h3>
++            <ul>
++                <li><strong>Compare</strong>: what’s marked. Which word and phrase counts, whether other verses are listed,
++                    opening and closing words, and your word lists.</li>
++                <li><strong>Style</strong>: how it looks. Choose a <em>Preset</em> to change the whole marking at once, or set
++                    each color, style and marker; <em>Save Current Marking as a Preset…</em> keeps your own.</li>
++                <li><strong>Output</strong>: flash cards, the word index, reference names, text size and the title page.</li>
++            </ul>
++            <p>A word list that’s on is marked in the verses, and is also in the word index and Word lists flash cards. Choose
++                <em>Style Only</em> to only mark its words. Several lists make one A to Z index.</p>
+             <h3>Views</h3>
+             <ul>
+                 <li><strong>Verses</strong>: the marked verses.</li>
+-                <li><strong>Word index</strong>: every word (or shared phrase) alphabetically, with its verses.</li>
++                <li><strong>Word index</strong>: every word (or shared phrase, or your word lists’ words) alphabetically, with its verses.</li>
+                 <li><strong>Flash cards</strong>: a card per verse, word or phrase, to print or save as an Anki deck.
+                     Look through them one at a time, or choose <strong>Grid</strong> to see every card at once
+                     (fronts, backs, or both side by side).</li>
+@@ -1177,7 +1213,26 @@
+ /** A new list, switched on, in the next standard color after `lists`. */
+ function newList(lists, name, listEntries = [], fields = {}) {
+     return { id: newID(), name, entries: listEntries, color: defaultColors[lists.length % defaultColors.length], opacity: 1, enabled: true, sharesColorWith: null, builtIn: null,
+-        colorStyle: "highlight", bookends: { enabled: false, opening: "(", closing: ")" }, superscript: "", subscript: "", ...fields };
++        colorStyle: "highlight", bookends: { enabled: false, opening: "(", closing: ")" }, superscript: "", subscript: "",
++        /** Whether the list only marks the verses, left out of the word index and Word lists flash cards. */
++        styleOnly: false, ...fields };
++}
++
++/** The lists the word index and Word lists flash cards use: every list that's on, except Style Only ones. */
++const usedLists = lists => lists.filter(list => list.enabled && !list.styleOnly);
++/** Their names as one ("Faith words and Place Names"), or "" when there are none. */
++const usedListsName = lists => new Intl.ListFormat("en", { type: "conjunction" }).format(usedLists(lists).map(list => list.name));
++
++/**
++ * Turns the lists once chosen apart for the word index and the cards (`chosen`, by id) into Style Only: a list that's on
++ * but wasn't chosen is left out of both. A chosen list that's off can't be kept (it's simply off), and when only such
++ * lists were chosen nothing changes. Returns whether any list did.
++ */
++function adoptListChoice(lists, chosen) {
++    if (!lists.some(list => list.enabled && chosen.includes(list.id))) return false;
++    const left = lists.filter(list => list.enabled && !list.styleOnly && !chosen.includes(list.id));
++    for (const list of left) list.styleOnly = true;
++    return left.length > 0;
+ }
+ 
+ /** Text a list can put around and after its words: bookends such as ( and ), and a superscript and subscript. Shown with or without colors. */
+@@ -1211,6 +1266,7 @@
+             bookends: sanitizedBookends(list.bookends),
+             superscript: typeof list.superscript === "string" ? list.superscript.slice(0, 8) : "",
+             subscript: typeof list.subscript === "string" ? list.subscript.slice(0, 8) : "",
++            styleOnly: list.styleOnly === true,
+         });
+     }
+     return result;
+@@ -1287,12 +1343,12 @@
+ function builtInList(lists, name, text) {
+     return newList(lists, name, entries(text), { enabled: false, builtIn: name });
+ }
+-return { builtInNames, builtInNote, defaultColors, maximumFileSize, entries, listKeys, newList, hasMarkers, sanitized, highlightColor, colorsText, readableOnWhite, shareColor, useOwnColor, removeList, missingBuiltIns, addBuiltIns, builtInList };
++return { builtInNames, builtInNote, defaultColors, maximumFileSize, entries, listKeys, newList, usedLists, usedListsName, adoptListChoice, hasMarkers, sanitized, highlightColor, colorsText, readableOnWhite, shareColor, useOwnColor, removeList, missingBuiltIns, addBuiltIns, builtInList };
+ })();
+ // js/settings.js
+ modules["settings"] = (() => {
+ // Marking settings with the Mac app's defaults (Options in Model.swift), saved in the browser.
+-const { sanitized } = modules["wordlists"];
++const { sanitized, adoptListChoice } = modules["wordlists"];
+ 
+ /**
+  * A count's style: bold, italics and underline, and its own markers (as in the Mac app): bookends such as ( and )
+@@ -1306,7 +1362,7 @@
+     { id: "opening", title: "Opening words" },
+     { id: "closing", title: "Closing words" },
+     { id: "phrases", title: "Shared phrases" },
+-    { id: "words", title: "Words by how often they appear" },
++    { id: "words", title: "Word frequency" },
+ ];
+ 
+ /**
+@@ -1340,7 +1396,7 @@
+     { id: "verseReference", title: "Verse reference" },
+     { id: "uniqueEnding", title: "Closing words" },
+     { id: "sharedPhrases", title: "Shared phrases" },
+-    { id: "wordList", title: "Word list" },
++    { id: "wordList", title: "Word lists" },
+ ];
+ 
+ /** Settings that can only be one of a few values: anything else saved falls back to the default. */
+@@ -1361,7 +1417,7 @@
+ /** The flash-card and word index settings, kept when the marking is reset. */
+ const viewKeys = ["content", "concordanceOfPhrases", "cardFrontContent", "cardBackContent", "cardWordCounts", "cardPhraseCounts", "flashcardVerseColoring",
+     "deckName", "ankiFrontSize", "ankiBackSize", "cardWidth", "cardHeight", "printFrontSize", "printBackSize", "centerFlashcards", "cardView", "cardGridSides",
+-    "cardTitleCard", "cardWordList", "concordanceOfWordLists", "concordanceWordList", "concordanceFilter"];
++    "cardTitleCard", "concordanceOfWordLists", "concordanceFilter"];
+ 
+ /** New settings with every default. */
+ function defaultOptions() {
+@@ -1395,9 +1451,8 @@
+         content: "verses",
+         /** Whether the word index lists the shared phrases rather than the words. */
+         concordanceOfPhrases: false,
+-        /** Whether the word index lists the words of one word list (`concordanceWordList`, by id; the first list when not found) found in the verses. */
++        /** Whether the word index lists the words of the word lists in use (see usedLists) found in the verses. */
+         concordanceOfWordLists: false,
+-        concordanceWordList: "",
+         /** Only the word index entries containing this (ignoring case and accents); blank lists them all. Also narrows what's saved. */
+         concordanceFilter: "",
+         // Flash cards: each side, and the Anki deck and printed cards.
+@@ -1415,8 +1470,6 @@
+         cardGridSides: "both",
+         /** Whether printed cards and the Anki deck start with a title card: the title and the verses on its front, the key on its back. */
+         cardTitleCard: false,
+-        /** The word list a Word list side makes cards from, by id (the first list when not found). */
+-        cardWordList: "",
+         deckName: "Compared KJV Verses",
+         ankiFrontSize: 22, ankiBackSize: 22,
+         cardWidth: 5, cardHeight: 3, printFrontSize: 12, printBackSize: 12, centerFlashcards: true,
+@@ -1434,6 +1487,8 @@
+         blue: "#1559b3", green: "#18814a", red: "#c52a31",
+         highlightOnce: "#a6d3ff", highlightTwice: "#b6eba5", highlightThreeTimes: "#ffb3cb",
+         colorOnce: true, colorTwice: true, colorThreeTimes: true,
++        /** The word counts (1, 2, 3) left unmarked on the Compare tab: no color, style, markers or references. */
++        unmarkedWordCounts: [],
+         styleOnce: style(), styleTwice: style(), styleThreeTimes: style(),
+         highlightOpacity: 1, separateHighlightOpacities: false,
+         highlightOnceOpacity: 1, highlightTwiceOpacity: 1, highlightThreeTimesOpacity: 1,
+@@ -1443,6 +1498,8 @@
+             highlightTwice: "#b6eba5", highlightThreeTimes: "#ffb3cb", highlightFourTimes: "#d7bbff",
+             opacity: 1, separateOpacities: false, twiceOpacity: 1, threeTimesOpacity: 1, fourTimesOpacity: 1,
+             colorTwice: true, colorThreeTimes: true, colorFourTimes: true,
++            /** The phrase counts (2, 3, 4) left unmarked on the Compare tab, apart from the color checkboxes. */
++            unmarkedCounts: [],
+             styleTwice: style(), styleThreeTimes: style(), styleFourTimes: style(),
+             countMarkers: false,
+             markerStyle: "numbers",
+@@ -1462,6 +1519,89 @@
+     };
+ }
+ 
++/** Whether words used `count` times are marked (once to three times, unless left unmarked on the Compare tab). */
++const marksWordCount = (options, count) => count >= 1 && count <= 3 && !options.unmarkedWordCounts.includes(count);
++/** Whether phrases shared `count` times are marked (two to four times, unless left unmarked on the Compare tab). */
++const marksPhraseCount = (options, count) => count >= 2 && count <= 4 && !options.phraseMarking.unmarkedCounts.includes(count);
++
++// MARK: Presets
++// A preset is a named set of marking settings, to switch between ways of marking at once (MarkingStyle in the Mac app).
++// Output, flash-card and page settings, word lists, and which counts are marked aren't part of one.
++
++/** What a preset covers, in groups a person would recognize: a changed marking is described by the groups that differ. */
++const presetGroups = [
++    ["colors on or off", ["useColors"]],
++    ["word colors", ["markWords", "colorStyle", "blue", "green", "red", "colorOnce", "colorTwice", "colorThreeTimes", "highlightOnce", "highlightTwice",
++        "highlightThreeTimes", "highlightOpacity", "separateHighlightOpacities", "highlightOnceOpacity", "highlightTwiceOpacity", "highlightThreeTimesOpacity"]],
++    ["word styles", ["styleOnce", "styleTwice", "styleThreeTimes"]],
++    ["occurrence markers", ["countMarkers", "markerStyle", "markerPosition"]],
++    ["cross-references", ["showWordReferences", "referencesOnlyForColoredWords", "referencePlacement", "directions"]],
++    // Whether phrases are marked follows the comparison, so a preset has how they look but not that switch.
++    ["shared phrases", ["phraseMarking"]],
++    ["opening and closing words", ["uniqueBeginning", "uniqueEnding", "uniqueEndingMatchesBeginning"]],
++    ["marking priority", ["priorityOrder", "splitCountPriorities", "detailedPriorityOrder"]],
++];
++
++/** One of a preset's settings, in the form it's compared and copied in. */
++function presetValue(options, key) {
++    if (key === "phraseMarking") return { ...options.phraseMarking, unmarkedCounts: [] };
++    if (key === "detailedPriorityOrder") return detailedPriority(options);
++    return options[key];
++}
++
++/** The presets that come with the app. */
++const builtInPresets = (() => {
++    const preset = (id, name, change = () => {}) => { const options = defaultOptions(); change(options); return { id, name, options }; };
++    return [
++        preset("standard", "Standard"),
++        preset("reading", "Easy reading (no references or dividers)", o => {
++            o.showWordReferences = o.phraseMarking.showReferences = false;
++            o.uniqueBeginning.showMarker = o.uniqueEnding.showMarker = false;
++        }),
++        preset("endOfVerse", "Other verses at the end of each verse", o => { o.referencePlacement = "endOfVerse"; }),
++        preset("highlighter", "Highlighter", o => { o.colorStyle = o.phraseMarking.colorStyle = "highlight"; }),
++        preset("print", "Print (black and white, count numbers)", o => {
++            o.useColors = false;
++            o.countMarkers = o.phraseMarking.countMarkers = true;
++            // Without colors, bookends show where each shared phrase starts and ends.
++            for (const key of ["styleTwice", "styleThreeTimes", "styleFourTimes"]) o.phraseMarking[key].bookends.enabled = true;
++        }),
++    ];
++})();
++
++/** `options` marked as `preset` marks, everything else kept. */
++function withPreset(options, preset) {
++    const result = { ...options };
++    for (const key of presetGroups.flatMap(([, keys]) => keys)) result[key] = structuredClone(presetValue(preset.options, key));
++    result.phraseMarking.unmarkedCounts = [...options.phraseMarking.unmarkedCounts];
++    return result;
++}
++
++/** A value as text, its keys in one order, so settings saved by an older version still compare as the same. */
++const comparable = value => JSON.stringify(value, (_, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
++
++/** The names of the groups of marking settings that differ from `preset`'s. */
++const presetDifferences = (options, preset) => presetGroups
++    .filter(([, keys]) => keys.some(key => comparable(presetValue(options, key)) !== comparable(presetValue(preset.options, key)))).map(([name]) => name);
++
++/** The preset `options` match (`changes` empty), or the nearest one and what's changed from it; the first on a tie. */
++function nearestPreset(options, presets) {
++    return presets.map(preset => ({ preset, changes: presetDifferences(options, preset) })).reduce((best, next) => next.changes.length < best.changes.length ? next : best);
++}
++
++const presetsKey = "bibleVerseComparer.presets";
++/** The presets saved by name; a damaged one is left out rather than losing them all. */
++function loadPresets() {
++    try {
++        const saved = JSON.parse(localStorage.getItem(presetsKey));
++        return Array.isArray(saved) ? saved.filter(p => p && typeof p.id === "string" && typeof p.name === "string").map(p => ({ id: p.id, name: p.name, options: withDefaults(p.options) })) : [];
++    } catch { return []; }
++}
++function savePresets(presets) {
++    const settings = o => Object.fromEntries(presetGroups.flatMap(([, keys]) => keys).map(key => [key, presetValue(o, key)]));
++    try { localStorage.setItem(presetsKey, JSON.stringify(presets.map(p => ({ id: p.id, name: p.name, options: settings(p.options) })))); } catch { /* As for the settings. */ }
++}
++
+ function uniqueMarking(color) {
+     return { enabled: true, underline: true, bold: false, italic: false, colored: false, color, colorStyle: "highlight", showMarker: true, marker: "/" };
+ }
+@@ -1475,6 +1615,7 @@
+         if (value && typeof value === "object" && !Array.isArray(value)) result[key] = withDefaults(stored, value);
+         else if (key === "priorityOrder") result[key] = normalizedOrder(stored);
+         else if (key === "detailedPriorityOrder") result[key] = Array.isArray(stored) ? stored.filter(id => typeof id === "string") : [];
++        else if (key === "unmarkedWordCounts" || key === "unmarkedCounts") result[key] = Array.isArray(stored) ? [...new Set(stored.filter(Number.isInteger))].sort() : [];
+         else if (key === "bookNameLetters") result[key] = Number.isInteger(stored) && stored >= 1 && stored <= 30 ? stored : value;
+         else if (key === "wordLists") result[key] = sanitized(stored);
+         else if (key === "outputLimit") result[key] = Number.isInteger(stored) && stored > 0 ? stored : null;
+@@ -1503,9 +1644,14 @@
+ const builtInsAddedKey = "bibleVerseComparer.builtInWordListsAdded";
+ 
+ function loadOptions() {
+-    let options;
+-    try { options = withDefaults(JSON.parse(localStorage.getItem(storageKey))); } catch { options = defaultOptions(); }
++    let options, saved = null;
++    try { saved = JSON.parse(localStorage.getItem(storageKey)); options = withDefaults(saved); } catch { options = defaultOptions(); }
+     try { options.wordLists = sanitized(JSON.parse(localStorage.getItem(wordListsKey))); } catch { /* No lists saved. */ }
++    // Shared phrases is one switch: finding them and marking them go together.
++    options.comparePhrases = options.markPhrases = options.comparePhrases && options.markPhrases;
++    // The word index and the cards each chose a list once; now they use the lists that are on, except Style Only ones.
++    const chosen = [saved?.concordanceWordList, saved?.cardWordList].filter(Boolean);
++    if (chosen.length) saveOptions(options, { wordLists: adoptListChoice(options.wordLists, chosen) });
+     return options;
+ }
+ /** Saves the settings; the word lists only with `wordLists` (they're long and change less often). */
+@@ -1548,13 +1694,13 @@
+ function saveVerseList(text) {
+     try { localStorage.setItem(listKey, text); } catch { /* As above. */ }
+ }
+-return { markingSources, priorityItems, detailedPriority, highlightOpacityRange, cardContents, viewKeys, defaultOptions, withDefaults, normalizedOrder, effectiveUniqueEnding, loadOptions, saveOptions, offeredBuiltIns, setOfferedBuiltIns, loadOpenSections, saveOpenSections, loadVerseList, saveVerseList };
++return { marksWordCount, marksPhraseCount, builtInPresets, withPreset, nearestPreset, loadPresets, savePresets, markingSources, priorityItems, detailedPriority, highlightOpacityRange, cardContents, viewKeys, defaultOptions, withDefaults, normalizedOrder, effectiveUniqueEnding, loadOptions, saveOptions, offeredBuiltIns, setOfferedBuiltIns, loadOpenSections, saveOpenSections, loadVerseList, saveVerseList };
+ })();
+ // js/marking.js
+ modules["marking"] = (() => {
+ // Marking verses and writing them as HTML, ported from the Mac app's Documents (Documents.swift).
+ const { PhraseMark } = modules["comparison"];
+-const { effectiveUniqueEnding, highlightOpacityRange, detailedPriority } = modules["settings"];
++const { effectiveUniqueEnding, highlightOpacityRange, detailedPriority, marksWordCount, marksPhraseCount } = modules["settings"];
+ const { highlightColor, listKeys, colorsText, readableOnWhite, hasMarkers } = modules["wordlists"];
+ 
+ /** The color slots a run's text or highlight can use; each has its own color in both tables. */
+@@ -1930,7 +2076,8 @@
+         let phraseStart = 0;
+         const listed = this.listMarks(row);
+         const phraseMarks = !o.markPhrases || comparison.phraseCandidates.length === 0 || countingWords ? null
+-            : comparison.phraseCandidates[index].map(candidates => candidates.find(m => this.phraseSlot(m.count) !== null) ?? candidates[0] ?? PhraseMark.unshared);
++            : comparison.phraseCandidates[index].map(candidates => candidates.find(m => marksPhraseCount(o, m.count) && this.phraseSlot(m.count) !== null)
++                ?? candidates.find(m => marksPhraseCount(o, m.count)) ?? candidates[0] ?? PhraseMark.unshared);
+         /** With references at the end of the verse: each word's or phrase's other verses, in order. */
+         const gathered = [];
+         words.forEach((word, i) => {
+@@ -1947,9 +2094,9 @@
+                 result.push(this.marked(gapRun, within));
+             }
+             const wordCount = comparison.counts.get(word.key) ?? 0;
+-            const wordCounted = o.markWords && wordCount >= 1 && wordCount <= 3;
++            const wordCounted = o.markWords && marksWordCount(o, wordCount);
+             const mark = phraseMarks?.[i] ?? null;
+-            const phraseCounted = mark !== null && mark.count >= 2 && mark.count <= PhraseMark.mostListed;
++            const phraseCounted = mark !== null && marksPhraseCount(o, mark.count);
+             // A phrase's marker and references come once, after the last word of each run sharing its mark.
+             const endsRun = phraseMarks === null || i + 1 === phraseMarks.length || !phraseMarks[i + 1].equals(phraseMarks[i]);
+             // The phrase opens once, outside any markers on its words.
+@@ -2023,10 +2170,19 @@
+         return merged([...this.heading(index), run(" "), ...this.verse(index)]);
+     }
+ 
++    /** The counts marked, for the keys: [count, label]. None when that kind of marking is off (or the comparison found no phrases). */
++    get markedWordCounts() {
++        return this.options.markWords ? [[1, "once"], [2, "twice"], [3, "three times"]].filter(([count]) => marksWordCount(this.options, count)) : [];
++    }
++    get markedPhraseCounts() {
++        return this.options.markPhrases && this.comparison.phraseCandidates.length > 0
++            ? [[2, "twice"], [3, "three times"], [4, "four times"]].filter(([count]) => marksPhraseCount(this.options, count)) : [];
++    }
++
+     /** Whether the output starts with the key: when word or phrase count markers are on (for what's marked). */
+     get showsLegend() {
+         const o = this.options;
+-        return (o.markWords && o.countMarkers) || (o.markPhrases && this.comparison.phraseCandidates.length > 0 && o.phraseMarking.countMarkers);
++        return (o.countMarkers && this.markedWordCounts.length > 0) || (o.phraseMarking.countMarkers && this.markedPhraseCounts.length > 0);
+     }
+ 
+     /**
+@@ -2041,27 +2197,29 @@
+         return runs;
+     }
+ 
+-    /** The word counts' part of a key: "once · twice · three times · four or more times: unmarked", each marked. */
++    /** The word counts' part of a key: "once · twice · three times · four or more times: unmarked", each marked; empty when none is. */
+     legendWords(numbers) {
+-        const o = this.options, separator = () => run(" · ");
+-        const colored = o.useColors && (o.colorOnce || o.colorTwice || o.colorThreeTimes);
+-        return [...this.markedSample("once", 1, null, numbers), separator(), ...this.markedSample("twice", 2, null, numbers),
+-            separator(), ...this.markedSample("three times", 3, null, numbers),
+-            run(colored ? " · four or more times: black, unmarked" : " · four or more times: unmarked")];
++        const o = this.options, counts = this.markedWordCounts;
++        if (counts.length === 0) return [];
++        const colored = o.useColors && counts.some(([count]) => this.wordSlot(count));
++        const rest = counts.length === 3 ? "four or more times" : "other words";
++        return [...counts.flatMap(([count, label], i) => [...(i ? [run(" · ")] : []), ...this.markedSample(label, count, null, numbers)]),
++            run(colored ? ` · ${rest}: black, unmarked` : ` · ${rest}: unmarked`)];
+     }
+ 
+-    /** The shared phrases' part of a key. */
++    /** The shared phrases' part of a key; empty when none is marked. */
+     legendPhrases(numbers) {
+-        const separator = () => run(" · ");
+-        return [run("Shared phrases: "), ...this.markedSample("twice", null, 2, numbers), separator(), ...this.markedSample("three times", null, 3, numbers),
+-            separator(), ...this.markedSample("four times", null, 4, numbers), run(" · unshared or five or more times: unmarked")];
++        const counts = this.markedPhraseCounts;
++        if (counts.length === 0) return [];
++        return [run("Shared phrases: "), ...counts.flatMap(([count, label], i) => [...(i ? [run(" · ")] : []), ...this.markedSample(label, null, count, numbers)]),
++            run(counts.length === 3 ? " · unshared or five or more times: unmarked" : " · others: unmarked")];
+     }
+ 
+     /** Explains the count markers. */
+     legend() {
+         const o = this.options, runs = [];
+-        if (o.markWords && o.countMarkers) runs.push(run("Key: "), ...this.legendWords(true));
+-        if (o.markPhrases && this.comparison.phraseCandidates.length > 0 && o.phraseMarking.countMarkers) {
++        if (o.countMarkers && this.markedWordCounts.length) runs.push(run("Key: "), ...this.legendWords(true));
++        if (o.phraseMarking.countMarkers && this.markedPhraseCounts.length) {
+             if (runs.length) runs.push(run(" — "));
+             runs.push(...this.legendPhrases(true));
+         }
+@@ -2144,7 +2302,8 @@
+ // each side's marked text. Ported from the Mac app's Documents (Documents.swift).
+ const { run } = modules["marking"];
+ const { keys } = modules["comparison"];
+-const { hasMarkers } = modules["wordlists"];
++const { usedLists } = modules["wordlists"];
++const { marksWordCount, marksPhraseCount } = modules["settings"];
+ 
+ const isFocused = content => content === "words" || content === "sharedPhrases" || content === "wordList";
+ const showsVerse = content => content === "verseText" || content === "wholeVerse";
+@@ -2180,11 +2339,10 @@
+         this.documents = documents;
+         this.comparison = documents.comparison;
+         this.options = documents.options;
+-        /** With a Word list side: the list, and its words and phrases found in the shown verses (as the word index lists them). */
++        /** With a Word lists side: the words and phrases of the lists in use found in the shown verses (as the word index lists them). */
+         const o = this.options;
+-        this.list = o.cardFrontContent === "wordList" || o.cardBackContent === "wordList"
+-            ? o.wordLists.find(list => list.id === o.cardWordList) ?? o.wordLists[0] ?? null : null;
+-        this.listEntries = this.list ? modules["concordance"].listEntries(this.comparison, this.list.entries) : [];
++        this.listEntries = o.cardFrontContent === "wordList" || o.cardBackContent === "wordList"
++            ? modules["concordance"].listEntries(this.comparison, usedLists(o.wordLists)) : [];
+         /**
+          * Each card: the verse it was made from, the verses it lists, the word or phrase it's about (if any),
+          * its number, and the verse it's the first card for (if any).
+@@ -2253,7 +2411,7 @@
+     }
+ 
+     /**
+-     * One card per word or phrase of the chosen word list found in the shown verses, in the order they first appear,
++     * One card per word or phrase of the word lists in use found in the shown verses, in the order they first appear,
+      * listing every verse it's in.
+      */
+     makeListCards() {
+@@ -2268,12 +2426,13 @@
+         return cards;
+     }
+ 
+-    /** The chosen list's words and phrases, as a side shows them: each in the list's markers and, with colors on, its color. */
++    /** The lists' words and phrases, as a side shows them: each in its list's markers and, with colors on, its color. */
+     listRuns(entries) {
+-        const d = this.documents, o = this.options, index = o.wordLists.indexOf(this.list), result = [];
++        const d = this.documents, o = this.options, result = [];
+         entries.forEach((entry, position) => {
+             if (position > 0) result.push(run(", "));
+-            result.push(...d.wrapping(this.list, [run(entry.word, { list: o.useColors && index >= 0 ? index : null })]));
++            const index = o.wordLists.indexOf(entry.list);
++            result.push(...d.wrapping(entry.list, [run(entry.word, { list: o.useColors && index >= 0 ? index : null })]));
+         });
+         return result;
+     }
+@@ -2335,8 +2494,8 @@
+             const list = d.listForWord(word.form);
+             if (list !== null) result.push(...d.openingRuns(o.wordLists[list]));
+             const listed = run(word.text, { list: o.useColors ? list : null });
+-            if (o.markWords) {
+-                const count = this.comparison.counts.get(word.key) ?? 0;
++            const count = this.comparison.counts.get(word.key) ?? 0;
++            if (o.markWords && marksWordCount(o, count)) {
+                 result.push(...d.wrapping(d.countStyle(count), [d.countMarked(listed, count, null)]));
+                 if (o.countMarkers) result.push(d.wordMarker(count));
+             } else {
+@@ -2355,7 +2514,7 @@
+             const k = d.listKeys.length ? keys(phrase.text) : [];
+             const list = d.listKeys.find(entry => entry.phrases.some(listed => listed.length === k.length && listed.every((key, j) => key === k[j])))?.list ?? null;
+             if (list !== null) result.push(...d.openingRuns(o.wordLists[list]));
+-            if (o.markPhrases) {
++            if (o.markPhrases && marksPhraseCount(o, phrase.count)) {
+                 result.push(...d.wrapping(d.phraseStyle(phrase.count), [d.countMarked(run(phrase.text), null, phrase.count)]));
+                 if (o.phraseMarking.countMarkers) result.push(d.phraseMarker(phrase.count));
+             } else {
+@@ -3034,6 +3193,8 @@
+ // finds, alphabetically, with how often each occurs and where. Ported from the Mac app (Concordance.swift).
+ const { pairPositions, repeatedRuns, keys, stem } = modules["comparison"];
+ const { escapeHTML, run } = modules["marking"];
++const { marksWordCount, marksPhraseCount } = modules["settings"];
++const { usedListsName } = modules["wordlists"];
+ 
+ /** Text for matching a filter: lowercase, without accents. */
+ const folded = text => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+@@ -3075,16 +3236,17 @@
+     /**
+      * @param {import("./comparison.js").Comparison} comparison
+      * @param {boolean} listsPhrases  List the shared phrases rather than the words (only when the comparison found them).
++     * @param {object[]|null} lists  List these word lists' words found in the verses instead, as one A to Z index under their names joined.
+      */
+-    constructor(comparison, listsPhrases = false, list = null) {
++    constructor(comparison, listsPhrases = false, lists = null) {
+         /** The filter the entries were narrowed by, if any (for the summary). */
+         this.filterText = "";
+-        /** In a word-list index, the list's name (null otherwise; "" when there's no list to index). */
++        /** In a word-list index, the lists' names joined (null otherwise; "" when there's no list to index). */
+         this.listName = null;
+-        if (list) {
++        if (lists) {
+             this.phrases = false;
+-            this.listName = list.name ?? "";
+-            this.entries = listEntries(comparison, list.entries ?? []).sort((a, b) => alphabetical(a.word, b.word));
++            this.listName = usedListsName(lists);
++            this.entries = listEntries(comparison, lists).sort((a, b) => alphabetical(a.word, b.word));
+             this.verseCount = comparison.shown.end - comparison.shown.start;
+             return;
+         }
+@@ -3163,7 +3325,7 @@
+     get summary() {
+         const verses = this.verseCount === 1 ? "1 verse" : `${this.verseCount.toLocaleString()} verses`;
+         if (this.listName !== null) {
+-            if (!this.listName) return "There are no word lists. Add one under Settings → Marking → Word lists.";
++            if (!this.listName) return "No word lists are chosen. Switch one on under Settings → Compare → Word lists (Style Only lists are left out).";
+             const words = this.entries.length === 1 ? "1 word" : `${this.entries.length.toLocaleString()} words`;
+             if (this.filterText) return `${words} from ${this.listName} containing “${this.filterText}” · ${verses}`;
+             return `${words} from ${this.listName} · ${this.totalWords.toLocaleString()} occurrences · ${verses}`;
+@@ -3189,12 +3351,13 @@
+ }
+ 
+ /**
+- * A word-list index's entries, as the Mac app makes them: each word or phrase of the list found in the shown verses, with
++ * A word-list index's entries, as the Mac app makes them: each word or phrase of the `lists` found in the shown verses, with
+  * how often and where; the rest are left out. Words count as the same as the comparison counts them (Same word): by
+  * spelling, or by word forms ("love" finds "loved"). A listed phrase matches its words in a row. An entry is the listed
+- * word as written, then any other spellings it was found as: "love (loved, loveth)".
++ * word as written, then any other spellings it was found as: "love (loved, loveth)". A word in several lists is listed
++ * once, for the first of them (`list`).
+  */
+-function listEntries(comparison, listed) {
++function listEntries(comparison, lists) {
+     const { start, end } = comparison.shown;
+     const keyVerses = new Map(), spellingsOfKey = new Map();
+     for (let index = start; index < end; index++) {
+@@ -3212,7 +3375,7 @@
+     }
+     const keyOf = form => comparison.matching === "forms" ? stem(form) : form;
+     const seen = new Set(), found = [];
+-    for (const text of listed) {
++    for (const { list, text } of lists.flatMap(list => list.entries.map(text => ({ list, text })))) {
+         const forms = keys(text);
+         if (forms.length === 0 || seen.has(forms.join(" "))) continue;
+         seen.add(forms.join(" "));
+@@ -3233,7 +3396,7 @@
+         if (verses.length === 0) continue;
+         const others = [...spellings].filter(spelling => spelling.toLowerCase() !== text.toLowerCase())
+             .sort((a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0));
+-        found.push({ word: others.length ? `${text} (${others.join(", ")})` : text, count: verses.reduce((sum, v) => sum + v.times, 0), verses });
++        found.push({ list, word: others.length ? `${text} (${others.join(", ")})` : text, count: verses.reduce((sum, v) => sum + v.times, 0), verses });
+     }
+     return found;
+ }
+@@ -3295,12 +3458,12 @@
+     const tail = run(` (${entry.count}): ${references(documents, entry)}`);
+     // A word-list index is plain bold: its entries aren't counted words or phrases.
+     if (concordance.listName !== null) return [run(entry.word, { bold: true }), tail];
+-    const word = !concordance.phrases && o.markWords && entry.count >= 1 && entry.count <= 3 ? entry.count : null;
+-    const phrase = concordance.phrases && o.markPhrases && entry.count >= 2 && entry.count <= 4 ? entry.count : null;
++    const word = !concordance.phrases && o.markWords && marksWordCount(o, entry.count) ? entry.count : null;
++    const phrase = concordance.phrases && o.markPhrases && marksPhraseCount(o, entry.count) ? entry.count : null;
+     const marked = documents.countMarked(run(entry.word, { bold: true }), word, phrase);
+     // Inside the count's bookends, with its superscript and subscript, when that marking is on.
+     const style = concordance.phrases ? documents.phraseStyle(entry.count) : documents.countStyle(entry.count);
+-    const enabled = concordance.phrases ? o.markPhrases : o.markWords;
++    const enabled = word !== null || phrase !== null;
+     return [...(enabled ? documents.wrapping(style, [marked]) : [marked]), tail];
+ }
+ 
+@@ -3349,8 +3512,8 @@
+ const { ankiPackage, browserDeflate } = modules["anki"];
+ const { unpackedText } = modules["inflate"];
+ const { Concordance, concordanceBody, concordanceHTML, concordanceCSV } = modules["concordance"];
+-const { defaultOptions, loadOptions, saveOptions, loadVerseList, saveVerseList, markingSources, priorityItems, detailedPriority, normalizedOrder, cardContents, viewKeys, offeredBuiltIns, setOfferedBuiltIns, loadOpenSections, saveOpenSections } = modules["settings"];
+-const { entries, newList, hasMarkers, highlightColor, shareColor, useOwnColor, removeList, addBuiltIns, missingBuiltIns, builtInNames, builtInNote, maximumFileSize } = modules["wordlists"];
++const { defaultOptions, loadOptions, saveOptions, loadVerseList, saveVerseList, markingSources, priorityItems, detailedPriority, normalizedOrder, cardContents, viewKeys, builtInPresets, withPreset, nearestPreset, loadPresets, savePresets, marksWordCount, marksPhraseCount, offeredBuiltIns, setOfferedBuiltIns, loadOpenSections, saveOpenSections } = modules["settings"];
++const { entries, newList, usedLists, usedListsName, hasMarkers, highlightColor, shareColor, useOwnColor, removeList, addBuiltIns, missingBuiltIns, builtInNames, builtInNote, maximumFileSize } = modules["wordlists"];
+ 
+ const $ = id => document.getElementById(id);
+ /** The welcome screen's example lists, by topic. */
+@@ -3594,18 +3757,18 @@
+     const key = $("key");
+     key.hidden = shown.length === 0;
+     key.innerHTML = shown.map(([section, runs]) =>
+-        `<span class="key-part" role="button" tabindex="0" data-goto="${section}" title="Change this in Settings → Marking">${documents.htmlRuns(runs, false)}</span>`)
++        `<span class="key-part" role="button" tabindex="0" data-goto="${section}" title="Change this in Settings → Style">${documents.htmlRuns(runs, false)}</span>`)
+         .join(" — ");
+ }
+ 
+-/** The key's parts, each with the Marking section it explains: [section, runs] for whatever `documents` marks. */
++/** The key's parts, each with the Style section it explains: [section, runs] for whatever `documents` marks. */
+ function keyParts(documents) {
+     const o = documents.options;
+-    // Each part opens the Marking section it explains. Samples show each count's bookends, superscript and subscript, and
++    // Each part opens the Style section it explains. Samples show each count's bookends, superscript and subscript, and
+     // its count marker when those are on.
+     const parts = [
+-        ["words", o.markWords ? documents.legendWords(o.countMarkers) : []],
+-        ["phrases", o.markPhrases && documents.comparison.phraseCandidates.length > 0 ? documents.legendPhrases(o.phraseMarking.countMarkers) : []],
++        ["words", documents.legendWords(o.countMarkers)],
++        ["phrases", documents.legendPhrases(o.phraseMarking.countMarkers)],
+     ];
+     const sides = [["beginning", "opening words"], ["ending", "closing words"]]
+         .filter(([side]) => documents.uniqueMarking(side).enabled)
+@@ -3629,7 +3792,7 @@
+     // The words' part is just "once · twice · three times" on screen, beside the verses; on a page of its own it's named.
+     const lines = keyParts(documents).map(([section, runs]) => (section === "words" ? "Words used in the list: " : "") + documents.htmlRuns(runs, false));
+     const o = documents.options;
+-    if ((o.markWords && o.showWordReferences) || (o.markPhrases && o.phraseMarking.showReferences)) {
++    if ((o.showWordReferences && documents.markedWordCounts.some(([count]) => count > 1)) || (o.phraseMarking.showReferences && documents.markedPhraseCounts.length)) {
+         const directions = o.directions ? ", with &lt; for an earlier verse and &gt; for a later one" : "";
+         lines.push(o.referencePlacement === "endOfVerse"
+             ? `Small references at the end of a verse: after each marked word or phrase (in italics), the other verses in the list it appears in${directions}.`
+@@ -3657,7 +3820,7 @@
+     return `${count} ${count === 1 ? "verse" : "verses"}: ${ranges.slice(0, listed).join("; ")}${ranges.length > listed ? `; and ${ranges.length - listed} more` : ""}`;
+ }
+ 
+-/** The title card's title: the title page's (Page → Title page), or the default when it's left empty. */
++/** The title card's title: the title page's (Output → Title page), or the default when it's left empty. */
+ const cardTitle = () => options.titlePageTitle.trim() || defaultOptions().titlePageTitle;
+ 
+ /** The title card that starts printed cards and the Anki deck (Cards → Title card): the title and the verses, and the key on its back. */
+@@ -3722,14 +3885,13 @@
+     document.querySelector("#preview .tips")?.remove();
+ }
+ 
+-/** Shows Settings → Marking scrolled to one of its sections, outlined for a moment (from the key). */
+-function showMarkingSection(name) {
++/** Shows a settings tab scrolled to one of its sections (the element `tab-section` names: "style-words"), outlined for a moment. */
++function showSetting(tab, name) {
+     setSettingsShown(true);
+-    selectTab("marking");
+-    const details = $("panel-marking").querySelector(`details[data-section="${name}"]`);
+-    const section = $(`marking-${name}`) ?? details;
++    selectTab(tab);
++    const section = $(`${tab}-${name}`);
+     if (!section) return;
+-    if (details) details.open = true;
++    if (section instanceof HTMLDetailsElement) section.open = true;
+     section.scrollIntoView({ behavior: "smooth", block: "start" });
+     section.classList.add("flash");
+     setTimeout(() => section.classList.remove("flash"), 1500);
+@@ -3775,8 +3937,8 @@
+ /** Why there are no cards (the comparison has verses). */
+ function noCardsMessage() {
+     if (cardFocusSide() === "wordList") {
+-        return options.wordLists.length ? "None of the chosen word list’s words are in these verses."
+-            : "Add a word list under Settings → Marking → Word lists, then choose it in the Flash cards settings.";
++        return usedLists(options.wordLists).length ? "None of the words in your word lists are in these verses."
++            : "No word lists are on. Switch one on under Settings → Compare → Word lists (Style Only lists are left out).";
+     }
+     const counts = Object.values(cardFocusSide() === "sharedPhrases" ? options.cardPhraseCounts : options.cardWordCounts);
+     if (cardFocusSide() === "sharedPhrases") {
+@@ -3788,6 +3950,25 @@
+ }
+ const cardFocusSide = () => [options.cardFrontContent, options.cardBackContent].find(c => c === "words" || c === "sharedPhrases" || c === "wordList");
+ 
++/** Which words or phrases get cards, when a side makes one card per word or phrase; null for a card per verse. */
++function cardsFor() {
++    const focus = cardFocusSide(), or = labels => new Intl.ListFormat("en", { type: "disjunction" }).format(labels);
++    const label = count => ({ 1: "once", 2: "twice" })[count] ?? `${count} times`;
++    const chosen = counts => Object.keys(counts).filter(count => counts[count]).map(count => label(Number(count)));
++    if (focus === "words") { const counts = chosen(options.cardWordCounts); return counts.length ? `Cards for words used ${or(counts)}` : "No word counts chosen"; }
++    if (focus === "sharedPhrases") { const counts = chosen(options.cardPhraseCounts); return counts.length ? `Cards for phrases used ${or(counts)}` : "No phrase counts chosen"; }
++    if (focus === "wordList") { const names = usedListsName(options.wordLists); return names ? `Cards for ${names}` : "No word lists on"; }
++    return null;
++}
++
++/** Above the card preview: what's on each side and which words or phrases get cards. Clicking it opens the Flash cards settings. */
++function cardsBar() {
++    const title = id => cardContents.find(c => c.id === id)?.title ?? "", which = cardsFor();
++    return `<button type="button" class="cards-bar" data-show-setting="output-cards" title="The cards’ sides and which words or phrases get cards. Click to change them.">
++        <span>Front: ${title(options.cardFrontContent)} · Back: ${title(options.cardBackContent)}${which ? `<span class="cards-for"> · ${escapeHTML(which)}</span>` : ""}</span>
++        <span class="cards-bar-link">Card Settings…</span></button>`;
++}
++
+ /** A row of radio buttons drawn as one switch (like Verses / Flash cards / Word index), for the card preview's bar. */
+ function cardSwitch(name, label, choices, selected) {
+     return `<div class="view-switch card-view-switch" role="radiogroup" aria-label="${label}">${choices.map(([value, text]) =>
+@@ -3804,11 +3985,11 @@
+     preview.style.fontSize = "";
+     flashcards = makeFlashcards();
+     const count = flashcards.cards.length;
+-    if (count === 0) { preview.innerHTML = `<div class="empty"><p>${escapeHTML(noCardsMessage())}</p></div>`; return; }
++    if (count === 0) { preview.innerHTML = `${cardsBar()}<div class="empty"><p>${escapeHTML(noCardsMessage())}</p></div>`; return; }
+     const viewSwitch = cardSwitch("card-view", "Show", [["single", "One card"], ["grid", "Grid"]], options.cardView);
+     if (options.cardView === "grid") { renderCardGrid(viewSwitch); return; }
+     const button = (action, symbol, label, key) => `<button data-card="${action}" title="${label} (${key})" aria-label="${label}">${symbol}</button>`;
+-    preview.innerHTML = `
++    preview.innerHTML = `${cardsBar()}
+     <div class="card-nav" role="toolbar" aria-label="Flash cards">
+         ${viewSwitch}
+         ${button("first", "⇤", "First card", "Home")} ${button("previous", "←", "Previous card", "←")}
+@@ -3844,7 +4025,7 @@
+         const shown = sides === "front" ? front(" · Front") : sides === "back" ? back(title, " · Back") : front(" · Front") + back("Back", "");
+         return `<div class="grid-card" id="grid-card-${number}">${shown}</div>`;
+     };
+-    $("preview").innerHTML = `
++    $("preview").innerHTML = `${cardsBar()}
+     <div class="card-nav" role="toolbar" aria-label="Flash cards">
+         ${viewSwitch}
+         ${cardSwitch("grid-sides", "Sides shown", [["front", "Front"], ["back", "Back"], ["both", "Both"]], sides)}
+@@ -3899,17 +4080,14 @@
+ 
+ // MARK: - Word index
+ 
+-/** The word list a word-list index lists: the chosen one, else the first; null when there are none. */
+-const indexList = () => options.wordLists.find(list => list.id === options.concordanceWordList) ?? options.wordLists[0] ?? null;
+-
+ /**
+- * The word index of the shown verses: of the words, the shared phrases when chosen (and found), or one word list's words
+- * found in them; narrowed by the filter above it ("Show words containing…"), which also narrows what's saved.
++ * The word index of the shown verses: of the words, the shared phrases when chosen (and found), or the words of the
++ * word lists in use found in them; narrowed by the filter above it ("Show words containing…"), which also narrows what's saved.
+  */
+ function makeIndex() {
+     const documents = viewDocuments();
+-    const list = options.concordanceOfWordLists ? indexList() ?? { name: "", entries: [] } : null;
+-    const concordance = new Concordance(comparison, options.concordanceOfPhrases && !options.concordanceOfWordLists, list).filter(options.concordanceFilter);
++    const lists = options.concordanceOfWordLists ? usedLists(options.wordLists) : null;
++    const concordance = new Concordance(comparison, options.concordanceOfPhrases && !options.concordanceOfWordLists, lists).filter(options.concordanceFilter);
+     return { documents, concordance };
+ }
+ 
+@@ -3943,7 +4121,7 @@
+ /** The file name for a word index export: "Compared KJV Verses Word Index.csv". */
+ const indexFileName = (concordance, extension) => `Compared KJV Verses ${concordance.title}.${extension}`;
+ 
+-/** Shows the verses, the flash cards or the word index, with what each can be saved as and its own settings tab. */
++/** Shows the verses, the flash cards or the word index, with what each can be saved as. */
+ function syncContent() {
+     document.querySelector(`input[name=content][value=${options.content}]`).checked = true;
+     $("save-html").hidden = showingCards();
+@@ -3953,8 +4131,6 @@
+     $("print").title = showingCards()
+         ? "Print the flash cards, each front and back on its own card-sized page (⌘P or Ctrl+P)"
+         : "Print (⌘P or Ctrl+P)";
+-    $("tab-cards").hidden = !showingCards();
+-    $("tab-index").hidden = !showingIndex();
+ }
+ 
+ function contentChanged(event) {
+@@ -3962,14 +4138,15 @@
+     saveOptions(options);
+     syncContent();
+     selectTabForView();
++    buildSettings();
+     refresh();
+ }
+ 
+-/** Opens the settings for the view being shown: Cards for flash cards, Index for the word index, and Marking for the verses. */
++/** Opens the Output settings, where the cards' and word index's own settings come first, for those views; the verses keep the tab shown. */
+ function selectTabForView() {
+-    if (showingCards()) selectTab("cards");
+-    else if (showingIndex()) selectTab("index");
+-    else if (!["marking", "page"].includes(selectedTab())) selectTab("marking");
++    if (!showingCards() && !showingIndex()) return;
++    selectTab("output");
++    $("settings").scrollTop = 0;
+ }
+ 
+ async function saveAnki() {
+@@ -4057,15 +4234,14 @@
+ 
+ /** Collapsible sections opened or closed, by name; the panels are rebuilt often, so they're kept here (and saved). */
+ const openSections = loadOpenSections();
+-/** A section that opens and closes from its title, starting closed unless it was opened before. */
+-const collapsible = (name, title, body) => `
+-    <details class="group" data-section="${name}"${openSections[name] ? " open" : ""}>
++/** A section that opens and closes from its title, as it was left (at first closed, unless it `startsOpen`). */
++const collapsible = (name, title, body, { id = "", startsOpen = false } = {}) => `
++    <details class="group"${id ? ` id="${id}"` : ""} data-section="${name}"${openSections[name] ?? startsOpen ? " open" : ""}>
+         <summary><h3>${title}</h3></summary>
+         <div class="group-body">${body}</div>
+     </details>`;
+ 
+-/** How verses are compared: single words, or the longest phrases they share (and how short a phrase can be). */
+-/** What counts as the same word, under Marking and for the word index. `name` keeps each panel's radios a group of their own. */
++/** What counts as the same word, on the Style tab and for the word index. `name` keeps each panel's radios a group of their own. */
+ const sameWord = name => `
+         <div role="radiogroup" aria-label="Same word" class="same-word">
+         <p class="subheading">Same word</p>
+@@ -4075,7 +4251,7 @@
+         </div>`;
+ 
+ const shortestPhrase = () =>
+-    `<label class="row">Shortest phrase <input type="number" min="2" max="32" step="1" data-shortest aria-label="Shortest phrase in words"> words</label>`;
++    `<label class="row">Shortest shared phrase <input type="number" min="2" max="32" step="1" data-shortest aria-label="Shortest phrase in words"> words</label>`;
+ 
+ /** A count's markers (bookends, superscript, subscript) as one small button showing them, highlighted while any is on; it opens their editor. */
+ function markersButton(path, described) {
+@@ -4089,8 +4265,8 @@
+ /** One row per count: whether it's colored, its color (text or highlight, per the color style), its styles and its markers. */
+ function countRows(rows, colorStyle, counted) {
+     return `<div class="count-grid">${rows.map(([label, toggle, text, highlight, style]) => `
+-        <label class="check"><input type="checkbox" data-path="${toggle}"><span>${label}</span></label>
+-        ${color(colorStyle === "text" ? text : highlight, `${label} color`)}
++        ${options.useColors ? `<label class="check" title="Unchecked, these ${counted} are left uncolored"><input type="checkbox" data-path="${toggle}"><span>${label}</span></label>` : `<span>${label}</span>`}
++        ${options.useColors ? color(colorStyle === "text" ? text : highlight, `${label} color`) : "<span></span>"}
+         <span class="row-tools">${styles(style, label)}${markersButton(style, `${counted} used ${label.toLowerCase()}`)}</span>`).join("")}</div>`;
+ }
+ 
+@@ -4106,81 +4282,110 @@
+ /** Where other verses go, shared by words and phrases. */
+ const placementChoice = () => `<div class="indented">${choice("referencePlacement", "Put them", [["afterWord", "After each word"], ["endOfVerse", "At the end of the verse"]])}</div>`;
+ 
+-function markingPanel() {
+-    const o = options, p = o.phraseMarking;
++/** A section with a switch by its title: its settings show only while it's on. `input` is the switch's attributes. */
++const switchSection = (id, title, input, on, body) => `
++    <section class="group" id="${id}">
++        <label class="switch-title"><h3>${title}</h3><input type="checkbox" role="switch" class="switch" ${input} aria-label="Mark ${title.toLowerCase()}"></label>
++        ${on ? body : ""}
++    </section>`;
++
++/** Which counts of a kind are marked, a checkbox each, and whether each marked one lists the other verses it's in. */
++function countChoices(kind, counted, counts, marks, references, onlyColored) {
++    const verses = !showingIndex();
++    return `<p class="hint">Mark ${counted} used</p>
++        <div class="row">${counts.map(([count, label]) => `<label class="check" title="Unchecked, ${counted} used ${label.toLowerCase()} are left plain: no color, style, markers or cross-references."><input type="checkbox" data-mark-${kind}="${count}"${marks(options, count) ? " checked" : ""}><span>${label}</span></label>`).join("")}</div>
++        ${verses ? check(references, "Show cross-references", `After each marked ${counted.slice(0, -1)}, list the other compared verses that contain it, like [John 3:16].`) : ""}
++        ${verses && get(references) ? `${placementChoice()}<div class="indented">${check(onlyColored, "Only for colored counts")}</div>` : ""}`;
++}
++
++const uniqueMarked = () => options.uniqueBeginning.enabled || options.uniqueEnding.enabled;
++
++/** The Compare tab: what the comparison marks. Each kind of marking on or off, which of its counts, and whether other verses are listed; and the word lists. */
++function comparePanel() {
++    const o = options;
+     return `
+-    <section class="group">
+-        <h3>Compare by</h3>
+-        <label class="check"><input type="radio" name="unit" value="words"><span>Single words</span></label>
+-        <label class="check"><input type="radio" name="unit" value="phrases"><span>Longest shared phrases</span></label>
+-        ${o.comparePhrases ? `<div class="indented">${shortestPhrase()}</div>` : ""}
+-        ${sameWord("matching-marking")}
+-    </section>
+-    <section class="group">
+-        <h3>Colors</h3>
++    ${showingIndex() ? `<p class="hint">For a word index, what it lists is chosen on the Output tab. These choose what’s marked in it.</p>` : ""}
++    ${switchSection("compare-words", "Word frequency", `data-path="markWords" title="Mark each word by how many times it occurs in the list"`, o.markWords,
++        countChoices("word", "words", [[1, "Once"], [2, "Twice"], [3, "3 times"]], marksWordCount, "showWordReferences", "referencesOnlyForColoredWords"))}
++    ${switchSection("compare-phrases", "Shared phrases", `data-path="markPhrases" title="Find the longest runs of words each verse shares with others, and mark them"`, phrasesMarked(),
++        countChoices("phrase", "phrases", [[2, "Twice"], [3, "3 times"], [4, "4 times"]], marksPhraseCount, "phraseMarking.showReferences", "phraseMarking.referencesOnlyForColored"))}
++    ${showingIndex() ? "" : switchSection("compare-sides", "Unique verse sections", `data-unique-sections${uniqueMarked() ? " checked" : ""} title="Mark each verse’s opening and closing words that no other compared verse shares"`, uniqueMarked(), `
++        <div class="row">${check("uniqueBeginning.enabled", "Opening words")} ${check("uniqueEnding.enabled", "Closing words")}</div>
++        <p class="hint">The words at a verse’s start and end that no other verse in the list shares.</p>`)}
++    ${wordListsSection()}`;
++}
++
++/** The Preset menu: the built-in and saved presets (the one in use chosen), what's changed from the nearest, and saving and deleting your own. */
++function presetSection() {
++    const { preset, changes } = nearestPreset(options, [...builtInPresets, ...presets]), custom = changes.length > 0;
++    const choices = list => list.map(p => `<option value="${attr(p.id)}"${!custom && p === preset ? " selected" : ""}>${escapeHTML(p.name)}</option>`).join("");
++    return `<label class="row preset-row">Preset <select data-preset>${custom ? `<option value="" selected>Custom</option>` : ""}
++            <optgroup label="Built in">${choices(builtInPresets)}</optgroup>${presets.length ? `<optgroup label="Saved">${choices(presets)}</optgroup>` : ""}</select></label>
++        ${custom ? `<p class="hint">${escapeHTML(preset.name)}, with changed ${new Intl.ListFormat("en").format(changes)}.</p>` : ""}
++        <div class="row">${custom ? `<button data-save-preset title="Keep these colors, styles, count numbers, other-verse and opening and closing word settings under a name">Save Current Marking as a Preset…</button>` : ""}
++            ${!custom && presets.includes(preset) ? `<button data-delete-preset="${attr(preset.id)}">Delete Preset</button>` : ""}</div>`;
++}
++
++/** A kind of marking's look on the Style tab: its controls while it's marked, and where to turn it on while it isn't. */
++const lookSection = (name, title, on, body) => `
++    <section class="group" id="style-${name}">
++        <h3>${title}</h3>
++        ${on ? body() : `<p class="hint">Off. Turn it on on the <button type="button" class="link" data-show-setting="compare-${name}">Compare tab</button>.</p>`}
++    </section>`;
++
++/** The Style tab: how words are matched and how every marking looks. */
++function stylePanel() {
++    const o = options, p = o.phraseMarking, verses = !showingIndex();
++    const colorChoice = path => o.useColors ? choice(path, "Color", [["text", "Text"], ["highlight", "Background"]]) : "";
++    const wordRows = [
++        [1, "Once", "colorOnce", "blue", "highlightOnce", "styleOnce"],
++        [2, "Twice", "colorTwice", "green", "highlightTwice", "styleTwice"],
++        [3, "3 times", "colorThreeTimes", "red", "highlightThreeTimes", "styleThreeTimes"],
++    ].filter(([count]) => marksWordCount(o, count)).map(([, ...row]) => row);
++    const phraseRows = [
++        [2, "Twice", "colorTwice", "twice", "highlightTwice", "styleTwice"],
++        [3, "3 times", "colorThreeTimes", "threeTimes", "highlightThreeTimes", "styleThreeTimes"],
++        [4, "4 times", "colorFourTimes", "fourTimes", "highlightFourTimes", "styleFourTimes"],
++    ].filter(([count]) => marksPhraseCount(o, count)).map(([, label, ...paths]) => [label, ...paths.map(path => `phraseMarking.${path}`)]);
++    const noCounts = `<p class="hint">No counts are chosen on the Compare tab.</p>`;
++    const side = (path, label, placement) => `
++        <div class="row">${styles(path, label)}
++            ${o.useColors ? `${check(`${path}.colored`, "Color")} ${color(`${path}.color`, `${label} color`)}` : ""}</div>
++        ${o.useColors && get(path).colored ? choice(`${path}.colorStyle`, "Color", [["text", "Text"], ["highlight", "Background"]]) : ""}
++        <div class="row">${check(`${path}.showMarker`, `Divider ${placement} them`)}
++            <input type="text" data-path="${path}.marker" maxlength="8" size="4" aria-label="${label} divider"></div>`;
++    return `
++    <section class="group" id="style-general">
++        <div id="preset-box">${presetSection()}</div>
+         ${check("useColors", "Use colors", "Off: black-and-white output; bold, italics and underlines stay.")}
++        ${verses ? sameWord("matching-style") : ""}
++        ${phrasesMarked() ? shortestPhrase() : ""}
+     </section>
+-    <section class="group" id="marking-words">
+-        <h3>Word counts</h3>
+-        ${check("markWords", "Mark words by how often they appear")}
+-        ${collapsible("words", "Word count options", `
+-        <p class="hint">Words used once, twice or three times in the whole list.</p>
+-        ${choice("colorStyle", "Color the", [["text", "Text"], ["highlight", "Background"]])}
+-        ${countRows([
+-            ["Once", "colorOnce", "blue", "highlightOnce", "styleOnce"],
+-            ["Twice", "colorTwice", "green", "highlightTwice", "styleTwice"],
+-            ["3 times", "colorThreeTimes", "red", "highlightThreeTimes", "styleThreeTimes"],
+-        ], o.colorStyle, "words")}
++    ${lookSection("words", "Word frequency", o.markWords, () => wordRows.length ? `
++        ${colorChoice("colorStyle")}
++        ${countRows(wordRows, o.colorStyle, "words")}
+         <p class="hint">( ): bookends, such as ( and ), around the words of a count, or a superscript or subscript after them.</p>
+-        ${o.colorStyle === "highlight" ? slider("highlightOpacity", "Opacity") : ""}
+-        ${check("countMarkers", "Count markers after words (and a key)")}
+-        ${o.countMarkers ? markerChoices("", o) : ""}
+-        ${check("showWordReferences", "List other verses after words used 2–3 times")}
+-        ${o.showWordReferences ? placementChoice() : ""}
+-        ${check("referencesOnlyForColoredWords", "Only for colored counts")}`)}
+-    </section>
+-    <section class="group" id="marking-phrases">
+-        <h3>Shared phrases</h3>
+-        ${check("markPhrases", "Mark shared phrases", "Turning this on compares by longest shared phrases.")}
+-        ${phrasesMarked() ? collapsible("phrases", "Shared phrase options", `
+-        ${choice("phraseMarking.colorStyle", "Color the", [["text", "Text"], ["highlight", "Background"]])}
+-        ${countRows([
+-            ["Twice", "phraseMarking.colorTwice", "phraseMarking.twice", "phraseMarking.highlightTwice", "phraseMarking.styleTwice"],
+-            ["3 times", "phraseMarking.colorThreeTimes", "phraseMarking.threeTimes", "phraseMarking.highlightThreeTimes", "phraseMarking.styleThreeTimes"],
+-            ["4 times", "phraseMarking.colorFourTimes", "phraseMarking.fourTimes", "phraseMarking.highlightFourTimes", "phraseMarking.styleFourTimes"],
+-        ], p.colorStyle, "shared phrases")}
+-        ${p.colorStyle === "highlight" ? slider("phraseMarking.opacity", "Opacity") : ""}
+-        ${check("phraseMarking.countMarkers", "Count markers after phrases (and a key)")}
+-        ${p.countMarkers ? markerChoices("phraseMarking.", p) : ""}
+-        ${check("phraseMarking.showReferences", "List other verses after phrases")}
+-        ${p.showReferences ? placementChoice() : ""}
+-        ${check("phraseMarking.referencesOnlyForColored", "Only for colored counts")}`) : ""}
+-    </section>
+-    <section class="group" id="marking-sides">
+-        <h3>Opening and closing words</h3>
+-        <div class="row">${check("uniqueBeginning.enabled", "Opening")} ${check("uniqueEnding.enabled", "Closing")}</div>
+-        ${collapsible("sides", "Opening and closing options", `
+-        <p class="hint">The words at a verse’s start and end that no other verse in the list shares.</p>
+-        <div class="row">${styles("uniqueBeginning", "Opening words")}
+-            ${check("uniqueBeginning.colored", "Color")} ${color("uniqueBeginning.color", "Opening words color")}</div>
+-        ${o.uniqueBeginning.colored ? choice("uniqueBeginning.colorStyle", "Color the", [["text", "Text"], ["highlight", "Background"]]) : ""}
+-        <div class="row">${check("uniqueBeginning.showMarker", "Marker")}
+-            <input type="text" data-path="uniqueBeginning.marker" maxlength="8" size="4" aria-label="Marker"></div>
+-        ${check("uniqueEndingMatchesBeginning", "Closing words look like opening words")}
+-        ${o.uniqueEndingMatchesBeginning ? "" : `
+-        <div class="row">${styles(ending, "Closing words")}
+-            ${check(`uniqueEnding.colored`, "Color")} ${color(`uniqueEnding.color`, "Closing words color")}</div>
+-        ${o.uniqueEnding.colored ? choice(`uniqueEnding.colorStyle`, "Color the", [["text", "Text"], ["highlight", "Background"]]) : ""}
+-        <div class="row">${check(`uniqueEnding.showMarker`, "Marker")}
+-            <input type="text" data-path="uniqueEnding.marker" maxlength="8" size="4" aria-label="Closing marker"></div>`}`)}
+-    </section>
+-    ${wordListsSection()}
+-    ${collapsible("priority", "When markings overlap", `
++        ${o.useColors && o.colorStyle === "highlight" ? slider("highlightOpacity", "Opacity") : ""}
++        ${check("countMarkers", "Occurrence markers after words (and a key)")}
++        ${o.countMarkers ? markerChoices("", o) : ""}` : noCounts)}
++    ${lookSection("phrases", "Shared phrases", phrasesMarked(), () => phraseRows.length ? `
++        ${colorChoice("phraseMarking.colorStyle")}
++        ${countRows(phraseRows, p.colorStyle, "shared phrases")}
++        ${o.useColors && p.colorStyle === "highlight" ? slider("phraseMarking.opacity", "Opacity") : ""}
++        ${check("phraseMarking.countMarkers", "Occurrence markers after phrases (and a key)")}
++        ${p.countMarkers ? markerChoices("phraseMarking.", p) : ""}` : noCounts)}
++    ${verses ? lookSection("sides", "Unique verse sections", uniqueMarked(), () => `
++        ${o.uniqueBeginning.enabled || o.uniqueEndingMatchesBeginning ? `<p class="subheading">${o.uniqueBeginning.enabled ? "Opening words" : "Closing words"}</p>${side("uniqueBeginning", o.uniqueBeginning.enabled ? "Opening words" : "Closing words", o.uniqueBeginning.enabled ? "after" : "before")}` : ""}
++        ${o.uniqueEnding.enabled ? `${o.uniqueBeginning.enabled || !o.uniqueEndingMatchesBeginning ? `<p class="subheading">Closing words</p>` : ""}
++        ${check("uniqueEndingMatchesBeginning", "Same style as opening words")}
++        ${o.uniqueEndingMatchesBeginning ? "" : side("uniqueEnding", "Closing words", "before")}` : ""}`) : ""}
++    ${listStylesSection()}
++    ${verses ? collapsible("priority", "Marking priority", `
+         <p class="hint">Where two markings want the same color, underline or list, the higher one shows; highlights layer with the higher on top.</p>
+         ${check("splitCountPriorities", "Rank each count separately", "Split word counts (once, twice, 3 times) and shared phrases (twice, 3 times, 4 times) into a row each, so, for example, phrases used twice can rank above words used once but below words used 3 times.")}
+-        ${priorityRows()}`)}
++        ${priorityRows()}`) : ""}
+     ${collapsible("reset", "Restore defaults", `
+-        <p class="hint">Puts the colors and marking back as they first were. Compare by, your word lists, and the Page, Cards and Index settings stay.</p>
++        <p class="hint">Puts the colors and marking back as they first were. Same word, whether shared phrases are marked, your word lists and presets, and the Output settings stay.</p>
+         <button id="reset-marking">Restore default marking</button>`)}`;
+ }
+ 
+@@ -4203,42 +4408,55 @@
+ /** Whether shared phrases are marked: they need both their switch and a phrase comparison. */
+ const phrasesMarked = () => options.markPhrases && options.comparePhrases;
+ 
+-/** The word lists: each with its switch, color, name and size, what to do with it, and adding more. */
++/** The word lists on the Compare tab: each with its switch, name and size, what to do with it, and adding more. */
+ function wordListsSection() {
+     const lists = options.wordLists;
+     const rows = lists.map((list, index) => {
+-        const leader = list.sharesColorWith ? lists.find(l => l.id === list.sharesColorWith) : null;
+-        const { color: shown, opacity } = highlightColor(lists, index);
+-        const swatch = leader
+-            ? `<span class="list-swatch" style="background:${shown};opacity:${opacity}" role="img" title="Shares the color of “${attr(leader.name)}”" aria-label="${attr(`Shares the color of ${leader.name}`)}">🔗</span>`
+-            : color(`wordLists.${index}.color`, `Color for ${list.name}`);
+-        const others = lists.filter(l => l.id !== list.id && l.sharesColorWith === null);
+-        const colorChoice = others.length || leader ? `<select data-list-color="${list.id}" aria-label="${attr(`Color of ${list.name}`)}">
+-            <option value="">Its own color</option>${others.map(other =>
+-                `<option value="${other.id}"${other.id === list.sharesColorWith ? " selected" : ""}>Same as “${escapeHTML(other.name)}”</option>`).join("")}</select>` : "";
+         const count = list.entries.length === 1 ? "1 word or phrase" : `${list.entries.length.toLocaleString()} words and phrases`;
+-        // Highlight its words or color their text; a list sharing another's color follows that list.
+-        const styleChoice = leader ? "" : `<select data-list-style="${list.id}" aria-label="${attr(`How ${list.name} marks its words`)}">
+-            <option value="highlight"${list.colorStyle === "text" ? "" : " selected"}>Highlight</option><option value="text"${list.colorStyle === "text" ? " selected" : ""}>Color text</option></select>`;
+         return `<li class="word-list${list.enabled ? "" : " off"}">
+-            <div class="row"><input type="checkbox" data-path="wordLists.${index}.enabled" aria-label="${attr(`Highlight ${list.name}`)}">
+-                ${swatch}<input type="text" class="list-name" data-path="wordLists.${index}.name" aria-label="List name"></div>
+-            <div class="hint list-details">${count}${hasMarkers(list) ? " · with markers" : ""}${list.enabled ? "" : " · turn on to edit"}</div>
+-            ${list.enabled ? `<div class="row list-details">${styleChoice}${colorChoice}
++            <div class="row"><input type="checkbox" role="switch" class="switch" data-path="wordLists.${index}.enabled" aria-label="${attr(`Use ${list.name}`)}">
++                <input type="text" class="list-name" data-path="wordLists.${index}.name" aria-label="List name"></div>
++            <div class="hint list-details">${count}${list.styleOnly ? " · style only" : ""}${list.enabled ? "" : " · turn on to edit"}</div>
++            ${list.enabled ? `<div class="row list-details">
++                <label class="check" title="Mark the list’s words in the verses but leave them out of the word index and Word lists flash cards"><input type="checkbox" data-path="wordLists.${index}.styleOnly" aria-label="${attr(`Style Only for ${list.name}`)}"><span>Style Only</span></label>
+                 <button data-list-edit="${list.id}" aria-label="${attr(`Edit ${list.name}`)}">Edit…</button>
+                 <button data-list-remove="${list.id}" aria-label="${attr(`Remove ${list.name}`)}">Remove</button></div>` : ""}
+         </li>`;
+     }).join("");
+     return collapsible("lists", "Word lists", `
+-        ${lists.length ? "" : `<p class="hint">Highlight your own words and phrases, each list in its own color. Import text files with one word or phrase per line, or start a new list and type it in.</p>`}
++        ${lists.length ? "" : `<p class="hint">Mark your own words and phrases, each list in its own color. Import text files with one word or phrase per line, or start a new list and type it in.</p>`}
+         <ul class="word-lists">${rows}</ul>
++        ${lists.some(l => l.enabled) ? `<p class="hint">Lists that are on are also in the word index and Word lists flash cards, unless set to Style Only. Each list’s color and markers are on the <button type="button" class="link" data-show-setting="style-lists">Style tab</button>.</p>` : ""}
+         <div class="row"><button id="import-lists" title="Choose one or more text files; each becomes a list">Import Lists…</button>
+             <button id="new-list">New List</button></div>
+         <label class="check"><input type="checkbox" id="lists-one-color"${importOneColor ? " checked" : ""}><span>Give imported lists one color</span></label>
+         ${missingBuiltIns(lists).length ? `<button id="restore-lists" title="Place Names, Nouns, Proper Nouns, Verbs, Names of People, Names of Things, Body Parts and Animals, made from the KJV. They start switched off.">Restore Built-in Lists</button>` : ""}
+-        ${lists.some(l => l.builtIn) ? `<p class="hint">${escapeHTML(builtInNote)}</p>` : ""}
+-        ${lists.length > 1 ? `<p class="hint">A word in several lists takes the highest list’s color.</p>` : ""}
+-        ${lists.length ? `<p class="hint">Edit… also gives a list bookends, a superscript or a subscript, which show with or without colors.</p>` : ""}`);
++        ${lists.some(l => l.builtIn) ? `<p class="hint">${escapeHTML(builtInNote)}</p>` : ""}`, { id: "compare-lists", startsOpen: true });
++}
++
++/** How each word list that's on looks, on the Style tab: its color (or the one it shares), text or background, and its markers. */
++function listStylesSection() {
++    const lists = options.wordLists, on = lists.filter(list => list.enabled);
++    const rows = on.map(list => {
++        const index = lists.indexOf(list), { color: shown, opacity } = highlightColor(lists, index);
++        const leader = list.sharesColorWith ? lists.find(l => l.id === list.sharesColorWith) : null;
++        const swatch = leader
++            ? `<span class="list-swatch" style="background:${shown};opacity:${opacity}" role="img" title="Shares the color of “${attr(leader.name)}”" aria-label="${attr(`Shares the color of ${leader.name}`)}">🔗</span>`
++            : color(`wordLists.${index}.color`, `Color for ${list.name}`);
++        const others = lists.filter(l => l.id !== list.id && l.sharesColorWith === null);
++        const colorChoice = others.length || leader ? `<select data-list-color="${list.id}" aria-label="${attr(`Color of ${list.name}`)}">
++            <option value="">Its own color</option>${others.map(other =>
++                `<option value="${other.id}"${other.id === list.sharesColorWith ? " selected" : ""}>Same as “${escapeHTML(other.name)}”</option>`).join("")}</select>` : "";
++        // Color the words' text or the background behind them; a list sharing another's color follows that list.
++        const styleChoice = leader ? "" : `<select data-list-style="${list.id}" aria-label="${attr(`How ${list.name} colors its words`)}">
++            <option value="highlight"${list.colorStyle === "text" ? "" : " selected"}>Background</option><option value="text"${list.colorStyle === "text" ? " selected" : ""}>Text</option></select>`;
++        return `<li class="word-list"><div class="row">${options.useColors ? swatch : ""}<span class="list-title">${escapeHTML(list.name)}</span>${markersButton(`wordLists.${index}`, `words in ${list.name}`)}</div>
++            ${options.useColors ? `<div class="row list-details">${styleChoice}${colorChoice}</div>` : ""}</li>`;
++    }).join("");
++    return `<section class="group" id="style-lists"><h3>Word lists</h3>
++        ${on.length ? `<ul class="word-lists">${rows}</ul>`
++            : `<p class="hint">${lists.length ? "No word list is on. Turn lists on" : "No word lists yet. Add one"} on the <button type="button" class="link" data-show-setting="compare-lists">Compare tab</button>.</p>`}
++        ${on.length > 1 ? `<p class="hint">A word in several lists takes the highest list’s color.</p>` : ""}</section>`;
+ }
+ 
+ // MARK: - Word lists
+@@ -4269,6 +4487,7 @@
+     $("list-editor-closing").value = list.bookends.closing;
+     $("list-editor-superscript").value = list.superscript;
+     $("list-editor-subscript").value = list.subscript;
++    $("list-editor-style-only").checked = list.styleOnly;
+     countEditorWords();
+     $("list-editor").showModal();
+ }
+@@ -4288,9 +4507,53 @@
+     list.bookends = { enabled: $("list-editor-bookends").checked, opening: $("list-editor-opening").value.slice(0, 8), closing: $("list-editor-closing").value.slice(0, 8) };
+     list.superscript = $("list-editor-superscript").value.trim().slice(0, 8);
+     list.subscript = $("list-editor-subscript").value.trim().slice(0, 8);
++    list.styleOnly = $("list-editor-style-only").checked;
+     listsChanged();
+ }
+ 
++// MARK: - Presets
++
++/** The presets saved by name, after the built-in ones in the Preset menu. */
++let presets = loadPresets();
++
++function usePreset(id) {
++    const preset = [...builtInPresets, ...presets].find(p => p.id === id);
++    if (!preset) return;
++    options = withPreset(options, preset);
++    saveOptions(options);
++    buildSettings();
++    render();
++}
++
++/** Saves the current marking under the name typed, replacing a saved preset of that name. */
++function presetEditorClosed() {
++    const name = $("preset-name").value.trim();
++    if ($("preset-editor").returnValue !== "save" || !name) return;
++    const saved = presets.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
++    const preset = { id: saved < 0 ? `preset-${Date.now().toString(36)}` : presets[saved].id, name, options: structuredClone({ ...options, wordLists: [] }) };
++    if (saved < 0) presets.push(preset); else presets[saved] = preset;
++    savePresets(presets);
++    buildSettings();
++    setStatus(`Saved the preset “${name}”.`);
++}
++
++function presetClicked(target) {
++    if (target.closest("[data-save-preset]")) {
++        $("preset-name").value = "";
++        $("preset-editor").returnValue = "";
++        $("preset-editor").showModal();
++        return true;
++    }
++    const removed = target.closest("[data-delete-preset]");
++    if (!removed) return false;
++    const preset = presets.find(p => p.id === removed.dataset.deletePreset);
++    presets = presets.filter(p => p !== preset);
++    savePresets(presets);
++    buildSettings();
++    setStatus(`Deleted the preset “${preset?.name}”. The marking stays as it is.`);
++    return true;
++}
++
+ // MARK: - A count's markers
+ // Each word count and shared phrase count can have bookends, a superscript and a subscript (as in the Mac app), edited in a dialog.
+ 
+@@ -4317,7 +4580,7 @@
+     set(`${path}.bookends`, { enabled: $("markers-bookends").checked, opening: $("markers-opening").value.slice(0, 8), closing: $("markers-closing").value.slice(0, 8) });
+     set(`${path}.superscript`, $("markers-superscript").value.trim().slice(0, 8));
+     set(`${path}.subscript`, $("markers-subscript").value.trim().slice(0, 8));
+-    saveOptions(options);
++    saveOptions(options, { wordLists: path.startsWith("wordLists.") });
+     buildSettings();
+     render();
+ }
+@@ -4431,22 +4694,23 @@
+     </section>`;
+ }
+ 
++/** Which word lists the word index and the cards use, and where that's chosen. */
++const usedListsSummary = () => `<p class="hint indented">Word lists: ${escapeHTML(usedListsName(options.wordLists) || "none chosen")}.
++            <button type="button" class="link" data-show-setting="compare-lists">Change…</button></p>`;
++
+ function indexPanel() {
+     return `
+     <section class="group">
+         <h3>Word index</h3>
+         <label class="row">List <select data-index-entries aria-label="What the word index lists">
+-            <option value="words">Words</option><option value="phrases">Shared phrases</option><option value="lists">A word list</option></select></label>
+-        ${options.concordanceOfWordLists ? (options.wordLists.length
+-            ? `<label class="row indented">Word list <select data-index-list aria-label="Word list to index">${options.wordLists.map(list =>
+-                `<option value="${attr(list.id)}">${escapeHTML(list.name)}</option>`).join("")}</select></label>`
+-            : `<p class="hint indented">Add a word list under Marking → Word lists.</p>`) : ""}
++            <option value="words">Words</option><option value="phrases">Shared phrases</option><option value="lists">Word lists</option></select></label>
++        ${options.concordanceOfWordLists ? usedListsSummary() : ""}
+         <p class="hint">Words: every word with how often it appears and in which verses. Shared phrases: each verse’s
+-            longest shared runs of words, found even when comparing single words. A word list: the words and
+-            phrases of one list that are in the verses (on or off for marking), with where each is found.</p>
++            longest shared runs of words, found even when they aren’t marked. Word lists: the words and phrases of the
++            lists that are on (except Style Only ones) found in the verses, as one index, with where each is found.</p>
+         ${options.concordanceOfPhrases && !options.concordanceOfWordLists ? shortestPhrase() : ""}
+         ${sameWord("matching-index")}
+-        <p class="hint">Words are colored as set under Marking; the text size is under Page.</p>
++        <p class="hint">Words are colored as set on the Style tab.</p>
+     </section>`;
+ }
+ 
+@@ -4457,26 +4721,23 @@
+         `<label><input type="checkbox" data-path="${path}.${n}" aria-label="${attr(`${label} ${text}`)}"> ${text}</label>`).join("")}</div>`;
+     const size = (path, label) => `<label class="row">${label} <input type="number" min="6" max="72" step="1" data-path="${path}" data-number> pt</label>`;
+     return `
+-    <section class="group">
+-        <h3>Sides</h3>
++    <section class="group" id="output-cards">
++        <h3>Flash cards</h3>
+         ${choice("cardFrontContent", "Front", contents)}
+         ${choice("cardBackContent", "Back", contents)}
+         ${sides.includes("words") ? `<p class="hint">Rare words: a card for each word used</p>
+         ${counts("cardWordCounts", [[1, "once"], [2, "twice"], [3, "3 times"]], "Words used")}` : ""}
+         ${sides.includes("sharedPhrases") ? `<p class="hint">Shared phrases: a card for each phrase used</p>
+         ${counts("cardPhraseCounts", [2, 3, 4, 5, 6, 7, 8].map(n => [n, `${n}×`]), "Phrases used")}
+-        ${o.comparePhrases ? "" : `<p class="hint">The cards find shared phrases even when comparing single words; they’re colored when you compare longest shared phrases.</p>`}` : ""}
+-        ${sides.includes("wordList") ? (o.wordLists.length ? `<p class="hint">Word list: a card for each word or phrase of the list that’s in the verses (the list can be on or off for marking)</p>
+-        <label class="row">List <select data-card-list aria-label="Word list for the cards">${o.wordLists.map(list =>
+-            `<option value="${attr(list.id)}">${escapeHTML(list.name)}</option>`).join("")}</select></label>`
+-            : `<p class="hint">Word list: add a word list under Marking → Word lists first.</p>`) : ""}
++        ${o.comparePhrases ? "" : `<p class="hint">The cards find shared phrases even when they aren’t marked; they’re colored while Shared phrases is on (Compare tab).</p>`}` : ""}
++        ${sides.includes("wordList") ? `<p class="hint">Word lists: a card for each word or phrase of the lists that are on (except Style Only ones) found in the verses</p>${usedListsSummary()}` : ""}
+         ${o.comparePhrases && cardsShowVerses(o) ? choice("flashcardVerseColoring", "Shared phrases on verses", [["phrases", "Show"], ["words", "Hide"]]) : ""}
+-        <p class="hint">Each card is marked like the verses (Marking). “Number the verses and cards” (Page) numbers the fronts.</p>
++        <p class="hint">Each card is marked like the verses (Compare and Style tabs). “Number the verses and cards”, below, numbers the fronts.</p>
+     </section>
+     <section class="group">
+         <h3>Title card</h3>
+         ${check("cardTitleCard", "Start with a title card, the key on its back")}
+-        <p class="hint">On printed cards and in the Anki deck (not in the preview): the title (Page → Title page) and the verses on its front, and a key to the marking on its back.</p>
++        <p class="hint">On printed cards and in the Anki deck (not in the preview): the title (Title page, below) and the verses on its front, and a key to the marking on its back.</p>
+     </section>
+     <section class="group">
+         <h3>Anki deck</h3>
+@@ -4498,10 +4759,10 @@
+ 
+ /** Fills the panels and sets every control from `options`. */
+ function buildSettings() {
+-    $("panel-marking").innerHTML = markingPanel();
+-    $("panel-page").innerHTML = pagePanel();
+-    $("panel-cards").innerHTML = cardsPanel();
+-    $("panel-index").innerHTML = indexPanel();
++    $("panel-compare").innerHTML = comparePanel();
++    $("panel-style").innerHTML = stylePanel();
++    // Making cards or a word index, their own settings come first: they're what you came to this tab for.
++    $("panel-output").innerHTML = (showingCards() ? cardsPanel() : showingIndex() ? indexPanel() : "") + pagePanel();
+     for (const input of document.querySelectorAll("#settings [data-path]")) {
+         const value = get(input.dataset.path);
+         if (input.type === "checkbox") input.checked = value; else input.value = value;
+@@ -4511,17 +4772,9 @@
+     document.querySelector("[data-path=titlePageTitle]").disabled = !options.titlePage && !options.cardTitleCard;
+     const entriesChoice = document.querySelector("[data-index-entries]");
+     if (entriesChoice) entriesChoice.value = options.concordanceOfWordLists ? "lists" : options.concordanceOfPhrases ? "phrases" : "words";
+-    const cardList = document.querySelector("[data-card-list]");
+-    if (cardList) cardList.value = (options.wordLists.find(list => list.id === options.cardWordList) ?? options.wordLists[0])?.id ?? "";
+-    const listChoice = document.querySelector("[data-index-list]");
+-    if (listChoice) listChoice.value = indexList()?.id ?? "";
+     syncCompareControls();
+ }
+ 
+-/** Settings that change which controls are shown. */
+-const layoutPaths = new Set(["colorStyle", "phraseMarking.colorStyle", "uniqueBeginning.colored", "uniqueEnding.colored", "uniqueEndingMatchesBeginning", "numberVerses", "titlePage",
+-    "cardFrontContent", "cardBackContent", "markPhrases", "concordanceOfPhrases", "countMarkers", "phraseMarking.countMarkers", "markerStyle", "phraseMarking.markerStyle",
+-    "showWordReferences", "phraseMarking.showReferences", "splitCountPriorities", "singularPsalm", "bookNameStyle", "bookNameLetters", "cardTitleCard"]);
+ /** Number settings' lowest, highest and fallback values. */
+ const numberLimits = {
+     textSize: [6, 48, 12], ankiFrontSize: [6, 72, 22], ankiBackSize: [6, 72, 22],
+@@ -4531,7 +4784,22 @@
+ function settingChanged(event) {
+     const input = event.target;
+     if (input.id === "lists-one-color") { importOneColor = input.checked; return; }
+-    if (input.name === "unit" || "shortest" in input.dataset || "matching" in input.dataset) { compareOptionsChanged(event); return; }
++    if ("preset" in input.dataset) { usePreset(input.value); return; }
++    if ("markWord" in input.dataset || "markPhrase" in input.dataset) {
++        // A count marked or left plain, on the Compare tab.
++        const words = "markWord" in input.dataset, count = Number(words ? input.dataset.markWord : input.dataset.markPhrase);
++        const holder = words ? options : options.phraseMarking, key = words ? "unmarkedWordCounts" : "unmarkedCounts";
++        holder[key] = holder[key].filter(c => c !== count);
++        if (!input.checked) holder[key] = [...holder[key], count].sort();
++        settingsChanged();
++        return;
++    }
++    if ("uniqueSections" in input.dataset) {
++        options.uniqueBeginning.enabled = options.uniqueEnding.enabled = input.checked;
++        settingsChanged();
++        return;
++    }
++    if ("shortest" in input.dataset || "matching" in input.dataset) { compareOptionsChanged(event); return; }
+     if ("listStyle" in input.dataset) {
+         const list = options.wordLists.find(l => l.id === input.dataset.listStyle);
+         if (list) list.colorStyle = input.value === "text" ? "text" : "highlight";
+@@ -4546,18 +4814,6 @@
+         refresh();
+         return;
+     }
+-    if ("cardList" in input.dataset) {
+-        options.cardWordList = input.value;
+-        saveOptions(options);
+-        render();
+-        return;
+-    }
+-    if ("indexList" in input.dataset) {
+-        options.concordanceWordList = input.value;
+-        saveOptions(options);
+-        render();
+-        return;
+-    }
+     if ("listColor" in input.dataset) {
+         if (input.value) shareColor(options.wordLists, input.dataset.listColor, input.value); else useOwnColor(options.wordLists, input.dataset.listColor);
+         listsChanged();
+@@ -4572,20 +4828,45 @@
+         input.value = value;
+     }
+     set(path, value);
+-    if (path === "markPhrases" && value && !options.comparePhrases) {
+-        // Marking phrases needs a phrase comparison.
+-        options.comparePhrases = true;
+-        syncCompareControls();
+-        compareSelected();
+-    }
++    // Marking phrases needs a phrase comparison: refresh() compares again.
++    if (path === "markPhrases") options.comparePhrases = value;
+     const listChange = path.startsWith("wordLists.");
+     saveOptions(options, { wordLists: listChange });
+-    if (layoutPaths.has(path) || listChange) buildSettings();
++    // Fields being typed in, colors and sliders keep their place (and the click that left them): only the Preset menu follows.
++    if (listChange || path === "bookNameLetters" || input.type === "checkbox" || input instanceof HTMLSelectElement) rebuildSettings();
++    else {
++        // A moment later, so its caption doesn't move the control being clicked when leaving a field.
++        clearTimeout(presetTimer);
++        presetTimer = setTimeout(() => { $("preset-box").innerHTML = presetSection(); }, 300);
++    }
+     refresh();
+ }
+ 
++let presetTimer = null;
++
++/** Saves, then shows the change in the settings and the preview. */
++function settingsChanged() {
++    saveOptions(options);
++    rebuildSettings();
++    refresh();
++}
++
++/** Rebuilds the panels with the keyboard focus kept on the control that was changed, and that control where it was on screen. */
++function rebuildSettings() {
++    const active = document.activeElement, panel = active?.closest?.("[role=tabpanel]");
++    const data = panel ? [...active.attributes].find(a => a.name.startsWith("data-")) : null;
++    const panelID = panel?.id, top = active?.getBoundingClientRect().top;
++    buildSettings();
++    const again = data && $(panelID).querySelector(`[${data.name}="${CSS.escape(data.value)}"]`);
++    if (!again) return;
++    again.focus({ preventScroll: true });
++    $("settings").scrollTop += again.getBoundingClientRect().top - top;
++}
++
+ function settingsClicked(event) {
+-    if (listClicked(event)) return;
++    const shown = event.target.closest("[data-show-setting]");
++    if (shown) { showSetting(...shown.dataset.showSetting.split("-")); return; }
++    if (presetClicked(event.target) || listClicked(event)) return;
+     const markers = event.target.closest("[data-markers]");
+     if (markers) { editMarkers(markers.dataset.markers, markers.dataset.described); return; }
+     const moveItem = event.target.closest("[data-move-item]");
+@@ -4625,7 +4906,7 @@
+     } else if (event.target.id === "reset-marking") {
+         const fresh = defaultOptions();
+         // Keep how verses are compared and output, and the word lists (content, like the verse list); reset only the marking.
+-        for (const key of ["wordLists", "comparePhrases", "shortestPhrase", "wordMatching", "outputLimit", "compareWholeList", "compareAsYouType", "numberVerses", "boldNumbers", "singularPsalm", "bookNameStyle", "bookNameLetters", "directions", "htmlLinks", "textSize", "titlePage", "titlePageTitle", ...viewKeys]) fresh[key] = options[key];
++        for (const key of ["wordLists", "comparePhrases", "markPhrases", "shortestPhrase", "wordMatching", "outputLimit", "compareWholeList", "compareAsYouType", "numberVerses", "boldNumbers", "singularPsalm", "bookNameStyle", "bookNameLetters", "directions", "htmlLinks", "textSize", "titlePage", "titlePageTitle", ...viewKeys]) fresh[key] = options[key];
+         options = fresh;
+         saveOptions(options);
+         buildSettings();
+@@ -4633,8 +4914,7 @@
+     }
+ }
+ 
+-const settingsTabs = ["cards", "index", "marking", "page"];
+-const selectedTab = () => settingsTabs.find(tab => $(`tab-${tab}`).getAttribute("aria-selected") === "true");
++const settingsTabs = ["compare", "style", "output"];
+ 
+ function selectTab(name) {
+     for (const tab of settingsTabs) {
+@@ -4644,11 +4924,9 @@
+ }
+ 
+ // MARK: - Compare options
+-// Compare by and Shortest phrase are in the settings (Marking, and Index for a phrase index); the output limit is under the verse list.
++// Same word and Shortest shared phrase are in the settings (Style, and Output for a word index); the output limit is under the verse list.
+ 
+ function syncCompareControls() {
+-    const unit = document.querySelector(`input[name=unit][value=${options.comparePhrases ? "phrases" : "words"}]`);
+-    if (unit) unit.checked = true;
+     for (const input of document.querySelectorAll("[data-shortest]")) input.value = options.shortestPhrase;
+     for (const input of document.querySelectorAll("[data-matching]")) input.checked = input.value === options.wordMatching;
+     $("compare-as-you-type").checked = options.compareAsYouType;
+@@ -4673,11 +4951,6 @@
+         saveOptions(options);
+         return;
+     }
+-    if (input.name === "unit") {
+-        options.comparePhrases = input.value === "phrases";
+-        // Choosing to compare phrases is mostly for marking them.
+-        if (options.comparePhrases) options.markPhrases = true;
+-    }
+     if ("shortest" in input.dataset) options.shortestPhrase = clampedLength(Number(input.value) || 2);
+     if ("matching" in input.dataset) options.wordMatching = input.value === "forms" ? "forms" : "exact";
+     const limit = Math.max(1, Math.floor(Number($("output-limit").value) || 1));
+@@ -4836,7 +5109,7 @@
+         const part = event.target.closest("[data-goto]");
+         if (!part || (event.type === "keydown" && event.key !== "Enter" && event.key !== " ")) return;
+         event.preventDefault();
+-        showMarkingSection(part.dataset.goto);
++        showSetting("style", part.dataset.goto);
+     };
+     $("key").addEventListener("click", keyPartChosen);
+     $("key").addEventListener("keydown", keyPartChosen);
+@@ -4851,13 +5124,14 @@
+     $("list-files").addEventListener("change", event => { importLists([...event.target.files]); event.target.value = ""; });
+     $("list-editor").addEventListener("close", listEditorClosed);
+     $("markers-editor").addEventListener("close", markersEditorClosed);
++    $("preset-editor").addEventListener("close", presetEditorClosed);
+     $("markers-clear").addEventListener("click", () => {
+         $("markers-bookends").checked = false;
+         $("markers-superscript").value = "";
+         $("markers-subscript").value = "";
+     });
+     // Enter in a field means Done (the form's first button would cancel).
+-    for (const dialog of [$("markers-editor"), $("list-editor")]) {
++    for (const dialog of [$("markers-editor"), $("list-editor"), $("preset-editor")]) {
+         dialog.addEventListener("keydown", event => {
+             if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.type === "text") { event.preventDefault(); dialog.close("save"); }
+         });
+@@ -4892,6 +5166,8 @@
+         // A card's title in the grid shows that card on its own.
+         const opened = event.target.closest("[data-open-card]");
+         if (opened) { cardIndex = Number(opened.dataset.openCard); setCardView({ view: "single" }); return; }
++        const setting = event.target.closest("[data-show-setting]");
++        if (setting) { showSetting(...setting.dataset.showSetting.split("-")); return; }
+         if (event.target.closest("[data-dismiss-tips]")) { dismissTips(); return; }
+         if (event.target.id === "clear-index-filter") { $("index-filter").value = ""; indexFilterChanged(""); $("index-filter").focus(); return; }
+         // The output-limit note's button turns the limit off, as unchecking it in the sidebar does.
