@@ -351,6 +351,10 @@ enum SettingsIndex {
             ("Phrase highlight opacity", "opacity transparency highlight"),
             ("Phrase markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
             ("Phrase occurrence markers", "count numbers letters superscript subscript position"),
+            ("Number both ends of each phrase", "occurrence markers numbers start opening both ends bookends overlapping match"),
+        ])
+        + entries(.phrases, [
+            ("Show overlapping phrases", "overlap overlapping nested inside longer phrases every bookends numbers"),
         ])
         + entries(.uniqueWords, [
             ("Opening words", "unique beginnings start"),

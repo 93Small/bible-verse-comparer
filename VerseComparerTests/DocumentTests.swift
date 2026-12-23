@@ -313,6 +313,46 @@ struct DocumentTests {
         #expect(Options().withMarking(from: restored).phraseMarking.markerStyle == .letters)
     }
 
+    @Test func overlappingPhrasesEachGetBookendsAndNumbers() {
+        // "God so loved the world" (A, B) overlaps "loved the world, that he gave his" (A, C), and
+        // "loved the world" (all three) sits inside both.
+        let verses = [
+            Verse(book: "A", chapter: 1, number: 1, text: "For God so loved the world, that he gave his only begotten Son."),
+            Verse(book: "B", chapter: 1, number: 1, text: "And God so loved the world, and sent his Son."),
+            Verse(book: "C", chapter: 1, number: 1, text: "He loved the world, that he gave his life."),
+        ]
+        let comparison = Comparison(verses, unit: .longestPhrases())
+        #expect(comparison.allPhrases[0].map { $0.words } == [1..<6, 3..<10, 3..<6], "the maximal shared runs, longer first at the same start")
+        #expect(comparison.allPhrases[0].map(\.mark.count) == [2, 2, 3])
+        var options = Options()
+        options.useColors = false
+        options.markWords = false
+        options.phraseMarking.showReferences = false
+        options.uniqueBeginning.enabled = false
+        options.uniqueEnding.enabled = false
+        options.phraseMarking.countMarkers = true
+        for keyPath in [\PhraseMarking.styleTwice, \PhraseMarking.styleThreeTimes, \PhraseMarking.styleFourTimes] {
+            options.phraseMarking[keyPath: keyPath].bookends.enabled = true
+        }
+        #expect(options.phraseMarking.showsOverlaps, "on by default")
+        let text = { (o: Options, i: Int) in Documents(comparison: comparison, options: o).verse(i).map(\.text).joined() }
+        // Every phrase is bookended and numbered, opened longest first and closed innermost first.
+        #expect(text(options, 0) == "For [God so [[loved the world]3]2, that he gave his]2 only begotten Son.")
+        #expect(text(options, 1) == "And [God so [loved the world]3]2, and sent his Son.")
+        // Numbers on both ends, so each pair can be matched.
+        options.phraseMarking.markersOnBothEnds = true
+        #expect(text(options, 0) == "For 2[God so 2[3[loved the world]3]2, that he gave his]2 only begotten Son.")
+        #expect(text(options, 2) == "He 2[3[loved the world]3, that he gave his]2 life.")
+        // Off, only each word's longest phrase, as before.
+        options.phraseMarking.showsOverlaps = false
+        #expect(text(options, 0) == "For God so 2[loved the world, that he gave his]2 only begotten Son.")
+        #expect(text(options, 1) == "And 2[God so loved the world]2, and sent his Son.")
+        // Saved, and kept by a preset (whether overlaps show is a Compare tab choice).
+        let decoded = try? PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(options))
+        #expect(decoded?.phraseMarking.showsOverlaps == false && decoded?.phraseMarking.markersOnBothEnds == true)
+        #expect(options.withMarking(from: Options()).phraseMarking.showsOverlaps == false)
+    }
+
     @Test func aPhraseCutShortByALongerOneIsNotBookended() {
         // "alpha beta gamma" (with verse 2) overlaps the longer "beta gamma delta epsilon" (with verse 3),
         // which takes the shared words, leaving "alpha" alone.
@@ -330,6 +370,8 @@ struct DocumentTests {
         options.uniqueEnding.enabled = false
         options.phraseMarking.styleTwice.bookends = .init(enabled: true, opening: "[", closing: "]")
         options.phraseMarking.styleTwice.markers.superscriptText = "P"
+        // With overlapping phrases off, only each word's longest phrase is marked.
+        options.phraseMarking.showsOverlaps = false
         let docs = Documents(comparison: comparison, options: options)
         // Only whole phrases are bookended: not the lone leftover "alpha", which keeps its color.
         #expect(docs.verse(0).map(\.text).joined() == "alpha [beta gamma delta epsilon]P.")

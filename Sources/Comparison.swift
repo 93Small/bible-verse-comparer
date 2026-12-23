@@ -96,6 +96,11 @@ struct Comparison: Sendable {
     /// word's preferred phrase, with all the words it covers, in reading order. Where phrases overlap,
     /// the marking gives the shared words to the longer one, but a phrase card needs the whole phrase.
     let wholePhrases: [[(words: Range<Int>, mark: PhraseMark)]]
+    /// For each verse when comparing phrases, every shared phrase, overlapping or inside another: each run
+    /// that no longer run in the same verses contains ("loved the world" in three verses, inside "loved the
+    /// world, that he gave" in two), in reading order, longer first where two start together. For bookends
+    /// and occurrence numbers on every phrase a word belongs to.
+    let allPhrases: [[(words: Range<Int>, mark: PhraseMark)]]
     /// Each word's preferred mark, ignoring which colors are on: its first candidate, or unshared.
     var phraseMarks: [[PhraseMark]] { phraseCandidates.map { $0.map { $0.first ?? .unshared } } }
     private static let wordRegex = try! NSRegularExpression(pattern: #"[\p{L}\p{M}]+(?:[’'][\p{L}\p{M}]+)*|\p{N}+(?:[.,]\p{N}+)?"#)
@@ -222,8 +227,9 @@ struct Comparison: Sendable {
         case .words:
             phraseCandidates = []
             wholePhrases = []
+            allPhrases = []
         case .longestPhrases(let minimum):
-            (phraseCandidates, wholePhrases) = Self.longestPhrases(keys, minimum: Self.clampedLength(minimum))
+            (phraseCandidates, wholePhrases, allPhrases) = Self.longestPhrases(keys, minimum: Self.clampedLength(minimum))
         }
     }
 
@@ -359,10 +365,11 @@ struct Comparison: Sendable {
         return runs
     }
 
-    static func longestPhrases(_ keys: [[String]], minimum: Int = 2) -> (candidates: [[[PhraseMark]]], whole: [[(words: Range<Int>, mark: PhraseMark)]]) {
+    static func longestPhrases(_ keys: [[String]], minimum: Int = 2) -> (candidates: [[[PhraseMark]]], whole: [[(words: Range<Int>, mark: PhraseMark)]], all: [[(words: Range<Int>, mark: PhraseMark)]]) {
         let all = repeatedRuns(keys)
         let runs = minimum <= 2 ? all : all.map { $0.filter { $0.length >= minimum } }
         var allCandidates = [[[PhraseMark]]](), allWhole = [[(words: Range<Int>, mark: PhraseMark)]]()
+        var allMaximal = [[(words: Range<Int>, mark: PhraseMark)]]()
         for (verse, row) in keys.enumerated() {
             // Each run's mark is worked out once, then handed to every word it covers, longest runs first.
             var candidates = [[PhraseMark]](repeating: [], count: row.count)
@@ -384,7 +391,17 @@ struct Comparison: Sendable {
             }
             allCandidates.append(candidates)
             allWhole.append(whole)
+            // The runs found include every shorter piece of each phrase; a phrase is a run no longer run in
+            // the same verses contains.
+            let byVerses = Dictionary(grouping: runs[verse], by: \.verses)
+            let maximal = runs[verse].filter { run in
+                !(byVerses[run.verses] ?? []).contains { other in
+                    other.length > run.length && other.start <= run.start && other.start + other.length >= run.start + run.length
+                }
+            }
+            .sorted { $0.start != $1.start ? $0.start < $1.start : $0.length > $1.length }
+            allMaximal.append(maximal.map { (words: $0.start..<$0.start + $0.length, mark: PhraseMark(occurrences: $0.verses, from: verse)) })
         }
-        return (allCandidates, allWhole)
+        return (allCandidates, allWhole, allMaximal)
     }
 }

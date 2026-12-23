@@ -77,6 +77,7 @@ The **Style** tab sets how everything chosen on the Compare tab looks. A kind of
 - **Color.** A checkbox and color well. **Color: Text / Background** colors the words themselves or puts them on a highlighter color. Highlights have an **Opacity** slider (10–100%), or one per color with **Set each highlight's opacity separately**; PDFs use real transparency, so a background image shows through.
 - **B** *I* U (shown with **Show advanced settings**, or whenever one is on). Word underlines are double and phrase underlines thick, so they differ from the single underline of opening and closing words.
 - **Markers ()**: bookends such as [ and ] around each word or phrase (phrase bookends surround the whole phrase), and your own superscript or subscript after it. They show with or without colors and occurrence markers.
+- **Overlapping phrases**: a word can be in several shared phrases. With **Show overlapping phrases** on (Compare tab, under Shared phrases; on by default) each phrase gets its own bookends and occurrence number, longest opened first: `For [God so [[loved the world]³]², that he gave his]²`. **Number both ends of each phrase** (Style tab, with the phrase occurrence markers) adds the number at the start too: `²[God so ²[³[loved the world]³]², …]²`. Colors follow each word's longest phrase; with the switch off, only that phrase gets bookends and a number.
 
 Below the rows:
 

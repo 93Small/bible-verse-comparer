@@ -234,6 +234,22 @@ struct PhraseMarking: Equatable, Codable {
     /// Whether the occurrence markers (numbers or letters) are shown.
     var usesAutomaticMarkers: Bool { countMarkers }
 
+    /// Whether every shared phrase a word belongs to gets its bookends, custom marks and occurrence number,
+    /// overlapping ones and ones inside longer ones too; off, only the longest gets them, as the colors do.
+    /// Older settings have none: on.
+    private var savedShowsOverlaps: Bool?
+    var showsOverlaps: Bool {
+        get { savedShowsOverlaps ?? true }
+        set { savedShowsOverlaps = newValue ? nil : false }
+    }
+    /// Whether a phrase's occurrence number goes at its start too (before its opening bookend), not only at
+    /// its end, so the two ends of each phrase can be matched up. Older settings have none: off.
+    private var savedMarkersOnBothEnds: Bool?
+    var markersOnBothEnds: Bool {
+        get { savedMarkersOnBothEnds ?? false }
+        set { savedMarkersOnBothEnds = newValue ? true : nil }
+    }
+
     mutating func migrateLegacyMarkers() {
         let shown = CountStyle.legacyMarkersShown(savedStyle: savedMarkerStyle, countMarkers: countMarkers)
         styleTwice.migrateLegacyMarkers(shown: shown)
@@ -342,10 +358,12 @@ extension Options {
             result.directions = style.directions
         }),
         ("shared phrases", { result, style in
-            // Whether phrases are marked follows the comparison, so a style keeps how they look but not that switch.
-            let markPhrases = result.markPhrases
+            // Whether phrases are marked follows the comparison, so a style keeps how they look but not that
+            // switch, nor whether overlapping phrases are shown (a Compare tab choice).
+            let markPhrases = result.markPhrases, showsOverlaps = result.phraseMarking.showsOverlaps
             result.phraseMarking = style.phraseMarking
             result.markPhrases = markPhrases
+            result.phraseMarking.showsOverlaps = showsOverlaps
         }),
         ("opening and closing words", { result, style in
             result.uniqueBeginning = style.uniqueBeginning
