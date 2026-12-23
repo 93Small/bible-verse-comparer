@@ -62,7 +62,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Markers, presets and undo", symbol: "wand.and.stars", paragraphs: [
             "In Style, turn on Occurrence markers under Word frequency or Shared phrases to number each word or phrase by its count. Choose Numbers or Letters, raised or lowered. A means once, B twice, C three times and D four times.",
-            "Each count also has a markers button, (), after B I U: bookends such as ( and ) around those words or phrases, and your own superscript or subscript after them. Phrase bookends surround the whole phrase. They show with or without occurrence markers.",
+            "Each count also has a markers button, (), after B I U: bookends such as [ and ] around those words or phrases, and your own superscript or subscript after them. Phrase bookends surround the whole phrase. They show with or without occurrence markers.",
             "The Preset menu at the top of the Style settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Print (black and white, with count numbers, and shared phrases in parentheses). The Print button under Start from uses the same preset. A changed marking shows which preset it started from and what changed.",
             "Save Current Marking as a Preset… keeps your own settings under a name, to use again from the same menu.",
             "Every settings change can be undone with Edit → Undo (⌘Z), including choosing a preset and Reset All Settings.",

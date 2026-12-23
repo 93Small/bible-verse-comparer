@@ -14,8 +14,10 @@ struct WordList: Codable, Equatable, Identifiable {
 
     struct Bookends: Codable, Hashable, Sendable {
         var enabled = false
-        var opening = "("
-        var closing = ")"
+        // Square brackets by default. Bookends saved switched on keep their own characters; the Print
+        // preset sets parentheses itself.
+        var opening = "["
+        var closing = "]"
     }
 
     // Older lists have no saved bookends. Disabling them preserves the chosen text.

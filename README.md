@@ -76,7 +76,7 @@ The **Style** tab sets how everything chosen on the Compare tab looks. A kind of
 
 - **Color.** A checkbox and color well. **Color: Text / Background** colors the words themselves or puts them on a highlighter color. Highlights have an **Opacity** slider (10–100%), or one per color with **Set each highlight's opacity separately**; PDFs use real transparency, so a background image shows through.
 - **B** *I* U (shown with **Show advanced settings**, or whenever one is on). Word underlines are double and phrase underlines thick, so they differ from the single underline of opening and closing words.
-- **Markers ()**: bookends such as ( and ) around each word or phrase (phrase bookends surround the whole phrase), and your own superscript or subscript after it. They show with or without colors and occurrence markers.
+- **Markers ()**: bookends such as [ and ] around each word or phrase (phrase bookends surround the whole phrase), and your own superscript or subscript after it. They show with or without colors and occurrence markers.
 
 Below the rows:
 
@@ -153,7 +153,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - **PNG and SVG images**: verses, flash cards and word indexes can be saved as a folder of 300 ppi PNG images or SVG drawings, transparent by default, with an optional background image (Page design → Background).
 - **Quick setup** (top of the Output tab): one click for Memorize, Memorize ¹²³, Anki deck or a black-and-white Print sheet.
 - **Study files** (File → Save Study, ⌘S): the verse list, notes and all settings in one `.vstudy` file. **Help → Take a Tour** walks through the window.
-- **Bookends** (Marking → Markers): ( and ) or your own marks around each counted word or shared phrase, with the count just outside.
+- **Bookends** (Marking → Markers): [ and ] (by default) or your own marks around each counted word or shared phrase, with the count just outside.
 - Smaller things: **Load Font…** uses a font file that isn't installed (PDF, PNG and SVG); word lists can color the text instead of highlighting it, and shared phrases have their own colors; an **Animals** word list; Anki decks preview as a grid of cards; previews keep your place when a setting changes; search, Related Verses and the word index are several times faster.
 
 ## New in 1.1

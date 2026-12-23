@@ -362,11 +362,11 @@ struct DocumentTests {
         let restored = try PropertyListDecoder().decode(Options.self, from: saved)
         let docs = Documents(comparison: comparison, options: restored)
         let runs = docs.verse(0)
-        #expect(runs.map(\.text).joined() == "[(Love)W (is)W]P kind1.")
+        #expect(runs.map(\.text).joined() == "[[Love]W [is]W]P kind1.")
         #expect(runs.filter(\.superscripted).map(\.text) == ["W", "W"])
         #expect(runs.filter(\.subscripted).map(\.text) == ["P", "1"])
         #expect(docs.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]P")
-        #expect(docs.card(.words, index: 0).map(\.text).joined() == "(Love)W (is)W kind1")
+        #expect(docs.card(.words, index: 0).map(\.text).joined() == "[Love]W [is]W kind1")
         let html = String(decoding: docs.html(), as: UTF8.self)
         #expect(html.contains("]<sub>P</sub>"))
         let json = try JSONEncoder().encode(options)
@@ -380,10 +380,10 @@ struct DocumentTests {
         options.markerStyle = .letters
         options.phraseMarking.countMarkers = true
         let both = Documents(comparison: comparison, options: options)
-        #expect(both.card(.words, index: 0).map(\.text).joined() == "(Love)WB (is)WB kind1A")
+        #expect(both.card(.words, index: 0).map(\.text).joined() == "[Love]WB [is]WB kind1A")
         #expect(both.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]P2")
         // In the verse, a phrase's number goes just outside its closing bookend, not inside it.
-        #expect(both.verse(0).map(\.text).joined() == "[(Love)WB (is)W]P2 kind1A.")
+        #expect(both.verse(0).map(\.text).joined() == "[[Love]WB [is]W]P2 kind1A.")
 
         options.styleTwice = CountStyle()
         options.styleOnce = CountStyle()

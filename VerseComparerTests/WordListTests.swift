@@ -51,9 +51,9 @@ struct WordListTests {
         settings.wordLists = [list]
         let standard = Documents(comparison: Self.comparison, options: settings)
         let verse = standard.verse(0).map(\.text).joined()
-        #expect(verse.contains("(For) (God)"))
-        #expect(verse.contains("loved (the world),"))
-        #expect(standard.card(.words, index: 0).map(\.text).joined().contains("(For) (God)"))
+        #expect(verse.contains("[For] [God]"))
+        #expect(verse.contains("loved [the world],"))
+        #expect(standard.card(.words, index: 0).map(\.text).joined().contains("[For] [God]"))
 
         list.bookends.opening = "<<"
         list.bookends.closing = ">>"
