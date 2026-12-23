@@ -839,6 +839,10 @@ struct Documents {
         var gathered = [(label: String, targets: [Int])]()
         // Where the current run of words sharing a phrase mark began, to name the phrase in gathered references.
         var phraseStart = 0
+        // Whether the current run gets its count's bookends and custom marks: not when it's the leftover of a
+        // phrase that overlaps a longer one (which took the shared words), so a lone word isn't bookended.
+        var phraseBookended = true
+        let whole = comparison.wholePhrases.indices.contains(index) ? comparison.wholePhrases[index] : []
         for (i, word) in row.words.enumerated() {
             if let marks = phraseMarks, i > 0, marks[i - 1] != marks[i] { phraseStart = i }
             var gap = text.substring(with: NSRange(location: previous, length: word.range.location - previous))
@@ -862,8 +866,12 @@ struct Documents {
             // A phrase's marker and references come once, after the last word of each run sharing its mark.
             let endsRun = phraseMarks.map { i + 1 == $0.count || $0[i + 1] != $0[i] } ?? true
             // Open the phrase once, outside any annotations on its individual words.
-            if phraseCounted, i == phraseStart, let mark {
-                phraseStyle(mark.count).savedMarkers?.appendOpening(to: &result)
+            if phraseCounted, i == phraseStart, let mark, let marks = phraseMarks {
+                var end = i
+                while end + 1 < marks.count, marks[end + 1] == mark { end += 1 }
+                let run = i..<end + 1
+                phraseBookended = !whole.contains { $0.mark == mark && $0.words != run && $0.words.contains(run.lowerBound) && $0.words.contains(end) }
+                if phraseBookended { phraseStyle(mark.count).savedMarkers?.appendOpening(to: &result) }
             }
             if let list = listed.lists[i], let opening = openingMarker(list),
                i == 0 || !listed.continues[i] || listed.lists[i - 1] != list {
@@ -902,7 +910,7 @@ struct Documents {
                 }
             }
 
-            if phraseCounted, endsRun, let mark {
+            if phraseCounted, endsRun, phraseBookended, let mark {
                 phraseStyle(mark.count).savedMarkers?.appendEnding(to: &result)
             }
             if let shown, shown.phrase { result.append(shown.run) }

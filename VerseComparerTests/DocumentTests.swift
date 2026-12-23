@@ -313,6 +313,32 @@ struct DocumentTests {
         #expect(Options().withMarking(from: restored).phraseMarking.markerStyle == .letters)
     }
 
+    @Test func aPhraseCutShortByALongerOneIsNotBookended() {
+        // "alpha beta gamma" (with verse 2) overlaps the longer "beta gamma delta epsilon" (with verse 3),
+        // which takes the shared words, leaving "alpha" alone.
+        let comparison = Comparison([
+            Verse(book: "Test", chapter: 1, number: 1, text: "alpha beta gamma delta epsilon."),
+            Verse(book: "Test", chapter: 1, number: 2, text: "alpha beta gamma zeta."),
+            Verse(book: "Test", chapter: 1, number: 3, text: "omega beta gamma delta epsilon."),
+        ], unit: .longestPhrases())
+        var options = Options()
+        options.useColors = false
+        options.markWords = false
+        options.markPhrases = true
+        options.phraseMarking.showReferences = false
+        options.uniqueBeginning.enabled = false
+        options.uniqueEnding.enabled = false
+        options.phraseMarking.styleTwice.bookends = .init(enabled: true, opening: "[", closing: "]")
+        options.phraseMarking.styleTwice.markers.superscriptText = "P"
+        let docs = Documents(comparison: comparison, options: options)
+        // Only whole phrases are bookended: not the lone leftover "alpha", which keeps its color.
+        #expect(docs.verse(0).map(\.text).joined() == "alpha [beta gamma delta epsilon]P.")
+        #expect(docs.verse(1).map(\.text).joined() == "[alpha beta gamma]P zeta.", "whole where it isn't cut short")
+        options.useColors = true
+        let colored = Documents(comparison: comparison, options: options).verse(0)
+        #expect(colored.first { $0.text == "alpha" }?.background != nil)
+    }
+
     @Test func countMarkersNestAndSurviveSaving() throws {
         let comparison = Comparison([
             Verse(book: "Test", chapter: 1, number: 1, text: "Love is kind."),
