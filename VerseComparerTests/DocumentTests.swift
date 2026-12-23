@@ -337,6 +337,11 @@ struct DocumentTests {
         options.useColors = true
         let colored = Documents(comparison: comparison, options: options).verse(0)
         #expect(colored.first { $0.text == "alpha" }?.background != nil)
+        // Nor does it get an occurrence number: only the whole phrase is numbered.
+        options.phraseMarking.countMarkers = true
+        let numbered = Documents(comparison: comparison, options: options)
+        #expect(numbered.verse(0).map(\.text).joined() == "alpha [beta gamma delta epsilon]P2.")
+        #expect(numbered.verse(1).map(\.text).joined() == "[alpha beta gamma]P2 zeta.")
     }
 
     @Test func countMarkersNestAndSurviveSaving() throws {

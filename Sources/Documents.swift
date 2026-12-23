@@ -839,9 +839,10 @@ struct Documents {
         var gathered = [(label: String, targets: [Int])]()
         // Where the current run of words sharing a phrase mark began, to name the phrase in gathered references.
         var phraseStart = 0
-        // Whether the current run gets its count's bookends and custom marks: not when it's the leftover of a
-        // phrase that overlaps a longer one (which took the shared words), so a lone word isn't bookended.
-        var phraseBookended = true
+        // Whether the current run is a whole phrase, which gets its count's bookends, custom marks and
+        // occurrence number: not when it's the leftover of a phrase that overlaps a longer one (which took the
+        // shared words), so a lone word isn't bookended or numbered. A leftover keeps its color.
+        var phraseWhole = true
         let whole = comparison.wholePhrases.indices.contains(index) ? comparison.wholePhrases[index] : []
         for (i, word) in row.words.enumerated() {
             if let marks = phraseMarks, i > 0, marks[i - 1] != marks[i] { phraseStart = i }
@@ -870,8 +871,8 @@ struct Documents {
                 var end = i
                 while end + 1 < marks.count, marks[end + 1] == mark { end += 1 }
                 let run = i..<end + 1
-                phraseBookended = !whole.contains { $0.mark == mark && $0.words != run && $0.words.contains(run.lowerBound) && $0.words.contains(end) }
-                if phraseBookended { phraseStyle(mark.count).savedMarkers?.appendOpening(to: &result) }
+                phraseWhole = !whole.contains { $0.mark == mark && $0.words != run && $0.words.contains(run.lowerBound) && $0.words.contains(end) }
+                if phraseWhole { phraseStyle(mark.count).savedMarkers?.appendOpening(to: &result) }
             }
             if let list = listed.lists[i], let opening = openingMarker(list),
                i == 0 || !listed.continues[i] || listed.lists[i - 1] != list {
@@ -889,7 +890,7 @@ struct Documents {
             // Count markers repeat the colors' meaning as numbers, for color-blind readers and black-and-white
             // printing; where a word and its phrase would both add one, the priority picks.
             let wordMarker = wordCounted && options.usesAutomaticMarkers ? self.wordMarker(wordCount) : nil
-            let phraseMarker = phraseCounted && endsRun && phrase.usesAutomaticMarkers ? mark.map { self.phraseMarker($0.count) } : nil
+            let phraseMarker = phraseCounted && endsRun && phraseWhole && phrase.usesAutomaticMarkers ? mark.map { self.phraseMarker($0.count) } : nil
             let wordItem = PriorityItem.word(wordCount), phraseItem = mark.flatMap { PriorityItem.phrase($0.count) }
             // A word's marker follows the word (and its bookends); a phrase's follows the phrase's closing
             // bookend, further down, so it sits just outside the bookends rather than inside them.
@@ -910,7 +911,7 @@ struct Documents {
                 }
             }
 
-            if phraseCounted, endsRun, phraseBookended, let mark {
+            if phraseCounted, endsRun, phraseWhole, let mark {
                 phraseStyle(mark.count).savedMarkers?.appendEnding(to: &result)
             }
             if let shown, shown.phrase { result.append(shown.run) }
