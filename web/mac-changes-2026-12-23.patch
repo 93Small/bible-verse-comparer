@@ -1,0 +1,343 @@
+--- a/index.html
++++ b/index.html
+@@ -525,7 +525,11 @@
+                     Words used more often stay black.</li>
+                 <li><strong>Small references</strong> after a word: the other verses it’s in. Click one to jump there.</li>
+                 <li><strong>Underlines and “/”</strong>: each verse’s opening and closing words that no other verse shares.</li>
+-                <li><strong>Shared phrases</strong> (Settings → Compare): runs of words that verses share.</li>
++                <li><strong>Shared phrases</strong> (Settings → Compare): runs of words that verses share, each in square
++                    brackets with how many times it’s used at both ends, such as
++                    <sup>2</sup>[God so <sup>3</sup>[loved the world]<sup>3</sup>]<sup>2</sup>. Phrases can overlap or sit
++                    inside one another; turn off <em>Show overlapping phrases</em> to mark only the longest. To color them
++                    too, tick a count’s color in Settings → Style.</li>
+                 <li><strong>Same word</strong> (Settings → Style): choose <em>Word forms</em> to count <em>love</em>,
+                     <em>loved</em>, <em>loveth</em> and <em>loving</em> as one word.</li>
+             </ul>
+@@ -1014,10 +1018,11 @@
+         const prefixes = edges(sequences), suffixes = edges(sequences.map(row => [...row].reverse()));
+         this.verses = verses.map((verse, i) => ({ verse, words: rows[i], prefix: prefixes[i], suffix: suffixes[i] }));
+         if (phrases) {
+-            ({ candidates: this.phraseCandidates, whole: this.wholePhrases } = longestPhrases(sequences, this.minimum));
++            ({ candidates: this.phraseCandidates, whole: this.wholePhrases, all: this.allPhrases } = longestPhrases(sequences, this.minimum));
+         } else {
+             this.phraseCandidates = [];
+             this.wholePhrases = [];
++            this.allPhrases = [];
+         }
+     }
+ 
+@@ -1130,7 +1135,9 @@
+ 
+ /**
+  * Each word's phrase candidates (the repeated runs covering it, longest first, without repeats), and each
+- * verse's whole phrases (every run that is some word's preferred phrase, in reading order).
++ * verse's whole phrases (every run that is some word's preferred phrase, in reading order), and all its phrases,
++ * overlapping or inside another: each run that no longer run in the same verses contains ("loved the world" in three
++ * verses, inside "loved the world, that he gave" in two), longer first where two start together.
+  */
+ function longestPhrases(sequences, minimum = 2) {
+     const signature = JSON.stringify(sequences);
+@@ -1142,7 +1149,7 @@
+         lastRuns = { signature, runs: all };
+     }
+     const runs = minimum <= 2 ? all : all.map(row => row.filter(run => run.length >= minimum));
+-    const candidates = [], whole = [];
++    const candidates = [], whole = [], every = [];
+     sequences.forEach((row, verse) => {
+         const marks = row.map(() => []);
+         const preferred = row.map(() => null);
+@@ -1158,9 +1165,23 @@
+         const used = [...new Set(preferred.filter(n => n !== null))].map(n => sorted[n]);
+         used.sort((a, b) => a.start !== b.start ? a.start - b.start : b.length - a.length);
+         candidates.push(marks);
+-        whole.push(used.map(run => ({ start: run.start, end: run.start + run.length, mark: PhraseMark.from(run.verses, verse) })));
++        const phrase = run => ({ start: run.start, end: run.start + run.length, mark: PhraseMark.from(run.verses, verse) });
++        whole.push(used.map(phrase));
++        // The runs found include shorter pieces of each phrase; `sorted` has the longer ones first, so a run is a
++        // phrase of its own unless one already kept, in the same verses, contains it.
++        const kept = new Map(), maximal = [];
++        for (const run of sorted) {
++            const key = run.verses.join();
++            if (!kept.has(key)) kept.set(key, []);
++            const longer = kept.get(key);
++            if (longer.some(other => other.length > run.length && other.start <= run.start && other.start + other.length >= run.start + run.length)) continue;
++            longer.push(run);
++            maximal.push(run);
++        }
++        maximal.sort((a, b) => a.start !== b.start ? a.start - b.start : b.length - a.length);
++        every.push(maximal.map(phrase));
+     });
+-    return { candidates, whole };
++    return { candidates, whole, all: every };
+ }
+ return { phraseLengths, words, keys, stem, wordMatchings, clampedLength, PhraseMark, others, Comparison, pairPositions, repeatedRuns, longestPhrases };
+ })();
+@@ -1213,7 +1234,7 @@
+ /** A new list, switched on, in the next standard color after `lists`. */
+ function newList(lists, name, listEntries = [], fields = {}) {
+     return { id: newID(), name, entries: listEntries, color: defaultColors[lists.length % defaultColors.length], opacity: 1, enabled: true, sharesColorWith: null, builtIn: null,
+-        colorStyle: "highlight", bookends: { enabled: false, opening: "(", closing: ")" }, superscript: "", subscript: "",
++        colorStyle: "highlight", bookends: { enabled: false, opening: "[", closing: "]" }, superscript: "", subscript: "",
+         /** Whether the list only marks the verses, left out of the word index and Word lists flash cards. */
+         styleOnly: false, ...fields };
+ }
+@@ -1235,16 +1256,20 @@
+     return left.length > 0;
+ }
+ 
+-/** Text a list can put around and after its words: bookends such as ( and ), and a superscript and subscript. Shown with or without colors. */
++/** Text a list can put around and after its words: bookends such as [ and ], and a superscript and subscript. Shown with or without colors. */
+ function hasMarkers(list) {
+     return Boolean(list && ((list.bookends?.enabled && (list.bookends.opening || list.bookends.closing)) || list.superscript || list.subscript));
+ }
+ 
+-/** A word list's bookends, checked: anything malformed falls back to switched off, with ( and ). */
++/**
++ * A word list's or count's bookends, checked: anything malformed falls back to switched off, with [ and ]. Ones saved
++ * switched off with the earlier default, ( and ), take today's; ones saved switched on keep their own characters.
++ */
+ function sanitizedBookends(bookends) {
+     const b = bookends && typeof bookends === "object" ? bookends : {};
+     const text = (value, fallback) => typeof value === "string" ? value.slice(0, 8) : fallback;
+-    return { enabled: b.enabled === true, opening: text(b.opening, "("), closing: text(b.closing, ")") };
++    const untouched = b.enabled !== true && b.opening === "(" && b.closing === ")";
++    return { enabled: b.enabled === true, opening: untouched ? "[" : text(b.opening, "["), closing: untouched ? "]" : text(b.closing, "]") };
+ }
+ 
+ /** Saved lists, each checked: anything malformed is left out, and missing fields get their defaults. */
+@@ -1343,18 +1368,21 @@
+ function builtInList(lists, name, text) {
+     return newList(lists, name, entries(text), { enabled: false, builtIn: name });
+ }
+-return { builtInNames, builtInNote, defaultColors, maximumFileSize, entries, listKeys, newList, usedLists, usedListsName, adoptListChoice, hasMarkers, sanitized, highlightColor, colorsText, readableOnWhite, shareColor, useOwnColor, removeList, missingBuiltIns, addBuiltIns, builtInList };
++return { builtInNames, builtInNote, defaultColors, maximumFileSize, entries, listKeys, newList, usedLists, usedListsName, adoptListChoice, hasMarkers, sanitized, highlightColor, colorsText, readableOnWhite, shareColor, useOwnColor, removeList, missingBuiltIns, addBuiltIns, builtInList, sanitizedBookends };
+ })();
+ // js/settings.js
+ modules["settings"] = (() => {
+ // Marking settings with the Mac app's defaults (Options in Model.swift), saved in the browser.
+-const { sanitized, adoptListChoice } = modules["wordlists"];
++const { sanitized, sanitizedBookends, adoptListChoice } = modules["wordlists"];
+ 
+ /**
+- * A count's style: bold, italics and underline, and its own markers (as in the Mac app): bookends such as ( and )
++ * A count's style: bold, italics and underline, and its own markers (as in the Mac app): bookends such as [ and ]
+  * around each word or phrase of that count, and a superscript and subscript after it, shown with or without colors.
+  */
+-const style = () => ({ bold: false, italic: false, underline: false, bookends: { enabled: false, opening: "(", closing: ")" }, superscript: "", subscript: "" });
++const style = () => ({ bold: false, italic: false, underline: false, bookends: { enabled: false, opening: "[", closing: "]" }, superscript: "", subscript: "" });
++
++/** A plain style with its bookends on (shared phrases' default). */
++const bookended = () => ({ ...style(), bookends: { enabled: true, opening: "[", closing: "]" } });
+ 
+ /** The kinds of marking, in their default priority order (highest first). */
+ const markingSources = [
+@@ -1497,14 +1525,19 @@
+             twice: "#18814a", threeTimes: "#c52a31", fourTimes: "#7c3aa0",
+             highlightTwice: "#b6eba5", highlightThreeTimes: "#ffb3cb", highlightFourTimes: "#d7bbff",
+             opacity: 1, separateOpacities: false, twiceOpacity: 1, threeTimesOpacity: 1, fourTimesOpacity: 1,
+-            colorTwice: true, colorThreeTimes: true, colorFourTimes: true,
++            /** Off by default: phrases are shown by their bookends and numbers, leaving color to the words. */
++            colorTwice: false, colorThreeTimes: false, colorFourTimes: false,
+             /** The phrase counts (2, 3, 4) left unmarked on the Compare tab, apart from the color checkboxes. */
+             unmarkedCounts: [],
+-            styleTwice: style(), styleThreeTimes: style(), styleFourTimes: style(),
+-            countMarkers: false,
++            styleTwice: bookended(), styleThreeTimes: bookended(), styleFourTimes: bookended(),
++            countMarkers: true,
+             markerStyle: "numbers",
+             markerPosition: "superscript",
+-            showReferences: true, referencesOnlyForColored: true,
++            /** Whether every shared phrase a word belongs to gets its bookends and marker; off, only the longest does, as with the colors. */
++            showsOverlaps: true,
++            /** Whether a phrase's marker goes before it too, so the two ends of overlapping phrases can be matched up. */
++            markersOnBothEnds: true,
++            showReferences: true, referencesOnlyForColored: false,
+         },
+         uniqueBeginning: uniqueMarking("#ffd666"),
+         uniqueEnding: uniqueMarking("#96dceb"),
+@@ -1519,6 +1552,17 @@
+     };
+ }
+ 
++/**
++ * The shared-phrase defaults before phrases were bookended and numbered: colored, plain, unnumbered. Settings saved
++ * then take these for anything they leave out, so they look as they did.
++ */
++const earlierPhraseMarking = () => ({
++    ...defaultOptions().phraseMarking,
++    colorTwice: true, colorThreeTimes: true, colorFourTimes: true,
++    styleTwice: style(), styleThreeTimes: style(), styleFourTimes: style(),
++    countMarkers: false, markersOnBothEnds: false, referencesOnlyForColored: true,
++});
++
+ /** Whether words used `count` times are marked (once to three times, unless left unmarked on the Compare tab). */
+ const marksWordCount = (options, count) => count >= 1 && count <= 3 && !options.unmarkedWordCounts.includes(count);
+ /** Whether phrases shared `count` times are marked (two to four times, unless left unmarked on the Compare tab). */
+@@ -1536,7 +1580,8 @@
+     ["word styles", ["styleOnce", "styleTwice", "styleThreeTimes"]],
+     ["occurrence markers", ["countMarkers", "markerStyle", "markerPosition"]],
+     ["cross-references", ["showWordReferences", "referencesOnlyForColoredWords", "referencePlacement", "directions"]],
+-    // Whether phrases are marked follows the comparison, so a preset has how they look but not that switch.
++    // Whether phrases are marked follows the comparison, so a preset has how they look but not that switch, nor whether
++    // overlapping phrases are shown (a Compare tab choice).
+     ["shared phrases", ["phraseMarking"]],
+     ["opening and closing words", ["uniqueBeginning", "uniqueEnding", "uniqueEndingMatchesBeginning"]],
+     ["marking priority", ["priorityOrder", "splitCountPriorities", "detailedPriorityOrder"]],
+@@ -1544,7 +1589,7 @@
+ 
+ /** One of a preset's settings, in the form it's compared and copied in. */
+ function presetValue(options, key) {
+-    if (key === "phraseMarking") return { ...options.phraseMarking, unmarkedCounts: [] };
++    if (key === "phraseMarking") return { ...options.phraseMarking, unmarkedCounts: [], showsOverlaps: true };
+     if (key === "detailedPriorityOrder") return detailedPriority(options);
+     return options[key];
+ }
+@@ -1574,6 +1619,7 @@
+     const result = { ...options };
+     for (const key of presetGroups.flatMap(([, keys]) => keys)) result[key] = structuredClone(presetValue(preset.options, key));
+     result.phraseMarking.unmarkedCounts = [...options.phraseMarking.unmarkedCounts];
++    result.phraseMarking.showsOverlaps = options.phraseMarking.showsOverlaps;
+     return result;
+ }
+ 
+@@ -1612,7 +1658,9 @@
+     const result = {};
+     for (const [key, value] of Object.entries(defaults)) {
+         const stored = saved[key];
+-        if (value && typeof value === "object" && !Array.isArray(value)) result[key] = withDefaults(stored, value);
++        if (key === "phraseMarking") result[key] = withDefaults(stored, stored && typeof stored === "object" ? earlierPhraseMarking() : value);
++        else if (key === "bookends") result[key] = stored ? sanitizedBookends(stored) : value;
++        else if (value && typeof value === "object" && !Array.isArray(value)) result[key] = withDefaults(stored, value);
+         else if (key === "priorityOrder") result[key] = normalizedOrder(stored);
+         else if (key === "detailedPriorityOrder") result[key] = Array.isArray(stored) ? stored.filter(id => typeof id === "string") : [];
+         else if (key === "unmarkedWordCounts" || key === "unmarkedCounts") result[key] = Array.isArray(stored) ? [...new Set(stored.filter(Number.isInteger))].sort() : [];
+@@ -2035,7 +2083,7 @@
+     wordMarker(count) { return this.countMarker(count, this.wordSlot(count), this.options.colorStyle, this.options); }
+     phraseMarker(count) { return this.countMarker(count, this.phraseSlot(count), this.options.phraseMarking.colorStyle, this.options.phraseMarking); }
+ 
+-    /** Of a word's and its phrase's marker (or references) at the same spot, the one the priority picks. */
++    /** Of a word's and its phrase's references at the same spot, the one the priority picks. */
+     choose(forWord, forPhrase, word, phrase) {
+         if (forWord === null || forPhrase === null) return forWord ?? forPhrase;
+         const w = wordItem(word), ph = phrase === null ? null : phraseItem(phrase);
+@@ -2074,10 +2122,21 @@
+         let previous = 0, continuingPhrase = null;
+         // Where the current run of words sharing a phrase mark began: its opening bookend goes there, and gathered references name it.
+         let phraseStart = 0;
++        // Whether the current run is a whole phrase, which gets its count's bookends, superscript, subscript and marker: not
++        // when it's the leftover of a phrase cut short by a longer one that took the shared words. A leftover keeps its color.
++        let phraseWhole = true;
+         const listed = this.listMarks(row);
+         const phraseMarks = !o.markPhrases || comparison.phraseCandidates.length === 0 || countingWords ? null
+             : comparison.phraseCandidates[index].map(candidates => candidates.find(m => marksPhraseCount(o, m.count) && this.phraseSlot(m.count) !== null)
+                 ?? candidates.find(m => marksPhraseCount(o, m.count)) ?? candidates[0] ?? PhraseMark.unshared);
++        // With overlapping phrases shown, every marked phrase a word belongs to gets its own bookends and marker, opened
++        // longest first and closed innermost first. The colors and references still follow each word's longest phrase.
++        const overlapping = phraseMarks && p.showsOverlaps ? comparison.allPhrases[index].filter(whole => marksPhraseCount(o, whole.mark.count)) : null;
++        const numbersStart = p.countMarkers && p.markersOnBothEnds;
++        const openPhrase = count => {
++            if (numbersStart) result.push(this.phraseMarker(count));
++            result.push(...this.openingRuns(this.phraseStyle(count)));
++        };
+         /** With references at the end of the verse: each word's or phrase's other verses, in order. */
+         const gathered = [];
+         words.forEach((word, i) => {
+@@ -2097,10 +2156,17 @@
+             const wordCounted = o.markWords && marksWordCount(o, wordCount);
+             const mark = phraseMarks?.[i] ?? null;
+             const phraseCounted = mark !== null && marksPhraseCount(o, mark.count);
+-            // A phrase's marker and references come once, after the last word of each run sharing its mark.
++            // A phrase's references come once, after the last word of each run sharing its mark.
+             const endsRun = phraseMarks === null || i + 1 === phraseMarks.length || !phraseMarks[i + 1].equals(phraseMarks[i]);
+-            // The phrase opens once, outside any markers on its words.
+-            if (phraseCounted && i === phraseStart) result.push(...this.openingRuns(this.phraseStyle(mark.count)));
++            // The phrase opens once, outside any markers on its words; numbered at both ends, its number goes first.
++            if (overlapping) {
++                for (const whole of overlapping) if (whole.start === i) openPhrase(whole.mark.count);
++            } else if (phraseCounted && i === phraseStart) {
++                let end = i + 1;
++                while (end < phraseMarks.length && phraseMarks[end].equals(mark)) end += 1;
++                phraseWhole = !comparison.wholePhrases[index].some(whole => whole.mark.equals(mark) && whole.start <= i && whole.end >= end && whole.end - whole.start > end - i);
++                if (phraseWhole) openPhrase(mark.count);
++            }
+             const list = listed.lists[i];
+             if (list !== null && (i === 0 || !listed.continues[i] || listed.lists[i - 1] !== list)) result.push(...this.openingRuns(o.wordLists[list]));
+             const wordStyle = wordCounted ? this.countStyle(wordCount) : null;
+@@ -2113,17 +2179,23 @@
+ 
+             const phraseCount = mark?.count ?? null;
+             const wordMarker = wordCounted && o.countMarkers ? this.wordMarker(wordCount) : null;
+-            const phraseMarker = phraseCounted && endsRun && p.countMarkers ? this.phraseMarker(mark.count) : null;
++            // The counts of the phrases closing after this word, innermost (latest started) first.
++            const endings = overlapping ? overlapping.filter(whole => whole.end === i + 1).sort((a, b) => b.start - a.start).map(whole => whole.mark.count)
++                : phraseCounted && endsRun && phraseWhole ? [mark.count] : [];
+             // A word's marker follows the word (and its bookends); a phrase's follows the phrase's closing bookend, below.
+-            const shown = this.choose(wordMarker && { run: wordMarker, phrase: false }, phraseMarker && { run: phraseMarker, phrase: true }, wordCount, phraseCount);
+-            if (shown && !shown.phrase) result.push(shown.run);
++            // Both show; with nothing between them (the phrase has no markers of its own), the higher priority goes first.
++            const numberFirst = count => p.countMarkers && wordMarker !== null && !hasMarkers(this.phraseStyle(count)) && !this.wordsWin(wordCount, count);
++            for (const count of endings) if (numberFirst(count)) result.push(this.phraseMarker(count));
++            if (wordMarker) result.push(wordMarker);
+             // A listed phrase gets its list's markers once, after its last word.
+             if (list !== null && hasMarkers(o.wordLists[list])) {
+                 const continues = i + 1 < listed.lists.length && listed.continues[i + 1] && listed.lists[i + 1] === list;
+                 if (!continues) result.push(...this.endingRuns(o.wordLists[list]));
+             }
+-            if (phraseCounted && endsRun) result.push(...this.endingRuns(this.phraseStyle(mark.count)));
+-            if (shown && shown.phrase) result.push(shown.run);
++            for (const count of endings) {
++                result.push(...this.endingRuns(this.phraseStyle(count)));
++                if (p.countMarkers && !numberFirst(count)) result.push(this.phraseMarker(count));
++            }
+ 
+             const wordReferences = wordCounted && o.showWordReferences && wordCount >= 2 && wordCount <= 3
+                 && !(o.referencesOnlyForColoredWords && this.wordSlot(wordCount) === null)
+@@ -4257,7 +4329,7 @@
+ function markersButton(path, described) {
+     const m = get(path), short = text => escapeHTML(text.slice(0, 2));
+     const on = hasMarkers(m);
+-    const shown = on ? `${m.bookends.enabled ? `${short(m.bookends.opening)}·${short(m.bookends.closing)}` : "·"}${m.superscript ? `<sup>${short(m.superscript)}</sup>` : ""}${m.subscript ? `<sub>${short(m.subscript)}</sub>` : ""}` : "( )";
++    const shown = on ? `${m.bookends.enabled ? `${short(m.bookends.opening)}·${short(m.bookends.closing)}` : "·"}${m.superscript ? `<sup>${short(m.superscript)}</sup>` : ""}${m.subscript ? `<sub>${short(m.subscript)}</sub>` : ""}` : "[ ]";
+     return `<button type="button" class="markers-button${on ? " on" : ""}" data-markers="${path}" data-described="${attr(described)}"
+         title="Bookends, a superscript or a subscript for the ${attr(described)}" aria-label="${attr(`Markers for the ${described}`)}" aria-pressed="${on}">${shown}</button>`;
+ }
+@@ -4308,7 +4380,8 @@
+     ${switchSection("compare-words", "Word frequency", `data-path="markWords" title="Mark each word by how many times it occurs in the list"`, o.markWords,
+         countChoices("word", "words", [[1, "Once"], [2, "Twice"], [3, "3 times"]], marksWordCount, "showWordReferences", "referencesOnlyForColoredWords"))}
+     ${switchSection("compare-phrases", "Shared phrases", `data-path="markPhrases" title="Find the longest runs of words each verse shares with others, and mark them"`, phrasesMarked(),
+-        countChoices("phrase", "phrases", [[2, "Twice"], [3, "3 times"], [4, "4 times"]], marksPhraseCount, "phraseMarking.showReferences", "phraseMarking.referencesOnlyForColored"))}
++        countChoices("phrase", "phrases", [[2, "Twice"], [3, "3 times"], [4, "4 times"]], marksPhraseCount, "phraseMarking.showReferences", "phraseMarking.referencesOnlyForColored")
++        + (showingIndex() ? "" : check("phraseMarking.showsOverlaps", "Show overlapping phrases", "Give every shared phrase a word belongs to its own bookends and occurrence number, including phrases that overlap or sit inside longer ones. Off, only each word’s longest phrase gets them. Colors always follow the longest phrase.")))}
+     ${showingIndex() ? "" : switchSection("compare-sides", "Unique verse sections", `data-unique-sections${uniqueMarked() ? " checked" : ""} title="Mark each verse’s opening and closing words that no other compared verse shares"`, uniqueMarked(), `
+         <div class="row">${check("uniqueBeginning.enabled", "Opening words")} ${check("uniqueEnding.enabled", "Closing words")}</div>
+         <p class="hint">The words at a verse’s start and end that no other verse in the list shares.</p>`)}
+@@ -4364,7 +4437,7 @@
+     ${lookSection("words", "Word frequency", o.markWords, () => wordRows.length ? `
+         ${colorChoice("colorStyle")}
+         ${countRows(wordRows, o.colorStyle, "words")}
+-        <p class="hint">( ): bookends, such as ( and ), around the words of a count, or a superscript or subscript after them.</p>
++        <p class="hint">[ ]: bookends, such as [ and ], around the words of a count, or a superscript or subscript after them.</p>
+         ${o.useColors && o.colorStyle === "highlight" ? slider("highlightOpacity", "Opacity") : ""}
+         ${check("countMarkers", "Occurrence markers after words (and a key)")}
+         ${o.countMarkers ? markerChoices("", o) : ""}` : noCounts)}
+@@ -4372,8 +4445,9 @@
+         ${colorChoice("phraseMarking.colorStyle")}
+         ${countRows(phraseRows, p.colorStyle, "shared phrases")}
+         ${o.useColors && p.colorStyle === "highlight" ? slider("phraseMarking.opacity", "Opacity") : ""}
+-        ${check("phraseMarking.countMarkers", "Occurrence markers after phrases (and a key)")}
+-        ${p.countMarkers ? markerChoices("phraseMarking.", p) : ""}` : noCounts)}
++        ${check("phraseMarking.countMarkers", "Occurrence markers for phrases (and a key)")}
++        ${p.countMarkers ? `${markerChoices("phraseMarking.", p)}
++        ${verses ? `<div class="indented">${check("phraseMarking.markersOnBothEnds", "Number both ends of each phrase", "Put the occurrence number before each phrase (and its opening bookend) as well as after it, so the two ends of overlapping phrases can be matched up.")}</div>` : ""}` : ""}` : noCounts)}
+     ${verses ? lookSection("sides", "Unique verse sections", uniqueMarked(), () => `
+         ${o.uniqueBeginning.enabled || o.uniqueEndingMatchesBeginning ? `<p class="subheading">${o.uniqueBeginning.enabled ? "Opening words" : "Closing words"}</p>${side("uniqueBeginning", o.uniqueBeginning.enabled ? "Opening words" : "Closing words", o.uniqueBeginning.enabled ? "after" : "before")}` : ""}
+         ${o.uniqueEnding.enabled ? `${o.uniqueBeginning.enabled || !o.uniqueEndingMatchesBeginning ? `<p class="subheading">Closing words</p>` : ""}
+@@ -4381,7 +4455,7 @@
+         ${o.uniqueEndingMatchesBeginning ? "" : side("uniqueEnding", "Closing words", "before")}` : ""}`) : ""}
+     ${listStylesSection()}
+     ${verses ? collapsible("priority", "Marking priority", `
+-        <p class="hint">Where two markings want the same color, underline or list, the higher one shows; highlights layer with the higher on top.</p>
++        <p class="hint">Where two markings want the same color, underline or list, the higher one shows; highlights layer with the higher on top, and where both have a number, the higher comes first.</p>
+         ${check("splitCountPriorities", "Rank each count separately", "Split word counts (once, twice, 3 times) and shared phrases (twice, 3 times, 4 times) into a row each, so, for example, phrases used twice can rank above words used once but below words used 3 times.")}
+         ${priorityRows()}`) : ""}
+     ${collapsible("reset", "Restore defaults", `
