@@ -289,12 +289,10 @@ struct MarkingStyle: Codable, Equatable, Identifiable {
         print.useColors = false
         print.countMarkers = true
         print.phraseMarking.countMarkers = true
-        // Without colors, bookends show where each shared phrase starts and ends: parentheses, as Print
-        // always had, whatever the default bookends are.
-        let parentheses = WordList.Bookends(enabled: true, opening: "(", closing: ")")
-        print.phraseMarking.styleTwice.bookends = parentheses
-        print.phraseMarking.styleThreeTimes.bookends = parentheses
-        print.phraseMarking.styleFourTimes.bookends = parentheses
+        // Without colors, bookends show where each shared phrase starts and ends.
+        print.phraseMarking.styleTwice.bookends.enabled = true
+        print.phraseMarking.styleThreeTimes.bookends.enabled = true
+        print.phraseMarking.styleFourTimes.bookends.enabled = true
         return [
             MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000001")!, name: "Standard", options: standard),
             MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000002")!, name: "Easy reading (no references or dividers)", options: reading),

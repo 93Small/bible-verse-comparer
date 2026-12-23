@@ -18,7 +18,7 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 
 **Make an Anki deck.** Click **Anki deck** under Start from, set the **Deck name**, then **Export…**. Import the `.apkg` file into Anki.
 
-**Print a black-and-white quiz sheet.** Click **Print** under Start from. Counts show as small numbers and shared phrases in parentheses instead of colors. Then **File → Print…** (⌘P) or export the PDF.
+**Print a black-and-white quiz sheet.** Click **Print** under Start from. Counts show as small numbers and shared phrases in square brackets instead of colors. Then **File → Print…** (⌘P) or export the PDF.
 
 **Make images for slides or social media.** Choose **PNG** or **SVG** from the format menu in the toolbar. Pages are saved as a folder of images, transparent by default; under **Page design → Background**, choose **Image** to put a picture behind the text. Turn on **Show advanced settings** for a text outline that keeps words readable on busy pictures.
 
@@ -88,7 +88,7 @@ Below the rows:
   - **Easy reading**, with no references or dividers.
   - **Other verses at the end of each verse**.
   - **Highlighter**, with backgrounds instead of text colors.
-  - **Print**: black and white, with count numbers and shared phrases in parentheses.
+  - **Print**: black and white, with count numbers and shared phrases in square brackets.
 
   **Save Current Marking as a Preset…** keeps your own. A changed marking shows the nearest preset and what changed, such as "Standard, with changed occurrence markers".
 
@@ -161,7 +161,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - **Print** (File → Print…, ⌘P) whatever is shown, laid out as its PDF; the print dialog's PDF menu also saves it.
 - **Click a word** in the preview to see how many times the list uses it and the verses it's in (each one a link), with **Find in Preview** to step through it.
 - **Undo and redo settings** (Edit → Undo, ⌘Z), including Reset All Settings; a slider drag is one step.
-- **Marking presets**: a Preset menu at the top of the Style tab switches the whole marking at once (Standard, Easy reading, Other verses at the end of each verse, Highlighter, Print — black and white with count numbers and shared phrases in parentheses, the same preset as Quick setup's Print button), and saves your own. A changed marking shows the nearest preset and what changed from it (for example "Standard, with changed occurrence markers").
+- **Marking presets**: a Preset menu at the top of the Style tab switches the whole marking at once (Standard, Easy reading, Other verses at the end of each verse, Highlighter, Print — black and white with count numbers and shared phrases in square brackets, the same preset as Quick setup's Print button), and saves your own. A changed marking shows the nearest preset and what changed from it (for example "Standard, with changed occurrence markers").
 - **Other verses at the end of each verse**: the ⋯ button next to "List other verses" can gather a verse's cross-references after it, labeled with their word or phrase, so the verse reads without interruption.
 - **Title page (or title card) with a key**: an optional first page with your title, the verses covered and a key to every color, underline and reference; flash cards get a title card with the key on its back (PDF and Anki).
 - **Help** (Help → Bible Verse Comparer Help, ⌘?) and **example lists** (Verses → Examples, and in the empty preview).
