@@ -950,9 +950,9 @@ struct CountMarkersButton: View {
         Binding(get: { style.markers[keyPath: key] ?? "" }, set: { style.markers[keyPath: key] = $0.isEmpty ? nil : $0 })
     }
 
-    /// The markers as they'll look ("()ᴬ"), shortened so the row stays narrow; a plain "()" when none.
+    /// The markers as they'll look ("[]ᴬ"), shortened so the row stays narrow; a plain "[]" when none.
     private var label: Text {
-        guard style.hasMarkers else { return Text("()").monospaced() }
+        guard style.hasMarkers else { return Text("[]").monospaced() }
         let ends = style.bookends.enabled ? (String(style.bookends.opening.prefix(2)), String(style.bookends.closing.prefix(2))) : ("", "")
         var result = Text(ends.0 + ends.1).monospaced()
         if let upper = style.markers.superscriptText { result = result + Text(String(upper.prefix(2))).font(.caption2).baselineOffset(4) }

@@ -342,14 +342,14 @@ enum SettingsIndex {
             ("Bold, italic and underline", "bold italic underline double style"),
             ("Highlight opacity", "opacity transparency highlight strength background"),
             ("Set each highlight's opacity separately", "opacity highlight separate"),
-            ("Word markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
+            ("Word markers []", "bookends parentheses brackets around surround superscript subscript custom markers"),
             ("Occurrence markers", "count numbers letters superscript subscript position color-blind colour blind black and white key"),
         ])
         + entries(.phraseLook, [
             ("Phrase colors", "color colour highlight background twice three four times"),
             ("Phrase bold, italic and underline", "bold italic underline thick style"),
             ("Phrase highlight opacity", "opacity transparency highlight"),
-            ("Phrase markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
+            ("Phrase markers []", "bookends parentheses brackets around surround superscript subscript custom markers"),
             ("Phrase occurrence markers", "count numbers letters superscript subscript position"),
             ("Number both ends of each phrase", "occurrence markers numbers start opening both ends bookends overlapping match"),
         ])

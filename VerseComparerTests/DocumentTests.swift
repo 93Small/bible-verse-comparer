@@ -324,7 +324,7 @@ struct DocumentTests {
         let comparison = Comparison(verses, unit: .longestPhrases())
         #expect(comparison.allPhrases[0].map { $0.words } == [1..<6, 3..<10, 3..<6], "the maximal shared runs, longer first at the same start")
         #expect(comparison.allPhrases[0].map(\.mark.count) == [2, 2, 3])
-        var options = Options()
+        var options = Options.classicPhrases
         options.useColors = false
         options.markWords = false
         options.phraseMarking.showReferences = false
@@ -350,7 +350,7 @@ struct DocumentTests {
         // Saved, and kept by a preset (whether overlaps show is a Compare tab choice).
         let decoded = try? PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(options))
         #expect(decoded?.phraseMarking.showsOverlaps == false && decoded?.phraseMarking.markersOnBothEnds == true)
-        #expect(options.withMarking(from: Options()).phraseMarking.showsOverlaps == false)
+        #expect(options.withMarking(from: Options.classicPhrases).phraseMarking.showsOverlaps == false)
     }
 
     @Test func aPhraseCutShortByALongerOneIsNotBookended() {
@@ -361,7 +361,7 @@ struct DocumentTests {
             Verse(book: "Test", chapter: 1, number: 2, text: "alpha beta gamma zeta."),
             Verse(book: "Test", chapter: 1, number: 3, text: "omega beta gamma delta epsilon."),
         ], unit: .longestPhrases())
-        var options = Options()
+        var options = Options.classicPhrases
         options.useColors = false
         options.markWords = false
         options.markPhrases = true
@@ -391,7 +391,7 @@ struct DocumentTests {
             Verse(book: "Test", chapter: 1, number: 1, text: "Love is kind."),
             Verse(book: "Test", chapter: 1, number: 2, text: "Love is patient.")
         ], unit: .longestPhrases())
-        var options = Options()
+        var options = Options.classicPhrases
         options.useColors = false
         options.markWords = true
         options.markPhrases = true
@@ -443,7 +443,7 @@ struct DocumentTests {
     @Test func customOccurrenceMarkersBecomeTheCountsOwn() throws {
         // "Custom" used to be an occurrence-marker style: each count's bookends, superscript and subscript,
         // shown in place of the numbers while it was chosen and the markers were on.
-        var shown = Options()
+        var shown = Options.classicPhrases
         shown.countMarkers = true
         shown.markerStyle = .custom
         shown.styleTwice.markers.bookends = .init(enabled: true, opening: "{", closing: "}")
@@ -463,14 +463,14 @@ struct DocumentTests {
         #expect(migrated.phraseMarking.markerStyle == .letters && migrated.phraseMarking.countMarkers)
 
         // Custom, but with the markers off: nothing was showing.
-        var hidden = Options()
+        var hidden = Options.classicPhrases
         hidden.markerStyle = .custom
         hidden.styleOnce.markers.superscriptText = "A"
         let off = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(hidden)))
         #expect(off.styleOnce.markers.superscriptText == nil && off.markerStyle == .numbers && !off.countMarkers)
 
         // The oldest settings had no style: their markers always showed, and still do.
-        var oldest = Options()
+        var oldest = Options.classicPhrases
         oldest.styleOnce.markers.superscriptText = "A"
         let kept = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(oldest)))
         #expect(kept.styleOnce.markers.superscriptText == "A" && !kept.countMarkers)

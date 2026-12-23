@@ -149,8 +149,10 @@ struct ColorToggleTests {
 
     @Test func settingsSavedBeforeTheTogglesKeepEveryColorOn() throws {
         let options = try #require(Options.decodingWithDefaults(from: Data(#"{"pdfSize": 14}"#.utf8)))
-        #expect(options.colorOnce && options.colorTwice && options.colorThreeTimes && options.phraseMarking.colorFourTimes)
+        #expect(options.colorOnce && options.colorTwice && options.colorThreeTimes)
         #expect(options.referencesOnlyForColoredWords)
+        // Saved before phrase marking existed: phrases take today's defaults.
+        #expect(options.phraseMarking == PhraseMarking())
     }
 }
 
@@ -246,7 +248,7 @@ struct HighlightStyleTests {
     /// In phrase mode the spaces inside a shared phrase are highlighted with it.
     @Test func phraseHighlightsCoverTheSpacesBetweenWords() {
         let comparison = Comparison(PhraseComparisonTests.verses, unit: .longestPhrases())
-        var phrasesOnly = Options()
+        var phrasesOnly = Options.classicPhrases
         phrasesOnly.markWords = false
         let highlighted = Documents(comparison: comparison, options: phrasesOnly).verse(0)
         let betweenInAndThe = highlighted.firstIndex { $0.text == "In" }.map { highlighted[$0 + 1] }
@@ -360,7 +362,11 @@ struct CountStyleTests {
 
     @Test func savedWithoutStylesMeansPlain() throws {
         let saved = try #require(Options.decodingWithDefaults(from: Data(#"{"pdfSize": 14}"#.utf8)))
-        #expect(saved.styleOnce == .plain && saved.phraseMarking.styleFourTimes == .plain)
+        #expect(saved.styleOnce == .plain && saved.styleThreeTimes == .plain)
+        // With no phrase settings saved, phrases take today's bookended defaults; saved ones without styles are plain.
+        #expect(saved.phraseMarking.styleFourTimes == .bookended)
+        let savedPhrases = try #require(Options.decodingWithDefaults(from: Data(#"{"pdfSize": 14, "phraseMarking": {"countMarkers": false}}"#.utf8)))
+        #expect(savedPhrases.phraseMarking.styleFourTimes == .plain)
     }
 }
 
@@ -482,7 +488,7 @@ struct CombinedMarkingTests {
     static let comparison = Comparison(PhraseComparisonTests.verses, unit: .longestPhrases())
 
     func runs(_ configure: (inout Options) -> Void = { _ in }) -> [Run] {
-        var options = Options()
+        var options = Options.classicPhrases
         options.uniqueBeginning.enabled = false
         options.uniqueEnding.enabled = false
         configure(&options)
@@ -501,7 +507,7 @@ struct CombinedMarkingTests {
         #expect(word("beginning", wordsOnly)?.background == nil && word("beginning", wordsOnly)?.color == .green)
         let phrasesOnly = runs { $0.markWords = false }
         #expect(word("beginning", phrasesOnly)?.color == .black && word("beginning", phrasesOnly)?.background == .phraseTwice)
-        let neither = Documents(comparison: Comparison(PhraseComparisonTests.verses), options: { var o = Options(); o.markWords = false; return o }()).verse(0)
+        let neither = Documents(comparison: Comparison(PhraseComparisonTests.verses), options: { var o = Options.classicPhrases; o.markWords = false; return o }()).verse(0)
         #expect(neither.allSatisfy { $0.color == .black && $0.background == nil })
     }
 
@@ -615,7 +621,7 @@ struct LayeredHighlightTests {
     ]
 
     static func options(opacity: Double) -> Options {
-        var options = Options()
+        var options = Options.classicPhrases
         options.markPhrases = true
         options.colorStyle = .highlight
         options.phraseMarking.colorStyle = .highlight
@@ -723,7 +729,7 @@ struct SplitPriorityTests {
     ]
 
     func beginning(_ change: (inout Options) -> Void) -> Run? {
-        var options = Options()
+        var options = Options.classicPhrases
         options.markPhrases = true
         options.phraseMarking.colorStyle = .text
         options.uniqueBeginning.enabled = false
@@ -820,5 +826,48 @@ struct ReferencePlacementTests {
         options.referencePlacement = .endOfVerse
         let runs = Documents(comparison: Comparison(PhraseComparisonTests.verses, unit: .longestPhrases()), options: options).verse(0)
         #expect(runs.map(\.text).joined().hasSuffix("[In the beginning: Test 1:2; the Word: Test 1:3]"), "\(runs.map(\.text).joined())")
+    }
+}
+
+struct PhraseDefaultTests {
+    @Test func phrasesAreBookendedAndNumberedAtBothEndsWithoutColor() {
+        let options = Options()
+        let phrase = options.phraseMarking
+        #expect(!phrase.colorTwice && !phrase.colorThreeTimes && !phrase.colorFourTimes, "no phrase colors")
+        #expect([phrase.styleTwice, phrase.styleThreeTimes, phrase.styleFourTimes].allSatisfy { $0.bookends == .init(enabled: true, opening: "[", closing: "]") })
+        #expect(phrase.countMarkers && phrase.markerStyle == .numbers && phrase.markersOnBothEnds)
+        let comparison = Comparison(PhraseComparisonTests.verses, unit: .longestPhrases())
+        var plain = options
+        plain.markWords = false
+        plain.phraseMarking.showReferences = false
+        plain.uniqueBeginning.enabled = false
+        plain.uniqueEnding.enabled = false
+        let runs = Documents(comparison: comparison, options: plain).verse(0)
+        #expect(runs.map(\.text).joined() == "2[In the beginning]2 was 2[the Word]2.")
+        #expect(runs.allSatisfy { $0.background == nil })
+        // With colors off, phrase references still show.
+        var referenced = plain
+        referenced.phraseMarking.showReferences = true
+        #expect(Documents(comparison: comparison, options: referenced).verse(0).contains { $0.target != nil })
+    }
+
+    @Test func olderSavedPhraseSettingsKeepTheirLook() throws {
+        // Saved before these defaults: the phrase settings have the old colors and none of the new entries.
+        var old = PhraseMarking.legacy
+        old.markersOnBothEnds = false
+        var options = Options()
+        options.phraseMarking = old
+        let decoded = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(options)))
+        #expect(decoded.phraseMarking == .legacy)
+        // Settings saved before shared phrases existed take today's defaults.
+        let older = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(Options()).withoutKey("phraseMarking")))
+        #expect(older.phraseMarking == PhraseMarking())
+        // Today's settings come back as saved, including switching the new ones off.
+        var current = Options()
+        current.phraseMarking.markersOnBothEnds = false
+        current.phraseMarking.styleTwice.bookends.enabled = false
+        let reloaded = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(current)))
+        #expect(reloaded.phraseMarking == current.phraseMarking)
+        #expect(try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(Options()))).phraseMarking == PhraseMarking())
     }
 }

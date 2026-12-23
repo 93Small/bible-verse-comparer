@@ -186,6 +186,12 @@ struct CountStyle: Equatable, Codable, Sendable {
     }
 
     static let plain = CountStyle()
+    /// A plain style with its bookends on (shared phrases' default).
+    static let bookended: CountStyle = {
+        var style = CountStyle()
+        style.bookends.enabled = true
+        return style
+    }()
 }
 
 
@@ -204,7 +210,8 @@ struct PhraseMarking: Equatable, Codable {
     @SRGBColor var highlightFourTimes = NSColor(srgbRed: 215/255, green: 187/255, blue: 255/255, alpha: 1)
     var opacity = 1.0, separateOpacities = false
     var twiceOpacity = 1.0, threeTimesOpacity = 1.0, fourTimesOpacity = 1.0
-    var colorTwice = true, colorThreeTimes = true, colorFourTimes = true
+    /// Off by default: phrases are shown by their bookends and numbers, leaving color to the words.
+    var colorTwice = false, colorThreeTimes = false, colorFourTimes = false
     /// The phrase counts (2, 3, 4) left unmarked on the Compare tab, apart from the color checkboxes.
     /// Older settings have none.
     private var savedUnmarkedCounts: [Int]?
@@ -216,8 +223,9 @@ struct PhraseMarking: Equatable, Codable {
         savedUnmarkedCounts = unmarked.isEmpty ? nil : unmarked.sorted()
     }
     /// Bold, italics and a thick underline per count. (Word counts underline double, unique parts single.)
-    var styleTwice = CountStyle(), styleThreeTimes = CountStyle(), styleFourTimes = CountStyle()
-    var countMarkers = false
+    /// Bookended by default, so each phrase's start and end show.
+    var styleTwice = CountStyle.bookended, styleThreeTimes = CountStyle.bookended, styleFourTimes = CountStyle.bookended
+    var countMarkers = true
     // Older study files omit this field and use numbers.
     private var savedMarkerPosition: MarkerPosition?
     var markerPosition: MarkerPosition {
@@ -243,11 +251,23 @@ struct PhraseMarking: Equatable, Codable {
         set { savedShowsOverlaps = newValue ? nil : false }
     }
     /// Whether a phrase's occurrence number goes at its start too (before its opening bookend), not only at
-    /// its end, so the two ends of each phrase can be matched up. Older settings have none: off.
-    private var savedMarkersOnBothEnds: Bool?
+    /// its end, so the two ends of each phrase can be matched up. On by default; older settings have none: off.
+    private var savedMarkersOnBothEnds: Bool? = true
     var markersOnBothEnds: Bool {
         get { savedMarkersOnBothEnds ?? false }
         set { savedMarkersOnBothEnds = newValue ? true : nil }
+    }
+
+    /// The defaults before phrases were bookended and numbered at both ends by default: colored, plain,
+    /// unnumbered. Settings saved then take these for anything they leave out, so they look as they did.
+    static var legacy: PhraseMarking {
+        var marking = PhraseMarking()
+        marking.colorTwice = true; marking.colorThreeTimes = true; marking.colorFourTimes = true
+        marking.styleTwice = .plain; marking.styleThreeTimes = .plain; marking.styleFourTimes = .plain
+        marking.countMarkers = false
+        marking.markersOnBothEnds = false
+        marking.referencesOnlyForColored = true
+        return marking
     }
 
     mutating func migrateLegacyMarkers() {
@@ -261,7 +281,8 @@ struct PhraseMarking: Equatable, Codable {
             savedMarkerStyle = nil
         }
     }
-    var showReferences = true, referencesOnlyForColored = true
+    /// With phrase colors off by default, references show for every phrase unless chosen otherwise.
+    var showReferences = true, referencesOnlyForColored = false
 
     func opacity(separate: Double) -> Double { separateOpacities ? separate : opacity }
 }

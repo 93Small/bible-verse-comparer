@@ -1132,7 +1132,7 @@ struct MarkingStyleTests {
         #expect(!model.options.styleTwice.bookends.enabled, "words aren't")
         #expect(model.options.pdfSize == 17, "output settings aren't part of a style")
         #expect(model.currentMarkingStyle?.id == print.id)
-        model.options.countMarkers = false
+        model.options.markerStyle = .letters
         #expect(model.currentMarkingStyle == nil, "a changed marking is custom")
         let nearest = try #require(model.nearestMarkingStyle)
         #expect(nearest.style.id == print.id && nearest.changes == ["occurrence markers"], "and says what changed from which style")

@@ -340,7 +340,7 @@ struct PhraseConcordanceTests {
     }
 
     @Test func phraseConcordanceExportsSayPhrases() {
-        var options = Options()
+        var options = Options.classicPhrases
         options.concordanceOfPhrases = true
         let documents = Documents(comparison: Comparison(Self.verses, unit: .longestPhrases()), options: options)
         let html = String(decoding: documents.concordanceHTML(), as: UTF8.self)
@@ -391,7 +391,7 @@ struct PhraseIndexTests {
             Verse(book: "Genesis", chapter: 1, number: 1, text: "In the beginning God created the heaven and the earth."),
             Verse(book: "John", chapter: 1, number: 1, text: "In the beginning was the Word."),
         ], unit: .longestPhrases())
-        var options = Options()
+        var options = Options.classicPhrases
         options.concordanceOfPhrases = true
         options.markPhrases = true
         let marked = Documents(comparison: comparison, options: options)

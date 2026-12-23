@@ -17,7 +17,7 @@ struct PhraseFlashcardTests {
 
     /// Options with a Shared phrases side using only the given counts.
     static func phraseOptions(front: CardContent = .sharedPhrases, back: CardContent = .verseReference, _ counts: Int...) -> Options {
-        var options = Options()
+        var options = Options.classicPhrases
         options.cardFrontContent = front
         options.cardBackContent = back
         var chosen = CardPhraseCounts(2, 3, 4, 5, 6, 7, 8)
@@ -63,7 +63,7 @@ struct PhraseFlashcardTests {
         #expect(both.card(.sharedPhrases, flashcard: both.flashcards[2]).first?.background == .phraseThreeTimes)
         #expect(both.card(.sharedPhrases, index: 0).map(\.text).joined() == "In the beginning\nthe Word")
 
-        var options = Options()
+        var options = Options.classicPhrases
         options.cardFrontContent = .sharedPhrases
         #expect(options.cardPhraseCounts == CardPhraseCounts(2, 3, 4), "twice to 4 times on by default, 5 to 8 off")
         #expect(Documents(comparison: comparison, options: options).flashcards.count == 3)
@@ -137,7 +137,7 @@ struct PhraseFlashcardTests {
     @Test func verseHeadingsIgnoreTheCardFront() throws {
         let comparison = Comparison(Self.verses, unit: .longestPhrases())
         for front in [CardContent.sharedPhrases, .wholeVerse, .uniqueBeginning, .verseReference] {
-            var options = Options()
+            var options = Options.classicPhrases
             options.cardFrontContent = front
             let documents = Documents(comparison: comparison, options: options)
             let text = documents.full(0).map(\.text).joined()
@@ -186,7 +186,7 @@ struct FlashcardVerseColoringTests {
     func color(_ word: String, _ runs: [Run]) -> RunColor? { runs.first { $0.text == word }?.color }
 
     @Test func cardVersesCanBeColoredByWords() {
-        var options = Options()
+        var options = Options.classicPhrases
         #expect(options.flashcardVerseColoring == .phrases)
         options.cardBackContent = .wholeVerse
         func background(_ word: String, _ runs: [Run]) -> RunColor? { runs.first { $0.text == word }?.background }
@@ -248,7 +248,7 @@ struct PhraseCardsWithoutMarkingTests {
             Verse(book: "A", chapter: 1, number: 3, text: "be with you all and peace"),
             Verse(book: "A", chapter: 1, number: 4, text: "Christ be with you"),
         ]
-        var options = Options()
+        var options = Options.classicPhrases
         options.markPhrases = true
         options.cardFrontContent = .sharedPhrases
         let documents = Documents(comparison: Comparison(verses, unit: .longestPhrases()), options: options)
@@ -269,7 +269,7 @@ struct WordCardTests {
     ]
 
     func cards(_ counts: CardWordCounts, change: (inout Options) -> Void = { _ in }) -> (Documents, [String]) {
-        var options = Options()
+        var options = Options.classicPhrases
         options.cardFrontContent = .words
         options.cardWordCounts = counts
         change(&options)

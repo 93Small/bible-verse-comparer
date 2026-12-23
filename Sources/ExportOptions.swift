@@ -396,8 +396,12 @@ extension Options {
         "shadowFade": "outlineSoftness", "shadowColorMode": "outlineColorMode", "shadowColor": "outlineColor",
     ]
     static func decodingWithDefaults(from data: Data) -> Options? {
-        guard var saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let defaults = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(Options())) as? [String: Any] else { return nil }
+        // Saved shared-phrase settings fill their gaps from the earlier phrase defaults (colored, plain,
+        // unnumbered), not today's, so older settings and studies look as they did.
+        var base = Options()
+        guard var saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if saved["phraseMarking"] != nil { base.phraseMarking = .legacy }
+        guard let defaults = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(base)) as? [String: Any] else { return nil }
         func decode(_ values: [String: Any]) -> Options? {
             guard let data = try? JSONSerialization.data(withJSONObject: values),
                   var options = try? JSONDecoder().decode(Options.self, from: data) else { return nil }
