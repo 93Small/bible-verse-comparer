@@ -430,7 +430,7 @@ struct DocumentTests {
         #expect(both.card(.words, index: 0).map(\.text).joined() == "[Love]WB [is]WB kind1A")
         #expect(both.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]P2")
         // In the verse, a phrase's number goes just outside its closing bookend, not inside it.
-        #expect(both.verse(0).map(\.text).joined() == "[[Love]WB [is]W]P2 kind1A.")
+        #expect(both.verse(0).map(\.text).joined() == "[[Love]WB [is]WB]P2 kind1A.")
 
         options.styleTwice = CountStyle()
         options.styleOnce = CountStyle()

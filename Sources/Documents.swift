@@ -849,14 +849,6 @@ struct Documents {
         // nested. The colors (and references) still follow each word's longest phrase.
         let overlapping: [(words: Range<Int>, mark: PhraseMark)]? = phraseMarks != nil && phrase.showsOverlaps && comparison.allPhrases.indices.contains(index)
             ? comparison.allPhrases[index].filter { phrase.marksCount($0.mark.count) } : nil
-        /// Whether a phrase of `count` ending at word `j` shows its occurrence number: unless that word has
-        /// its own number and the priority puts the word's above the phrase's (as for the longest phrase).
-        func phraseNumberShows(_ count: Int, endingAt j: Int) -> Bool {
-            guard phrase.usesAutomaticMarkers else { return false }
-            let w = comparison.counts[row.words[j].key, default: 0]
-            guard options.markWords && options.marksWordCount(w) && options.usesAutomaticMarkers else { return true }
-            return choose(false, true, PriorityItem.word(w), PriorityItem.phrase(count)) ?? true
-        }
         for (i, word) in row.words.enumerated() {
             if let marks = phraseMarks, i > 0, marks[i - 1] != marks[i] { phraseStart = i }
             var gap = text.substring(with: NSRange(location: previous, length: word.range.location - previous))
@@ -883,7 +875,7 @@ struct Documents {
             // its number goes first, if its closing one shows.
             if let overlapping {
                 for p in overlapping where p.words.lowerBound == i {
-                    if phrase.markersOnBothEnds && phraseNumberShows(p.mark.count, endingAt: p.words.upperBound - 1) {
+                    if phrase.markersOnBothEnds && phrase.usesAutomaticMarkers {
                         result.append(phraseMarker(p.mark.count))
                     }
                     phraseStyle(p.mark.count).savedMarkers?.appendOpening(to: &result)
@@ -894,7 +886,7 @@ struct Documents {
                 let run = i..<end + 1
                 phraseWhole = !whole.contains { $0.mark == mark && $0.words != run && $0.words.contains(run.lowerBound) && $0.words.contains(end) }
                 if phraseWhole {
-                    if phrase.markersOnBothEnds && phraseNumberShows(mark.count, endingAt: end) {
+                    if phrase.markersOnBothEnds && phrase.usesAutomaticMarkers {
                         result.append(phraseMarker(mark.count))
                     }
                     phraseStyle(mark.count).savedMarkers?.appendOpening(to: &result)
@@ -914,20 +906,23 @@ struct Documents {
             continuingPhrase = phraseCounted && !endsRun ? mark?.count : nil
 
             // Count markers repeat the colors' meaning as numbers, for color-blind readers and black-and-white
-            // printing; where a word and its phrase would both add one, the priority picks.
+            // printing. A word's follows the word (and its bookends); a phrase's follows the phrase's closing
+            // bookend, further down, so it sits just outside it. Where a word and a phrase ending on it both
+            // have one, both show; with nothing between them, the priority sets their order.
             let wordMarker = wordCounted && options.usesAutomaticMarkers ? self.wordMarker(wordCount) : nil
-            let phraseMarker = overlapping == nil && phraseCounted && endsRun && phraseWhole && phrase.usesAutomaticMarkers ? mark.map { self.phraseMarker($0.count) } : nil
             // The phrases closing after this word, innermost (latest started) first.
             let closing = overlapping?.filter { $0.words.upperBound == i + 1 }.sorted { $0.words.lowerBound > $1.words.lowerBound } ?? []
             let wordItem = PriorityItem.word(wordCount), phraseItem = mark.flatMap { PriorityItem.phrase($0.count) }
-            // A word's marker follows the word (and its bookends); a phrase's follows the phrase's closing
-            // bookend, further down, so it sits just outside the bookends rather than inside them.
-            var shown = choose(wordMarker.map { (run: $0, phrase: false) }, phraseMarker.map { (run: $0, phrase: true) }, wordItem, phraseItem)
-            // With overlapping phrases, a phrase ending here that outranks the word takes the number's spot.
-            if overlapping != nil, wordMarker != nil, closing.contains(where: { phraseNumberShows($0.mark.count, endingAt: i) }) {
-                shown = nil
+            let endingCounts: [Int] = overlapping != nil ? closing.map(\.mark.count)
+                : (phraseCounted && endsRun && phraseWhole ? mark.map { [$0.count] } ?? [] : [])
+            /// Whether a phrase ending here puts its number before the word's: when it outranks the word and
+            /// has no closing bookend or custom mark to stand behind, so the two numbers sit together.
+            func numberFirst(_ count: Int) -> Bool {
+                phrase.usesAutomaticMarkers && wordMarker != nil && !(phraseStyle(count).savedMarkers?.isActive ?? false)
+                    && (choose(false, true, wordItem, PriorityItem.phrase(count)) ?? true)
             }
-            if let shown, !shown.phrase { result.append(shown.run) }
+            for count in endingCounts where numberFirst(count) { result.append(phraseMarker(count)) }
+            if let wordMarker { result.append(wordMarker) }
 
             // Adjacent single-word matches each get a marker. A listed phrase gets just one, after its last
             // word, followed by its occurrence number (and, further down, its references).
@@ -943,15 +938,10 @@ struct Documents {
                 }
             }
 
-            if overlapping != nil {
-                for p in closing {
-                    phraseStyle(p.mark.count).savedMarkers?.appendEnding(to: &result)
-                    if phraseNumberShows(p.mark.count, endingAt: i) { result.append(self.phraseMarker(p.mark.count)) }
-                }
-            } else if phraseCounted, endsRun, phraseWhole, let mark {
-                phraseStyle(mark.count).savedMarkers?.appendEnding(to: &result)
+            for count in endingCounts {
+                phraseStyle(count).savedMarkers?.appendEnding(to: &result)
+                if phrase.usesAutomaticMarkers && !numberFirst(count) { result.append(phraseMarker(count)) }
             }
-            if let shown, shown.phrase { result.append(shown.run) }
 
             // Counts that would be colored only lack a color here when it's switched off.
             let wordReferences = wordCounted && options.showWordReferences && (2...3).contains(wordCount)

@@ -83,7 +83,7 @@ Below the rows:
 
 - **Occurrence markers** add the count after each marked word or phrase as a number (¹ ² ³) or letter (A B C D), raised or lowered, so it can be read without color. HTML, RTF and PDF verses also get a one-line key.
 - **Use colors** (top of the tab) turns every color off at once for black-and-white output; bold, italics, underlines, markers and references stay, and your colors come back when it's on again.
-- **Marking priority** (advanced, at the bottom) ranks every kind of marking. Where two land on the same word, the higher one's text color, underline, count marker and references show; backgrounds blend with the higher on top; bold and italics combine. **Rank each count separately** gives each count its own row.
+- **Marking priority** (advanced, at the bottom) ranks every kind of marking. Where two land on the same word, the higher one's text color, underline and references show; both count markers show, the higher one first; backgrounds blend with the higher on top; bold and italics combine. **Rank each count separately** gives each count its own row.
 - **Presets.** The **Preset** menu switches the whole marking at once:
   - **Standard**, the default.
   - **Easy reading**, with no references or dividers.

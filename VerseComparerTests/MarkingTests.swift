@@ -530,10 +530,17 @@ struct CombinedMarkingTests {
         // "beginning" ends "In the beginning" (shared with verse 2) and is used twice (also verse 2):
         // both would list [Test 1:2] there, so one list shows.
         let both = runs { $0.countMarkers = true; $0.phraseMarking.countMarkers = true }
+        func markers(_ runs: [Run]) -> [String] {
+            let index = runs.firstIndex { $0.text == "beginning" } ?? 0
+            return runs[(index + 1)...].prefix { $0.text != " " && !($0.text.first?.isLetter ?? false) }.filter(\.superscripted).map(\.text)
+        }
         let index = both.firstIndex { $0.text == "beginning" } ?? 0
         let after = both[(index + 1)...].prefix { $0.text != " " && !($0.text.first?.isLetter ?? false) }
-        #expect(after.filter(\.superscripted).count == 1, "one marker at the spot")
+        #expect(markers(both).count == 2, "both markers show at the spot")
         #expect(after.filter { $0.text == "[" }.count == 1, "one list of references at the spot")
+        // The higher-priority kind's marker comes first; swapping the priority swaps them.
+        let wordsFirst = runs { $0.countMarkers = true; $0.phraseMarking.countMarkers = true; $0.priorityOrder = [.words, .phrases] }
+        #expect(markers(wordsFirst) == markers(both).reversed(), "the higher priority marker comes first")
         // Each kind's references can be switched off on its own.
         let noPhraseReferences = runs { $0.markWords = false; $0.phraseMarking.showReferences = false }
         #expect(noPhraseReferences.allSatisfy { $0.target == nil })
