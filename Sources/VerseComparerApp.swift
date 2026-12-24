@@ -61,6 +61,9 @@ private struct AppMenuCommands: Commands {
             Button("Save Verse List As…") { model?.saveListAs() }
                 .disabled(model == nil)
             Divider()
+            Button("Show Last Export in Finder", systemImage: "folder") { model?.revealLastExport() }
+                .disabled(model?.lastExportURL == nil)
+            Divider()
             Button("Choose Bible Folder…", systemImage: "books.vertical") { model?.chooseBible() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model == nil || model?.busy == true)

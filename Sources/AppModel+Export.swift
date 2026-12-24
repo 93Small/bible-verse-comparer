@@ -40,6 +40,7 @@ extension AppModel {
         if !chosen.isEmpty, chosen != filename { filename = chosen }
         busy = true
         error = ""
+        dismissExportNotice()
         status = "Creating \(selected.rawValue)…"
         exportTask = Task {
             defer { exportTask = nil }
@@ -84,7 +85,7 @@ extension AppModel {
             switch result {
             case .success(let (overflow, images)):
                 warnings = overflow
-                status = images > 0 ? "Saved \(images == 1 ? "1 \(selected.rawValue) image" : "\(images) \(selected.rawValue) images") in “\(url.lastPathComponent)”" : "Saved \(url.lastPathComponent)"
+                exportCompleted(at: url, format: selected, images: images)
             case .failure(let error):
                 self.error = error.localizedDescription
                 status = "Export failed. Adjust settings and retry."

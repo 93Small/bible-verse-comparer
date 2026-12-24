@@ -844,6 +844,27 @@ struct RenamedLabelTests {
 /// The window's subtitle carries the usual summary, so the status bar only shows for anything else.
 @MainActor
 struct WindowStatusTests {
+    @Test func exportNoticeTracksSuccessfulFilesAndFolders() throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults, bibleFolder: nil)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let file = folder.appendingPathComponent("Study.pdf")
+        #expect(model.lastExportURL == nil && model.exportNotice == nil)
+        model.exportCompleted(at: file, format: .pdf, images: 0)
+        #expect(model.lastExportURL == file)
+        #expect(model.exportNotice?.contains("Study.pdf") == true)
+        model.dismissExportNotice()
+        #expect(model.exportNotice == nil && model.lastExportURL == file)
+        model.exportCompleted(at: folder, format: .svg, images: 3)
+        #expect(model.lastExportURL == folder)
+        #expect(model.exportNotice?.contains("3 SVG images") == true)
+        model.revealLastExport()
+        #expect(model.lastExportURL == nil && model.exportNotice == nil)
+        #expect(model.error.contains(folder.lastPathComponent))
+    }
+
     @Test func referencesAreCounted() {
         #expect(AppModel.referenceCount("Ps 23\nJn 3:16") == 2)
         #expect(AppModel.referenceCount("Ps 23; Jn 3:16\n\nRom 5:8\n1 Cor 13\nGen 1:1") == 5)

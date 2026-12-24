@@ -83,6 +83,7 @@ struct HelpView: View {
         ]),
         Topic(title: "Printing and exporting", symbol: "printer", paragraphs: [
             "File → Print… (⌘P) prints what's shown, laid out as its PDF. In the print dialog, the PDF menu also saves it as a PDF or opens it in Preview.",
+            "After an export finishes, click Show in Finder to select the file or image folder. You can also choose File → Show Last Export in Finder until you close the window.",
             "Export (⌘E) saves the preview as HTML, PDF, RTF, an Anki deck, CSV, PNG or SVG, depending on what's shown. Choose the format from the menu in the toolbar, or click a Start from button at the top of the Output settings. PNG and SVG save each page or card side as an image with a transparent background, in a folder (Page design → Background → Image adds a background image instead), for GIMP, Photoshop, Canva and other image tools. SVG draws the letters as shapes, so they stay sharp at any size.",
             "Turn on “Title page with a key” in the Output settings to start with a page of its own: your title, the verses covered, and a key to what every color, underline and reference means. Flash cards get a title card instead, with the key on its back.",
         ]),

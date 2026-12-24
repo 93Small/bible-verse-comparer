@@ -73,7 +73,10 @@ struct PreviewColumn: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // The usual summary is in the window's subtitle; the bar shows work in progress, errors and notices.
-            if model.showsStatusBar { StatusBar(model: model) }
+            VStack(spacing: 0) {
+                if let notice = model.exportNotice { ExportNotice(model: model, message: notice) }
+                if model.showsStatusBar { StatusBar(model: model) }
+            }
         }
     }
 }
@@ -381,6 +384,36 @@ struct FlowLayout: Layout {
             rows[rows.count - 1] = row
         }
         return rows.filter { !$0.items.isEmpty }
+    }
+}
+
+/// Remains available until dismissed, including when a comparison refreshes the status bar.
+private struct ExportNotice: View {
+    let model: AppModel
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .accessibilityHidden(true)
+            Text(message)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .help(message)
+            Spacer(minLength: 0)
+            Button("Show in Finder", action: model.revealLastExport)
+                .fixedSize()
+            Button("Dismiss export notification", systemImage: "xmark.circle.fill", action: model.dismissExportNotice)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Dismiss export notification")
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
