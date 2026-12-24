@@ -141,6 +141,15 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         }
     }
 
+    /// What the tab holds, shown when the pointer rests on it.
+    var summary: LocalizedStringResource {
+        switch self {
+        case .compare: "What's marked: word frequency, shared phrases, unique verse sections, word lists and cross-references (⌘1)"
+        case .style: "How it looks: presets, colors, Same word, bold, italics, underlines, markers and priority (⌘2)"
+        case .output: "What's made: format, labels, flash cards, word index and page design (⌘3)"
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .compare: "text.magnifyingglass"
@@ -215,7 +224,8 @@ struct SettingsTabPicker: View {
                         .stroke(selection == tab ? Color.accentColor.opacity(0.28) : Color.clear, lineWidth: 1)
                 }
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
-                .help(Text(tab.displayName))
+                .help(Text(tab.summary))
+                .accessibilityHint(Text(tab.summary))
             }
         }
         .padding(2)
