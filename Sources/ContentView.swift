@@ -187,6 +187,8 @@ private struct ToolbarTitleRemoved: ViewModifier {
 /// Switches a label style at run time (label styles are generic, so they need a common type).
 struct AnyLabelStyle: LabelStyle {
     private let make: (Configuration) -> AnyView
-    init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    // The style is applied to the label rather than its makeBody called directly: called directly, a
+    // built-in style reads its environment (such as the icon size) outside a view and gets the defaults.
+    init<S: LabelStyle>(_ style: S) { make = { AnyView(Label($0).labelStyle(style)) } }
     func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }
