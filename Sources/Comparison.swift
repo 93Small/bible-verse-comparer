@@ -376,31 +376,33 @@ struct Comparison: Sendable {
             // The run each word got first (its preferred phrase), so those runs can be listed whole.
             var preferred = [Int?](repeating: nil, count: row.count)
             let sorted = runs[verse].sorted(by: { $0.length != $1.length ? $0.length > $1.length : $0.start < $1.start })
+            let marks = sorted.map { PhraseMark(occurrences: $0.verses, from: verse) }
             for (number, run) in sorted.enumerated() {
-                let mark = PhraseMark(occurrences: run.verses, from: verse)
+                let mark = marks[number]
                 for position in run.start..<run.start + run.length where !candidates[position].contains(mark) {
                     if candidates[position].isEmpty { preferred[position] = number }
                     candidates[position].append(mark)
                 }
             }
-            let numbers: Set<Int> = Set(preferred.compactMap { $0 })
-            var used: [RepeatedRun] = numbers.map { sorted[$0] }
-            used.sort { $0.start != $1.start ? $0.start < $1.start : $0.length > $1.length }
-            let whole: [(words: Range<Int>, mark: PhraseMark)] = used.map { run in
-                (words: run.start..<run.start + run.length, mark: PhraseMark(occurrences: run.verses, from: verse))
+            let inStartOrder: (Int, Int) -> Bool = { a, b in
+                sorted[a].start != sorted[b].start ? sorted[a].start < sorted[b].start : sorted[a].length > sorted[b].length
+            }
+            let whole: [(words: Range<Int>, mark: PhraseMark)] = Set(preferred.compactMap { $0 }).sorted(by: inStartOrder).map { number in
+                (words: sorted[number].start..<sorted[number].start + sorted[number].length, mark: marks[number])
             }
             allCandidates.append(candidates)
             allWhole.append(whole)
             // The runs found include every shorter piece of each phrase; a phrase is a run no longer run in
-            // the same verses contains.
-            let byVerses = Dictionary(grouping: runs[verse], by: \.verses)
-            let maximal = runs[verse].filter { run in
-                !(byVerses[run.verses] ?? []).contains { other in
-                    other.length > run.length && other.start <= run.start && other.start + other.length >= run.start + run.length
-                }
+            // the same verses contains. In start order (longest first at each start), a run is contained in
+            // one of the same verses exactly when an earlier one reached as far: one pass, not every pair.
+            var maximal = [(words: Range<Int>, mark: PhraseMark)](), furthest = [[Int]: Int]()
+            for number in sorted.indices.sorted(by: inStartOrder) {
+                let run = sorted[number], end = run.start + run.length
+                if let reach = furthest[run.verses], reach >= end { continue }
+                furthest[run.verses] = end
+                maximal.append((words: run.start..<end, mark: marks[number]))
             }
-            .sorted { $0.start != $1.start ? $0.start < $1.start : $0.length > $1.length }
-            allMaximal.append(maximal.map { (words: $0.start..<$0.start + $0.length, mark: PhraseMark(occurrences: $0.verses, from: verse)) })
+            allMaximal.append(maximal)
         }
         return (allCandidates, allWhole, allMaximal)
     }
