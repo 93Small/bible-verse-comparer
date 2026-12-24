@@ -4,7 +4,7 @@ A Mac app that compares Bible verses (the King James Version, American Standard 
 
 ## Download
 
-1. Download **Bible-Verse-Comparer-1.2.zip** from the [latest release](https://github.com/93Small/bible-verse-comparer/releases/latest) and double-click it to unzip.
+1. Download **Bible-Verse-Comparer-1.3.zip** from the [latest release](https://github.com/93Small/bible-verse-comparer/releases/latest) and double-click it to unzip.
 2. Drag **Bible Verse Comparer** into your **Applications** folder.
 3. Open it. The first time, macOS says it can't verify the app, because it isn't signed with a paid Apple developer certificate. Click **Done** (not Move to Trash), then open **System Settings → Privacy & Security**, scroll down to the message about Bible Verse Comparer and click **Open Anyway**, then confirm. You only do this once; after that it opens normally.
 
@@ -142,14 +142,12 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 - The KJV, ASV (1901), YLT (1898) and BSB are built in; choose with **Verses → Translation** or the Bible menu under the verse list.
 - **File → Choose Bible Folder…** (⇧⌘O) loads a folder of book JSON files instead; choosing a translation goes back to the built-in Bibles.
 
-## Since 1.2
-
-Not yet in a release; build from source to try them.
+## New in 1.3
 
 - **Settings in three tabs**: **Compare** (what's marked), **Style** (how it looks, with the **Preset** menu, formerly Style) and **Output** (format, flash cards, word index and page). **Start from** at the top of the Output tab replaces Quick setup.
 - **Word lists mark like counts**: each list has **B I U**, **Markers []**, occurrence numbers (**¹²³**), cross-references (**[ref]**) and **Color: Text / Background**, can be on with its color off, and can **Match Word Forms**.
 - **Word lists in the word index and flash cards**: **Index entries: Word lists** lists the lists' words found in the verses, and a **Word lists** card side makes a card per word. **Style Only** (a list's ⋯ menu) keeps a list out of both.
-- **Shared phrases** are marked with square brackets and their occurrence number at both ends by default, without color; tick a count's color checkbox for the highlights. Settings and studies saved earlier keep their look.
+- **Shared phrases** are marked with square brackets and their occurrence number at both ends by default, without color; tick a count's color checkbox for the highlights. Settings and studies saved with an earlier version keep their old look (colored, no brackets); choose **Preset → Standard** on the Style tab, or **Reset All Settings**, to switch to the new one.
 - **Overlapping phrases**: a word in several shared phrases gets every phrase's bookends and number (**Show overlapping phrases**, on by default). Only whole phrases are bookended.
 - **Bookends** default to [ and ]. Where a word's and its phrase's count markers meet, both show, the higher priority first.
 - The flash-card settings come first on the Output tab when making cards, with a bar above the card preview that opens them.
@@ -167,7 +165,7 @@ Not yet in a release; build from source to try them.
 - **PNG and SVG images**: verses, flash cards and word indexes can be saved as a folder of 300 ppi PNG images or SVG drawings, transparent by default, with an optional background image (Page design → Background).
 - **Quick setup** (top of the Output tab): one click for Memorize, Memorize ¹²³, Anki deck or a black-and-white Print sheet.
 - **Study files** (File → Save Study, ⌘S): the verse list, notes and all settings in one `.vstudy` file. **Help → Take a Tour** walks through the window.
-- **Bookends** (Marking → Markers): ( and ) or your own marks around each counted word or shared phrase, with the count just outside. (Since 1.2 the default is [ and ].)
+- **Bookends** (Marking → Markers): ( and ) or your own marks around each counted word or shared phrase, with the count just outside. (Since 1.3 the default is [ and ].)
 - Smaller things: **Load Font…** uses a font file that isn't installed (PDF, PNG and SVG); word lists can color the text instead of highlighting it, and shared phrases have their own colors; an **Animals** word list; Anki decks preview as a grid of cards; previews keep your place when a setting changes; search, Related Verses and the word index are several times faster.
 
 ## New in 1.1
