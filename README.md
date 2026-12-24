@@ -211,7 +211,6 @@ The tests check all 66 books / 31,102 verses; reference ranges, duplicate remova
 
 To time the heavy work (loading, search, comparing, indexes, Related Verses and exports) in an optimized build, with the memory each loaded part keeps, run `Tools/benchmark.sh`. The tests and Xcode's debug builds run 10–30 times slower, so time changes there rather than in the tests.
 
-
 ## Native implementation
 
 - `Comparison.swift`, `ComparisonEngine.swift`, `WordForms.swift`, `Strongs.swift`: reference parsing, word counts, shared phrases and the unique opening and closing words.
@@ -221,14 +220,6 @@ To time the heavy work (loading, search, comparing, indexes, Related Verses and 
 - `AppModel.swift` and its extensions: app state (`@Observable`), async comparing, rendering and exporting, with stale work cancelled.
 - `ContentView.swift`, `SettingsInspector.swift`, `OutputSettingsTab.swift`, `MarkingSettingsTab.swift`, `SettingsViews.swift`, `PreviewViews.swift`, `Previews.swift`: the SwiftUI interface and the PDF and rich-text previews.
 - `VerseComparerTests/`: Swift Testing regression suite.
-
-Speed on long lists: each verse's marking is worked out once and reused while only output settings change (format, text size, font, page, background), so switching formats or resizing text redraws in a fraction of the time; neighboring pieces of text that look alike are written as one, which keeps HTML and RTF small; a phrase comparison keeps the repeated runs it found, so moving the **Shortest phrase** slider only filters them, and the last few comparisons are kept, so turning Shared phrases off and back on (or returning to an earlier slider value) is instant; a list of more than 120 verses shows its first 40 at once, with a note, while the rest of the preview renders. Word lists are saved apart from the other settings (they're nearly all of the saved size), so a settings change doesn't rewrite them. The tests delete the settings files they create, and clear any left from earlier runs.
-
-Compared with the browser edition, the interface is a native split view rather than an identical pixel-for-pixel copy. Flashcards are generated as PDF pages directly rather than through a browser print window. The verse list, export format, filename, all settings, which panels are shown, and which settings groups are expanded are remembered between launches. The original browser build remains available separately.
-
-## App icon
-
-The approved burgundy open-book icon with gold on the left and purple on the right, simple page blocks, and a transparent background is the AppIcon set in Resources/Assets.xcassets, which Xcode and build.command (when Xcode is installed) compile into the app and Info.plist names as its icon. Rebuild once to add it to the application, then replace the older app in Applications. Artwork/Book-Venn-Icon.png contains the original generated artwork. If the Dock keeps an older icon, quit the app, remove its old Dock shortcut, and drag the rebuilt app into the Dock.
 
 ## Privacy
 
