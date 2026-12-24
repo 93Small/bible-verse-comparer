@@ -466,6 +466,22 @@ struct WordListsSection: View {
                 Text("Lists that are on are also in the word index and Word lists flash cards, unless set to Style Only in their ⋯ menu. Colors, B I U and numbers for each list are on the Style tab.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                Text("Where the context changes what a word means, click it in the preview to unmark it in that verse, or to mark it as a list’s word there only.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            let byHand = model.listMarksByHand
+            if !byHand.isEmpty {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Marked by hand: \(byHand.joined(separator: "; "))")
+                        .font(.caption)
+                        .lineLimit(3)
+                        .help(byHand.joined(separator: "\n"))
+                    Spacer(minLength: 4)
+                    Button("Clear") { model.clearListMarksByHand() }
+                        .controlSize(.small)
+                        .help("Drop every word marked or unmarked by hand, verse by verse, so the lists mark just their own words")
+                }
             }
         }
     }

@@ -388,6 +388,7 @@ enum SettingsIndex {
         ])
         + entries(.wordLists, [
             ("Style Only (leave a list out of the word index and flash cards)", "style only word index concordance flash cards cards lists used in exclude leave out combine several multiple"),
+            ("Marked by hand (word lists, verse by verse)", "unmark mark this verse here context meaning exclude include manual by hand list word clear"),
         ])
 
     /// The settings matching every word typed, in any order; those whose own name matches first.

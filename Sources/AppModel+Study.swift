@@ -258,3 +258,91 @@ extension AppModel {
             && (!setup.useVerseCards || (options.cardFrontContent == .verseReference && options.cardBackContent == .verseText))
     }
 }
+
+/// A word clicked in a verse, as the word lists see it there: marked by a list's entries, marked as a
+/// list's by hand, left unmarked by hand (where the context gives it another meaning), or not marked.
+struct ListWordInVerse: Equatable {
+    enum State: Equatable {
+        /// Marked by the named list, which holds it.
+        case listed(String)
+        /// Marked as the named list's by hand, in this verse only.
+        case added(String)
+        /// Left unmarked by the word lists in this verse.
+        case excluded
+        /// Not marked by any list here.
+        case unmarked
+    }
+    /// The word's lowercased spelling, and the verse's reference: what the hand marks are kept by.
+    let form: String, reference: String
+    let state: State
+}
+
+extension AppModel {
+    // MARK: Word lists, verse by verse
+
+    /// The clicked word as the word lists see it in the verse it was clicked in. Nil for a word clicked
+    /// outside a verse, or with no word list on that marks words.
+    func listWord(in study: WordStudy) -> ListWordInVerse? {
+        guard let index = study.clickedIn, let comparison, comparison.verses.indices.contains(index),
+              let form = Comparison.keys(in: study.word).first, !markableLists.isEmpty else { return nil }
+        let row = comparison.verses[index]
+        let reference = row.verse.reference
+        func word(_ state: ListWordInVerse.State) -> ListWordInVerse { ListWordInVerse(form: form, reference: reference, state: state) }
+        if options.excludesFromLists(form, in: reference) { return word(.excluded) }
+        let marks = Documents(comparison: comparison, options: options).listMarks(row)
+        guard let list = zip(row.words, marks.lists).lazy.compactMap({ $0.form == form ? $1 : nil }).first,
+              options.wordLists.indices.contains(list) else { return word(.unmarked) }
+        let name = options.wordLists[list].name
+        return word(options.addedList(form, in: reference) == options.wordLists[list].id ? .added(name) : .listed(name))
+    }
+
+    /// The word lists that are on and mark their words: those a word can be marked as by hand.
+    var markableLists: [WordList] {
+        options.wordLists.filter { $0.enabled && $0.marksWords(useColors: options.useColors) }
+    }
+
+    /// Leaves the word unmarked by the word lists in its verse (`excluded`), or marks it there again, as
+    /// one undoable step. The word index and Word lists flash cards leave it out there too.
+    func setExcludedFromLists(_ word: ListWordInVerse, _ excluded: Bool) {
+        change(excluded ? "Unmark List Word Here" : "Mark List Word Here") {
+            $0.setExcludedFromLists(word.form, in: word.reference, excluded)
+        }
+    }
+
+    /// Marks the word as the list `list`'s (by id) in its verse only, or with nil drops that mark, as one
+    /// undoable step. The word index and Word lists flash cards count it there too.
+    func setAddedToList(_ word: ListWordInVerse, _ list: UUID?) {
+        change(list == nil ? "Unmark List Word Here" : "Mark as List Word Here") {
+            $0.setAddedToList(word.form, in: word.reference, list)
+        }
+    }
+
+    /// Drops every word marked or unmarked by hand in particular verses, as one undoable step.
+    func clearListMarksByHand() {
+        change("Clear Words Marked by Hand") {
+            $0.listExclusions = [:]
+            $0.listAdditions = [:]
+        }
+    }
+
+    /// The words marked or unmarked by hand, for the Word lists settings: "bear (2 Kings 2:24): Animals".
+    var listMarksByHand: [String] {
+        let names = Dictionary(options.wordLists.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let references = Set(options.listExclusions.keys).union(options.listAdditions.keys)
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return references.flatMap { reference in
+            (options.listAdditions[reference] ?? [:]).sorted { $0.key < $1.key }
+                .map { "\($0.key) (\(reference)): \(names[$0.value] ?? "a removed list")" }
+                + (options.listExclusions[reference] ?? []).map { "\($0) (\(reference)): unmarked" }
+        }
+    }
+
+    /// Changes the settings with `body` as one undoable step named `action`; nothing when it changes nothing.
+    private func change(_ action: String, _ body: (inout Options) -> Void) {
+        var changed = options
+        body(&changed)
+        guard changed != options else { return }
+        options = changed
+        undoManager?.setActionName(action)
+    }
+}

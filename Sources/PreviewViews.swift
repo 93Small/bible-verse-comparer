@@ -592,6 +592,29 @@ struct StudyBar: View {
                     .disabled(!model.canFind)
                     .help("Step through occurrences in the preview (⌘G for the next)")
                 Button("Search Bible") { model.searchBible(for: study.word) }
+                // Word lists, verse by verse: where the context changes what a word means, unmark a list's
+                // word here, or mark a word as a list's here only.
+                if let listed = model.listWord(in: study) {
+                    switch listed.state {
+                    case .listed(let list):
+                        Button("Unmark in This Verse") { model.setExcludedFromLists(listed, true) }
+                            .help("“\(study.word)” here isn’t what the \(list) list means: leave it unmarked by the word lists in \(listed.reference) (and out of the word index and Word lists cards there)")
+                    case .added(let list):
+                        Button("Unmark in This Verse") { model.setAddedToList(listed, nil) }
+                            .help("“\(study.word)” is marked as the \(list) list’s in \(listed.reference) by hand. Drop that mark.")
+                    case .excluded:
+                        Button("Mark in This Verse") { model.setExcludedFromLists(listed, false) }
+                            .help("“\(study.word)” is left unmarked by the word lists in \(listed.reference). Mark it there again.")
+                    case .unmarked:
+                        Menu("Mark as List Word Here") {
+                            ForEach(model.markableLists) { list in
+                                Button(list.name) { model.setAddedToList(listed, list.id) }
+                            }
+                        }
+                        .fixedSize()
+                        .help("Mark “\(study.word)” as a word list’s in \(listed.reference) only, where the context makes it one (and count it there in the word index and Word lists cards)")
+                    }
+                }
             }
             Button { model.studiedWord = nil } label: { Label("Close", systemImage: "xmark.circle.fill") }
                 .labelStyle(.iconOnly)

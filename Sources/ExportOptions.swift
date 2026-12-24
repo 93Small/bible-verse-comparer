@@ -223,6 +223,41 @@ struct Options: Equatable, Codable {
     /// translation. Shown under the verse in exports and on the backs of its flash cards. Like word lists,
     /// they're the user's content and survive Reset All Settings.
     var verseNotes = [String: String]()
+    /// Words the word lists leave unmarked in particular verses, where the context gives them another
+    /// meaning (a list of animals and "bear" in "bear fruit"): by verse reference, the words' lowercased
+    /// spellings, sorted. Like the notes, they follow the verse into any list and translation and survive
+    /// Reset All Settings.
+    var listExclusions = [String: [String]]()
+    /// Whether the word lists leave the word spelled `form` (lowercased) unmarked in the verse `reference`.
+    func excludesFromLists(_ form: String, in reference: String) -> Bool {
+        listExclusions[reference]?.contains(form) ?? false
+    }
+    /// Leaves the word spelled `form` unmarked by the word lists in the verse `reference` (dropping any
+    /// list it was marked as by hand there), or (`excluded` false) marked again.
+    mutating func setExcludedFromLists(_ form: String, in reference: String, _ excluded: Bool) {
+        var forms = Set(listExclusions[reference] ?? [])
+        if excluded { forms.insert(form); setAddedToList(form, in: reference, nil) } else { forms.remove(form) }
+        listExclusions[reference] = forms.isEmpty ? nil : forms.sorted()
+    }
+    /// Words marked by hand as a word list's in particular verses, where the context makes them the list's
+    /// word though the list doesn't hold them everywhere ("bear" as an animal in 2 Kings 2:24): by verse
+    /// reference, each lowercased spelling's list (by id). Kept like `listExclusions`.
+    var listAdditions = [String: [String: UUID]]()
+    /// The list (by id) the word spelled `form` is marked as by hand in the verse `reference`.
+    func addedList(_ form: String, in reference: String) -> UUID? {
+        listAdditions[reference]?[form]
+    }
+    /// Marks the word spelled `form` as the list `list`'s in the verse `reference` (no longer left
+    /// unmarked there), or with nil drops the mark.
+    mutating func setAddedToList(_ form: String, in reference: String, _ list: UUID?) {
+        var forms = listAdditions[reference] ?? [:]
+        forms[form] = list
+        listAdditions[reference] = forms.isEmpty ? nil : forms
+        if list != nil, var excluded = listExclusions[reference], let at = excluded.firstIndex(of: form) {
+            excluded.remove(at: at)
+            listExclusions[reference] = excluded.isEmpty ? nil : excluded
+        }
+    }
     /// Whether exports show the verse notes.
     var includeNotes = true
     /// Leave out the cross-references of words whose count color is switched off (one color, or all).

@@ -114,17 +114,25 @@ struct Concordance: Sendable {
     /// counts them (Same word): by spelling, by word forms ("love" finds "loved"), or by Strong's number
     /// (a listed spelling finds every word with the numbers it has in the verses). A listed phrase
     /// matches its words in a row.
-    /// In a list matching word forms, a listed word also finds its other forms.
-    init(_ comparison: Comparison, lists: [WordList]) {
-        let matcher = ListMatcher(comparison)
+    /// In a list matching word forms, a listed word also finds its other forms. Words in `exclusions` (by
+    /// verse reference) aren't found in those verses; words in `adding` are found as their list's there.
+    init(_ comparison: Comparison, lists: [WordList], excluding exclusions: [String: [String]] = [:], adding: [String: [String: UUID]] = [:]) {
+        let matcher = ListMatcher(comparison, excluding: exclusions, adding: adding)
         var seen = Set<String>()
-        let found = lists.flatMap { list in
-            list.entries.compactMap { text -> Entry? in
+        var found = lists.flatMap { list in
+            list.entries.compactMap { text -> (key: String, entry: Entry)? in
                 guard let match = matcher.match(text, forms: list.matchesForms), seen.insert(match.key).inserted else { return nil }
-                return Entry(word: match.display, count: match.verses.reduce(0) { $0 + $1.times }, verses: match.verses)
+                return (match.key, Entry(word: match.display, count: match.verses.reduce(0) { $0 + $1.times }, verses: match.verses))
             }
         }
-        entries = Self.sorted(found)
+        // Words marked by hand join the entry for the same word, or are entries of their own.
+        for added in matcher.added(to: Set(lists.map(\.id))) {
+            let entry = found.firstIndex { $0.key == added.form }
+            let verses = ListMatcher.merging(entry.map { found[$0].entry.verses } ?? [], added.verses)
+            let merged = Entry(word: entry.map { found[$0].entry.word } ?? added.form, count: verses.reduce(0) { $0 + $1.times }, verses: verses)
+            if let entry { found[entry].entry = merged } else { found.append((added.form, merged)) }
+        }
+        entries = Self.sorted(found.map(\.entry))
         let names = lists.map(\.name)
         listName = names.isEmpty ? "" : ListFormatter.localizedString(byJoining: names)
         phrases = false
@@ -386,13 +394,33 @@ struct ListMatcher {
     /// The spellings in the verses sharing each stem, for lists that match word forms.
     private var spellingsOfStem = [String: Set<String>]()
 
-    init(_ comparison: Comparison) {
+    /// Words in `exclusions` (by verse reference, lowercased spellings) are left out in their verses, as
+    /// the lists leave them unmarked there.
+    /// The shown verses' words marked by hand as a list's (see `added(to:)`), by lowercased spelling.
+    private var additions = [String: (list: UUID, verses: [Concordance.Occurrence])]()
+
+    /// Words in `additions` (by verse reference, each lowercased spelling's list) are found as their
+    /// list's in those verses, by `added(to:)`.
+    init(_ comparison: Comparison, excluding exclusions: [String: [String]] = [:], adding: [String: [String: UUID]] = [:]) {
         matching = comparison.matching
         let shown = comparison.verses[comparison.shown]
-        rows = shown.map { $0.words.map(\.key) }
         for (verse, row) in shown.enumerated() {
+            guard let added = adding[row.verse.reference] else { continue }
+            for (form, list) in added.sorted(by: { $0.key < $1.key }) {
+                let times = row.words.filter { $0.form == form }.count
+                guard times > 0, additions[form].map({ $0.list == list }) ?? true else { continue }
+                additions[form, default: (list, [])].verses.append(Concordance.Occurrence(verse: verse, times: times))
+            }
+        }
+        // An excluded word matches no entry: nothing is keyed "", so phrases don't run through it either.
+        let words = shown.map { row in
+            guard let excluded = exclusions[row.verse.reference] else { return row.words }
+            return row.words.map { excluded.contains($0.form) ? Word(text: $0.text, key: "", range: $0.range, form: "") : $0 }
+        }
+        rows = words.map { $0.map(\.key) }
+        for (verse, row) in words.enumerated() {
             var times = [String: Int]()
-            for word in row.words {
+            for word in row where !word.key.isEmpty {
                 keysOfForm[word.form, default: []].insert(word.key)
                 times[word.key, default: 0] += 1
                 let spelling = word.text == word.text.uppercased() && word.text.count > 1 ? word.text : word.text.lowercased()
@@ -401,6 +429,18 @@ struct ListMatcher {
             for (key, count) in times { keyVerses[key, default: []].append(Concordance.Occurrence(verse: verse, times: count)) }
         }
         for form in keysOfForm.keys { spellingsOfStem[WordForms.stem(form), default: []].insert(form) }
+    }
+
+    /// The words marked by hand as one of `lists`' (by id) in the shown verses, each with the verses
+    /// it's marked in, in alphabetical order. A word marked as different lists counts for the first found.
+    func added(to lists: Set<UUID>) -> [(form: String, list: UUID, verses: [Concordance.Occurrence])] {
+        additions.filter { lists.contains($0.value.list) }.sorted { $0.key < $1.key }.map { ($0.key, $0.value.list, $0.value.verses) }
+    }
+
+    /// `verses` with the verses of `more` that aren't among them, in verse order.
+    static func merging(_ verses: [Concordance.Occurrence], _ more: [Concordance.Occurrence]) -> [Concordance.Occurrence] {
+        let have = Set(verses.map(\.verse))
+        return (verses + more.filter { !have.contains($0.verse) }).sorted { $0.verse < $1.verse }
     }
 
     /// The keys a listed word stands for under the Same word setting.

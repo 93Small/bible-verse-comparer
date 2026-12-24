@@ -212,12 +212,23 @@ struct Documents {
     var listCardWords: [(word: FocusListWord, verses: [Int])] {
         listWords.withLock { found in
             if let found { return found }
-            let matcher = ListMatcher(comparison)
+            let matcher = ListMatcher(comparison, excluding: options.listExclusions, adding: options.listAdditions)
             var seen = Set<String>(), made = [(word: FocusListWord, verses: [Int])]()
             for list in options.usedListIndices {
                 for entry in options.wordLists[list].entries {
                     guard let match = matcher.match(entry, forms: options.wordLists[list].matchesForms), seen.insert(match.key).inserted else { continue }
                     made.append((FocusListWord(text: match.text, key: match.key, list: list), match.verses.map(\.verse)))
+                }
+            }
+            // Words marked by hand join the card for the same word, or get cards of their own.
+            let used = options.usedListIndices
+            for added in matcher.added(to: Set(used.map { options.wordLists[$0].id })) {
+                guard let list = used.first(where: { options.wordLists[$0].id == added.list }) else { continue }
+                let verses = added.verses.map(\.verse)
+                if let card = made.firstIndex(where: { $0.word.key == added.form }) {
+                    made[card].verses = Array(Set(made[card].verses + verses)).sorted()
+                } else {
+                    made.append((FocusListWord(text: added.form, key: added.form, list: list), verses))
                 }
             }
             found = made
@@ -465,7 +476,31 @@ struct Documents {
                 }
             }
         }
+        // Words left out of the lists in this verse (another meaning here) unmark their whole match.
+        if let excluded = options.listExclusions[row.verse.reference] {
+            for span in Self.listSpans((lists, continues)) where row.words[span.words].contains(where: { excluded.contains($0.form) }) {
+                for i in span.words { lists[i] = nil; continues[i] = false }
+            }
+        }
+        // Words marked by hand as a list's in this verse take that list (when it marks words).
+        if let added = options.listAdditions[row.verse.reference] {
+            for (i, word) in row.words.enumerated() {
+                guard let id = added[word.form], let list = listKeys.first(where: { options.wordLists[$0.list].id == id })?.list else { continue }
+                // A listed phrase the word was in is cut short there, as a list match can't share words.
+                if lists[i] != nil { clearSpan(containing: i, in: &lists, &continues) }
+                lists[i] = list; continues[i] = false
+            }
+        }
         return (lists, continues)
+    }
+
+    /// Unmarks the list match (a word, or a listed phrase's words) that word `i` is part of.
+    private func clearSpan(containing i: Int, in lists: inout [Int?], _ continues: inout [Bool]) {
+        var start = i
+        while start > 0 && continues[start] { start -= 1 }
+        var end = i + 1
+        while end < lists.count && continues[end] { end += 1 }
+        for j in start..<end { lists[j] = nil; continues[j] = false }
     }
 
     /// Each list match in a verse's marks: a single word, or a listed phrase's words in a row.
@@ -1054,7 +1089,7 @@ struct Documents {
         var concordance: Concordance
         if options.concordanceOfWordLists {
             // The chosen lists (the same as Word lists cards use), whether or not they mark the verses.
-            concordance = Concordance(comparison, lists: options.usedLists)
+            concordance = Concordance(comparison, lists: options.usedLists, excluding: options.listExclusions, adding: options.listAdditions)
         } else {
             concordance = Concordance(comparison, phrases: concordanceListsPhrases)
         }

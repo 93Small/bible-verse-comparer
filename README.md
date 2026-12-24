@@ -145,6 +145,7 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 ## New in 1.3
 
 - **Settings in three tabs**: **Compare** (what's marked), **Style** (how it looks, with the **Preset** menu, formerly Style) and **Output** (format, flash cards, word index and page). **Start from** at the top of the Output tab replaces Quick setup.
+- **Word lists, verse by verse**: click a word in the preview to **Unmark in This Verse** where a list's word means something else, or **Mark as List Word Here** to mark a word as a list's in that verse only. The word index and Word lists flash cards follow, and the marks are kept by verse, like notes.
 - **Word lists mark like counts**: each list has **B I U**, **Markers []**, occurrence numbers (**¹²³**), cross-references (**[ref]**) and **Color: Text / Background**, can be on with its color off, and can **Match Word Forms**.
 - **Word lists in the word index and flash cards**: **Index entries: Word lists** lists the lists' words found in the verses, and a **Word lists** card side makes a card per word. **Style Only** (a list's ⋯ menu) keeps a list out of both.
 - **Shared phrases** are marked with square brackets and their occurrence number at both ends by default, without color; tick a count's color checkbox for the highlights. Settings and studies saved with an earlier version keep their old look (colored, no brackets); choose **Preset → Standard** on the Style tab, or **Reset All Settings**, to switch to the new one.
