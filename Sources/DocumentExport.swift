@@ -58,7 +58,8 @@ extension Documents {
         let p = options.phraseMarking
         let wordReferences = options.markWords && options.showWordReferences
         let phraseReferences = options.markPhrases && !comparison.phraseCandidates.isEmpty && p.showReferences
-        if wordReferences || phraseReferences {
+        // Skipped with no verses: the example reference is one of the list's verses.
+        if (wordReferences || phraseReferences) && !comparison.verses.isEmpty {
             // A verse of the list as the example, as the key above the preview does.
             let example = comparison.verses.count > 1 ? 1 : 0
             let what = wordReferences && phraseReferences ? "word or phrase" : wordReferences ? "word" : "phrase"

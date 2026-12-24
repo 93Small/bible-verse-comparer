@@ -707,3 +707,14 @@ struct HTMLEscapingTests {
         #expect(html == ##"<strong>x &lt; y<br>z</strong><sup><a href="#verse-3">w</a></sup>"##)
     }
 }
+
+struct EmptyComparisonTests {
+    /// The title page's key used one of the list's verses as its example reference, so an empty list crashed.
+    @Test func titlePageWithNoVersesDoesNotCrash() {
+        var options = Options()
+        options.titlePage = true
+        let documents = Documents(comparison: Comparison([], unit: .longestPhrases()), options: options)
+        #expect(String(decoding: documents.html(), as: UTF8.self).contains("0 verses"))
+        #expect(!documents.titleCard().back.isEmpty)
+    }
+}
