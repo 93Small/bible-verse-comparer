@@ -45,7 +45,7 @@ struct HelpView: View {
             "Same word, at the top of the Style settings (for a word index, on the Output tab by Index entries), decides what counts as one word: the exact spelling, every form of it (love, loved, loveth and loving are one word), or with the KJV the Hebrew or Greek word it translates, by Strong’s number. In John 21:15–17, “lovest” is two different Greek words; in 1 Corinthians 13 and 1 John 4, “charity” and “love” are one. Clicking a word shows its Hebrew or Greek word and Strong’s definition, and the word index names it: love, charity (G26 ἀγάπη agápē).",
         ]),
         Topic(title: "What the marking means", symbol: "paintpalette", paragraphs: [
-            "The settings have three tabs. Compare chooses what's marked: Word frequency and Shared phrases (with which counts and whether to show cross-references), Unique verse sections, and word lists. Style sets how it's matched and looks: the Style menu, colors, Same word, the shortest shared phrase, then each marking's colors, B I U and markers. Output sets the format, labels, flash cards, word index and page.",
+            "The settings have three tabs. Compare chooses what's marked: Word frequency and Shared phrases (with which counts and whether to show cross-references), Unique verse sections, and word lists. Style sets how it's matched and looks: the Preset menu, colors, Same word, the shortest shared phrase, then each marking's colors, B I U and markers. Output sets the format, labels, flash cards, word index and page.",
             "Word frequency: words used once, twice or three times in the whole list are colored (blue, green, red by default). Words used four or more times stay black.",
             "Opening and closing words: the words at the start and end of each verse that no other verse in the list shares are underlined, with a “/” where they end or begin. They tell verses that start or end alike apart.",
             "Cross-references: after a word used two or three times, the other verses it's in are listed in small gray type, like [Psalm 8:1]. Click one to go there, and ⌘[ to come back. To keep the verses easier to read, the ⋯ button next to “Show cross-references” can gather them at the end of each verse instead.",
@@ -61,7 +61,7 @@ struct HelpView: View {
             "Words and phrases can be marked at the same time. Where they want the same color or underline, Marking priority decides which shows; where both have a count marker, both show, the higher priority first.",
         ]),
         Topic(title: "Markers, presets and undo", symbol: "wand.and.stars", paragraphs: [
-            "In Style, turn on Occurrence markers under Word frequency or Shared phrases to number each word or phrase by its count. Choose Numbers or Letters, raised or lowered. A means once, B twice, C three times and D four times.",
+            "In Style, Occurrence markers under Word frequency or Shared phrases number each word or phrase by its count (on by default for shared phrases). Choose Numbers or Letters, raised or lowered. A means once, B twice, C three times and D four times.",
             "Each count also has a markers button, [], after B I U: bookends such as [ and ] around those words or phrases, and your own superscript or subscript after them. Phrase bookends surround the whole phrase. They show with or without occurrence markers.",
             "A word can be in several shared phrases: “God so loved the world” and “loved the world, that he gave his” overlap, and “loved the world” may be in more verses than either. With Show overlapping phrases on (Compare tab, under Shared phrases), each one gets its own bookends and occurrence number: For [God so [[loved the world]³]², that he gave his]² … Number both ends of each phrase (Style tab, with the phrase occurrence markers; on by default) puts the number at the start too, ²[ … ]², so the ends can be matched. The colors always follow each word's longest phrase. Off, only the longest phrase gets bookends and a number.",
             "The Preset menu at the top of the Style settings switches the whole marking at once: Standard, Easy reading (no references or dividers), other verses at the end of each verse, Highlighter, or Print (black and white, with count numbers, and shared phrases in square brackets). The Print button under Start from uses the same preset. A changed marking shows which preset it started from and what changed.",
@@ -88,9 +88,9 @@ struct HelpView: View {
         ]),
         Topic(title: "Keyboard shortcuts", symbol: "keyboard", paragraphs: [
             "⇧⌘F Search the Bible · ⇧⌘R Related verses · ⌥⌘N Verse notes",
-            "⌘↩ Compare · ⌘P Print · ⌘E Export · ⌘O Open study or verse list · ⌘S Save study",
+            "⌘↩ Compare · ⌘P Print · ⌘E Export · ⌘O Open study or verse list · ⌘S Save study · ⇧⌘S Save study as · ⇧⌘O Choose Bible folder",
             "⌘F Find · ⌘G / ⇧⌘G Next / previous match · ⌘L Go to verse · ⌘[ Back",
-            "⌘1 – ⌘3 Settings tabs · ⌃⌘I Show or hide settings · ⌥⌘1 – ⌥⌘3 Verses, flash cards, word index · ⌃⌘1 – ⌃⌘4 Formats",
+            "⌘1 – ⌘3 Settings tabs · ⌃⌘I Show or hide settings · ⌥⌘1 – ⌥⌘3 Verses, flash cards, word index · ⌃⌘1 and up Formats, in menu order",
             "⌘= / ⌘- Zoom the preview · ⌘0 Actual size · ⌘Z / ⇧⌘Z Undo / redo settings",
         ]),
     ]
