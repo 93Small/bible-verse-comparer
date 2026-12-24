@@ -697,3 +697,13 @@ struct TitlePageTests {
         #expect(back.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count >= 2, "\(back)")
     }
 }
+
+struct HTMLEscapingTests {
+    @Test func specialCharactersAreEscapedAndNotesKeepTheirLines() {
+        #expect(escapeHTML("plain") == "plain")
+        #expect(escapeHTML(#"a & b < c > d "e" é"#) == "a &amp; b &lt; c &gt; d &quot;e&quot; é")
+        let documents = Documents(comparison: Comparison([Verse(book: "Test", chapter: 1, number: 1, text: "Hi.")]), options: Options())
+        let html = documents.htmlRuns([Run(text: "x < y\nz", bold: true, note: true), Run(text: "w", superscripted: true, target: 3)], links: true)
+        #expect(html == ##"<strong>x &lt; y<br>z</strong><sup><a href="#verse-3">w</a></sup>"##)
+    }
+}

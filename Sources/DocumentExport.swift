@@ -103,38 +103,59 @@ extension Documents {
     /// With `verseData` (and no links), a run naming another verse carries it as `data-verse`, which the
     /// app's preview uses to open that verse; in a saved file it's inert.
     func htmlRuns(_ runs: [Run], links: Bool, verseData: Bool = false) -> String {
-        runs.map { run in
-            var value = escapeHTML(run.text)
-            if run.note { value = value.replacingOccurrences(of: "\n", with: "<br>") }
-            if run.bold { value = "<strong>\(value)</strong>" }
-            if run.italic { value = "<em>\(value)</em>" }
-            if run.doubleUnderline { value = "<span style=\"text-decoration:underline double\">\(value)</span>" }
-            if run.thickUnderline { value = "<span style=\"text-decoration:underline;text-decoration-thickness:0.14em\">\(value)</span>" }
-            if run.underline { value = "<u>\(value)</u>" }
-            if run.dottedUnderline { value = "<span style=\"text-decoration:underline dotted\">\(value)</span>" }
+        var result = ""
+        appendHTML(runs, to: &result, links: links, verseData: verseData)
+        return result
+    }
+    /// Writes the runs straight into `result`: each run's tags open outermost first around its escaped
+    /// text and close in reverse, rather than wrapping (and copying) the text once per tag.
+    func appendHTML(_ runs: [Run], to result: inout String, links: Bool, verseData: Bool = false) {
+        var closing = [String]()
+        for run in runs {
+            closing.removeAll(keepingCapacity: true)
+            func open(_ tag: String, _ close: String) {
+                result += tag
+                closing.append(close)
+            }
+            // Outermost first, the reverse of the order each wraps the text in.
+            if run.superscripted { open("<sup>", "</sup>") }
+            if run.subscripted { open("<sub>", "</sub>") }
+            if links, let target = run.target { open("<a href=\"#verse-\(target)\">", "</a>") }
+            else if verseData, let target = run.target { open("<span data-verse=\"\(target)\">", "</span>") }
             let css = run.backgroundsBelow.isEmpty && run.list == nil ? run.background.flatMap { htmlHighlightColors[$0.rawValue] } : background(for: run).map(Self.cssColor)
             let color = colorIndex(of: run)
             // The page's text is black already, so plain text needs no styling of its own.
             if color != RunColor.black.rawValue || css != nil {
                 let background = css.map { ";background-color:\($0)" } ?? ""
-                value = "<span style=\"color:\(htmlTextColors[color])\(background)\">\(value)</span>"
+                open("<span style=\"color:\(htmlTextColors[color])\(background)\">", "</span>")
             }
-            if links, let target = run.target { value = "<a href=\"#verse-\(target)\">\(value)</a>" }
-            else if verseData, let target = run.target { value = "<span data-verse=\"\(target)\">\(value)</span>" }
-            if run.subscripted { value = "<sub>\(value)</sub>" }
-            if run.superscripted { value = "<sup>\(value)</sup>" }
-            return value
-        }.joined()
+            if run.dottedUnderline { open("<span style=\"text-decoration:underline dotted\">", "</span>") }
+            if run.underline { open("<u>", "</u>") }
+            if run.thickUnderline { open("<span style=\"text-decoration:underline;text-decoration-thickness:0.14em\">", "</span>") }
+            if run.doubleUnderline { open("<span style=\"text-decoration:underline double\">", "</span>") }
+            if run.italic { open("<em>", "</em>") }
+            if run.bold { open("<strong>", "</strong>") }
+            if run.note {
+                var escaped = ""
+                appendEscapedHTML(run.text, to: &escaped)
+                result += escaped.replacingOccurrences(of: "\n", with: "<br>")
+            } else {
+                appendEscapedHTML(run.text, to: &result)
+            }
+            for tag in closing.reversed() { result += tag }
+        }
     }
     func html() -> Data {
         // Rendering stops early once its preview is superseded (the cancelled result is thrown away).
-        var body = outputVerses.lazy.prefix { _ in !Task.isCancelled }
-            .map { "<p id=\"verse-\($0)\">\(self.htmlRuns(self.full($0), links: self.options.htmlLinks))</p>" }.joined(separator: "\n")
         // The title page has the whole key, so the count-number key isn't repeated under it.
-        if options.titlePage {
-            body = titlePageHTML() + "\n" + body
-        } else if showsLegend {
-            body = "<p class=\"legend\">\(htmlRuns(legend(), links: false))</p>\n" + body
+        var body = options.titlePage ? titlePageHTML() + "\n"
+            : showsLegend ? "<p class=\"legend\">\(htmlRuns(legend(), links: false))</p>\n" : ""
+        var first = true
+        for index in outputVerses where !Task.isCancelled {
+            body += first ? "<p id=\"verse-\(index)\">" : "\n<p id=\"verse-\(index)\">"
+            first = false
+            appendHTML(full(index), to: &body, links: options.htmlLinks)
+            body += "</p>"
         }
         return Data("""
         <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>\(escapeHTML(title))</title><style>

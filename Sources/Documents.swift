@@ -116,7 +116,25 @@ struct Run {
     }
 }
 func escapeHTML(_ text: String) -> String {
-    text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+    var result = ""
+    appendEscapedHTML(text, to: &result)
+    return result
+}
+/// Appends `text` with & < > " escaped. Most text (a word) has none of them and is appended whole.
+func appendEscapedHTML(_ text: String, to result: inout String) {
+    guard text.utf8.contains(where: { $0 == 38 || $0 == 60 || $0 == 62 || $0 == 34 }) else {
+        result += text
+        return
+    }
+    for character in text.unicodeScalars {
+        switch character {
+        case "&": result += "&amp;"
+        case "<": result += "&lt;"
+        case ">": result += "&gt;"
+        case "\"": result += "&quot;"
+        default: result.unicodeScalars.append(character)
+        }
+    }
 }
 func hex(_ color: NSColor) -> String {
     let rgb = color.usingColorSpace(.sRGB) ?? .black
