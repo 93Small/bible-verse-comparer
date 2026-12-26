@@ -395,11 +395,14 @@ struct Comparison: Sendable {
             // The runs found include every shorter piece of each phrase; a phrase is a run no longer run in
             // the same verses contains. In start order (longest first at each start), a run is contained in
             // one of the same verses exactly when an earlier one reached as far: one pass, not every pair.
-            var maximal = [(words: Range<Int>, mark: PhraseMark)](), furthest = [[Int]: Int]()
+            // An earlier run reaching as far contains this one, so each of its occurrences holds one of this
+            // run's (in the same verse): the two are in the same verses exactly when they occur equally
+            // often. Comparing counts, not verse lists thousands long ("of the"), keeps this quick.
+            var maximal = [(words: Range<Int>, mark: PhraseMark)](), furthest = [Int: Int]()
             for number in sorted.indices.sorted(by: inStartOrder) {
                 let run = sorted[number], end = run.start + run.length
-                if let reach = furthest[run.verses], reach >= end { continue }
-                furthest[run.verses] = end
+                if let reach = furthest[run.verses.count], reach >= end { continue }
+                furthest[run.verses.count] = end
                 maximal.append((words: run.start..<end, mark: marks[number]))
             }
             allMaximal.append(maximal)
