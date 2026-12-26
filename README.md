@@ -12,7 +12,7 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 
 ## How to…
 
-**Compare verses.** Type references in the verse list on the left, one per line (`John 3:16`, `Ps 23`, `1 Cor 13:4-7`). The preview marks what each verse shares with the others and what sets it apart. To find verses by their words, use **Verses → Search the Bible…** (⇧⌘F).
+**Compare verses.** Type references in the verse list on the left, one per line (`John 3:16`, `Ps 23`, `1 Cor 13:4-7`), or compare whole books, a testament or the whole Bible (`Genesis`, `Matthew–John`, `Bible`, or **Verses → Whole Books**). The preview marks what each verse shares with the others and what sets it apart. To find verses by their words, use **Verses → Search the Bible…** (⇧⌘F).
 
 **Make printable flash cards.** Click **Memorize** (or **Memorize ¹²³** for count numbers instead of colors) under **Start from** at the top of the Output tab, then **Export…** (⌘E). Each card is a front page and a back page; print at actual size and test one card first to check your printer's duplex direction.
 
@@ -43,7 +43,7 @@ The app is sandboxed and never connects to the internet: it only reads the Bible
 
 ### The verse list
 
-- **Entering references.** One per line, or several on a line separated by `;`. Common abbreviations work: `Jn 3:16`, `Ps 23`, `Psalm 23`, `1 Cor 13`, `II Kings 2`, `First John 4`, `Song of Songs 2`, `Phil 4:13`. The **?** button next to "Verses" lists every accepted form.
+- **Entering references.** One per line, or several on a line separated by `;`. Common abbreviations work: `Jn 3:16`, `Ps 23`, `Psalm 23`, `1 Cor 13`, `II Kings 2`, `First John 4`, `Song of Songs 2`, `Phil 4:13`. Whole books and spans of them work too: `Genesis`, `Matthew–John`, `Isaiah 40–Malachi 4`, `Old Testament` (`OT`), `New Testament` (`NT`) and `Bible` for all 66 books. The **?** button next to "Verses" lists every accepted form.
 - **Checking as you type.** Each line shows what it selects at its right end ("4 verses", "already listed", "1 new of 3") or, in red, why it can't be read. An abbreviation shared by several books (such as `Jo`) lists the possibilities instead of guessing. Press **Tab** after part of a book name to complete it ("1 Jo" → 1 John).
 - **Comparing.** **Compare automatically** (under **Options** below the list, or Verses → Compare Automatically) is on by default: the list is compared a moment after you stop typing. Turn it off to compare only when you click **Compare Verses** or press ⌘↩. While it's off, the preview keeps the last comparison, with a **Compare Now** button and **Restore Compared List** to undo your edits.
 - **Dropping files.** Drop text files of references onto the list to insert their lines (⌘Z undoes it).
@@ -141,6 +141,12 @@ Pick the **Contents** in the middle of the toolbar and the format in the menu be
 
 - The KJV, ASV (1901), YLT (1898) and BSB are built in; choose with **Verses → Translation** or the Bible menu under the verse list.
 - **File → Choose Bible Folder…** (⇧⌘O) loads a folder of book JSON files instead; choosing a translation goes back to the built-in Bibles.
+
+## Since 1.3
+
+Not yet in a release; build from source to try them.
+
+- **Compare the whole Bible**: a verse list line can name a whole book (`Genesis`), a range across books (`Matthew–John`, `Isaiah 40–Malachi 4`), a testament (`Old Testament`, `NT`) or the whole Bible (`Bible`, `Genesis–Revelation`). **Verses → Whole Books** (and **Compare Whole Books** on the start screen) fills in the whole Bible, a testament, the Law, the Gospels or Paul's letters in one click. The whole Bible compares in about a second counting words, and in about ten seconds finding shared phrases.
 
 ## New in 1.3
 

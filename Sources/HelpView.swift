@@ -24,7 +24,8 @@ struct HelpView: View {
             "Go back to a standard look: choose one from the Preset menu at the top of the Style settings. A changed marking shows which preset it started from.",
         ]),
         Topic(title: "Writing verse lists", symbol: "list.bullet", paragraphs: [
-            "Each line can hold one verse (John 3:16), a range (John 3:16–18), a range across chapters (John 3:36–4:2) or a whole chapter (Ps 23). Put several on one line with “;”. Bullets and numbering at the start of a line are ignored.",
+            "Each line can hold one verse (John 3:16), a range (John 3:16–18), a range across chapters (John 3:36–4:2), a whole chapter (Ps 23), a whole book (Genesis), a range across books (Matthew–John, Isaiah 40–Malachi 4) or a testament or the whole Bible (Old Testament or OT, New Testament or NT, Bible). Verses → Whole Books puts the whole Bible, a testament or a group of books in the list in one click. Put several on one line with “;”.",
+            "The whole Bible compares in about a second counting words, and in about ten seconds finding shared phrases; the preview shows the first verses while the rest are prepared. A PDF of the whole Bible takes longest to make, so HTML or RTF is quicker for looking through it. Bullets and numbering at the start of a line are ignored.",
             "Book names can be abbreviated (Jn, Rom, 1 Cor, II Kings, First John). Press Tab after part of a name to complete it; if several books fit, a list of them appears.",
             "Problems are listed under the verse list, by line. File → Save Verse List saves just the references as text. You can drop text files onto the list.",
             "File → Save Study (⌘S) saves a .vstudy file with references, translation, marking, layout, flash cards, export settings, backgrounds, all current word lists and notes for the listed verses. Save Study As… (⇧⌘S) makes a copy. Save changes before switching files or quitting.",

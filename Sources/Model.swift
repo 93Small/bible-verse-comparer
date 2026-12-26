@@ -189,6 +189,111 @@ final class Bible: Sendable {
         }
         return low
     }
+    /// Names for more than one book: the whole Bible and each testament, by `bookKey`.
+    private static let collections: [String: Range<Int>] = [
+        "bible": 0..<Canon.books.count, "wholebible": 0..<Canon.books.count, "thebible": 0..<Canon.books.count,
+        "oldtestament": 0..<Canon.oldTestamentCount, "ot": 0..<Canon.oldTestamentCount,
+        "newtestament": Canon.oldTestamentCount..<Canon.books.count, "nt": Canon.oldTestamentCount..<Canon.books.count,
+    ]
+    /// A book name, optionally with a chapter and a verse: one end of a range across books.
+    private static let positionRegex = try! NSRegularExpression(pattern: #"^(.+?)(?:\s+(\d+)(?:\s*:\s*(\d+))?)?$"#)
+
+    /// The verses of a reference naming more than one chapter's worth by book: "Bible" (or "Whole Bible"),
+    /// "Old Testament" ("OT"), "New Testament" ("NT"), a whole book ("Genesis", "1 John"), or a range
+    /// across books ("Genesis-Revelation", "Matthew-John", "Isaiah 40-Malachi 4", "Genesis 1:1-Exodus 2:10"),
+    /// in Bible order. Nil for any other reference (such as "John 3:16-4:2"), which `select` reads.
+    func spannedVerses(_ ref: String) -> Result<[Verse], AppFailure>? {
+        if let range = Self.collections[bookKey(ref)] {
+            // The whole Bible also takes any books of a Bible folder that aren't among the 66.
+            var found = Canon.books[range].flatMap { books[$0] ?? [] }
+            if range == 0..<Canon.books.count {
+                found += verses.filter { Canon.position(ofBook: bookKey($0.book)) == nil }
+            }
+            return found.isEmpty ? .failure(AppFailure("no verses found for \(ref).")) : .success(found)
+        }
+        let sides = ref.split(separator: "-", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        // A range across books names a book after the dash; "John 3:16-18" and "John 3:16-4:2" don't.
+        if sides.count == 2 {
+            guard sides[1].contains(where: \.isLetter) else { return nil }
+            return spannedRange(from: sides[0], to: sides[1], ref)
+        }
+        // A book on its own, with no chapter: the whole book.
+        guard sides.count == 1, let last = ref.last, last.isLetter else { return nil }
+        switch resolveBook(ref) {
+        case .found(let key): return .success(books[key] ?? [])
+        case .ambiguous(let names): return .failure(AppFailure("“\(ref)” could be \(names.joined(separator: ", ")). Type more of the book name."))
+        case .missing: return .failure(AppFailure("book not found: \(ref)."))
+        }
+    }
+
+    /// One end of a range across books: the book (by key), and the chapter and verse when given.
+    private func position(_ text: String) -> Result<(key: String, chapter: Int?, verse: Int?), AppFailure> {
+        let ns = text as NSString
+        guard let match = Self.positionRegex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else {
+            return .failure(AppFailure("unrecognized reference “\(text)”."))
+        }
+        // A number that's written but too large to read makes the whole position unreadable.
+        var tooLarge = false
+        func number(_ i: Int) -> Int? {
+            let range = match.range(at: i)
+            guard range.location != NSNotFound else { return nil }
+            guard let value = Int(ns.substring(with: range)) else { tooLarge = true; return nil }
+            return value
+        }
+        let book = ns.substring(with: match.range(at: 1))
+        let chapter = number(2), verse = number(3)
+        guard !tooLarge else { return .failure(AppFailure("chapter or verse number too large: \(text).")) }
+        switch resolveBook(book) {
+        case .found(let key): return .success((key, chapter, verse))
+        case .ambiguous(let names): return .failure(AppFailure("“\(book)” could be \(names.joined(separator: ", ")). Type more of the book name."))
+        case .missing: return .failure(AppFailure("book not found: \(book)."))
+        }
+    }
+
+    /// The verses from `start` to `end` ("Genesis 1:1" to "Revelation 22:21"; a chapter or verse left off
+    /// starts at the book's or chapter's beginning and ends at its end), through every book between.
+    private func spannedRange(from start: String, to end: String, _ ref: String) -> Result<[Verse], AppFailure> {
+        let from: (key: String, chapter: Int?, verse: Int?), to: (key: String, chapter: Int?, verse: Int?)
+        switch (position(start), position(end)) {
+        case (.failure(let failure), _), (_, .failure(let failure)): return .failure(failure)
+        case (.success(let first), .success(let last)): from = first; to = last
+        }
+        let keys: [String]
+        if from.key == to.key {
+            keys = [from.key]
+        } else {
+            guard let first = Canon.position(ofBook: from.key), let last = Canon.position(ofBook: to.key) else {
+                return .failure(AppFailure("a range across books needs two of the 66 books: \(ref)."))
+            }
+            guard first < last else { return .failure(AppFailure("\(start) comes after \(end) in the Bible: \(ref).")) }
+            keys = Canon.books[first...last].filter { books[$0] != nil }
+        }
+        guard let firstRows = books[from.key], let lastRows = books[to.key] else { return .failure(AppFailure("no verses found for \(ref).")) }
+        func exists(_ rows: [Verse], _ i: Int, _ chapter: Int, _ verse: Int?) -> Bool {
+            i < rows.count && rows[i].chapter == chapter && (verse == nil || rows[i].number == verse)
+        }
+        // Where the range starts in the first book, and the index just past its end in the last.
+        var startIndex = 0, endIndex = lastRows.count
+        if let chapter = from.chapter {
+            startIndex = Self.lowerBound(firstRows, chapter, from.verse ?? 0)
+            guard exists(firstRows, startIndex, chapter, from.verse) else { return .failure(AppFailure("invalid range endpoints: \(ref).")) }
+        }
+        if let chapter = to.chapter {
+            let at = Self.lowerBound(lastRows, chapter, to.verse ?? 0)
+            guard exists(lastRows, at, chapter, to.verse) else { return .failure(AppFailure("invalid range endpoints: \(ref).")) }
+            // Without a verse, the end is just past the chapter's last verse.
+            endIndex = to.verse == nil ? lastRows[at...].prefix { $0.chapter == chapter }.endIndex : at + 1
+        }
+        if keys.count == 1 {
+            guard startIndex < endIndex else { return .failure(AppFailure("invalid range endpoints: \(ref).")) }
+            return .success(Array(firstRows[startIndex..<endIndex]))
+        }
+        var found = Array(firstRows[startIndex...])
+        for key in keys.dropFirst().dropLast() { found += books[key] ?? [] }
+        found += lastRows[..<endIndex]
+        return .success(found)
+    }
+
     /// The verses a list selects, in order without repeats; `references` counts the references written.
     struct Selection: Sendable { var verses: [Verse]; var errors: [String]; var duplicates: Int; var references = 0 }
     func select(_ input: String) -> Selection {
@@ -200,6 +305,15 @@ final class Bible: Sendable {
                 if ref.isEmpty { continue }
                 references += 1
                 let ns = ref as NSString
+                // A whole book, a range across books, or a testament or the whole Bible.
+                if let spanned = spannedVerses(ref) {
+                    switch spanned {
+                    case .success(let found):
+                        for verse in found { if seen.insert(verse.reference).inserted { chosen.append(verse) } else { duplicates += 1 } }
+                    case .failure(let failure): errors.append("Line \(line + 1): \(failure.message)")
+                    }
+                    continue
+                }
                 guard let match = regex.firstMatch(in: ref, range: NSRange(location: 0, length: ns.length)) else { errors.append("Line \(line + 1): unrecognized reference “\(ref)”."); continue }
                 func group(_ i: Int) -> String? { let range = match.range(at: i); return range.location == NSNotFound ? nil : ns.substring(with: range) }
                 let rows: [Verse]

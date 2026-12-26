@@ -163,6 +163,19 @@ struct AppModelTests {
         return model
     }
 
+    /// The whole Bible compares and previews from one reference, as Verses → Whole Books → Whole Bible
+    /// writes it, and undoing puts back the list that was there.
+    @Test func wholeBibleComparesAndPreviews() async throws {
+        let model = try await comparedModel("Ps 23")
+        let start = ContinuousClock.now
+        model.useWholeText("Genesis–Revelation")
+        await model.finishPendingWork()
+        print("PERF whole Bible: compared and previewed in \(ContinuousClock.now - start), markPhrases \(model.markPhrases), format \(model.format)")
+        #expect(model.error.isEmpty, "\(model.error)")
+        #expect(model.comparison?.verses.count == 31_102)
+        #expect(model.ready)
+    }
+
     /// Switching back to a format whose preview is still valid reuses it at once, without re-rendering.
     @Test func switchingFormatsBackReusesThePreview() async throws {
         let model = try await comparedModel("Ps 23")

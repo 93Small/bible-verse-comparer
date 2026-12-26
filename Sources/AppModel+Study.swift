@@ -30,6 +30,21 @@ extension AppModel {
     /// The book names a partly typed name in the verse list could be completed to (Tab completion).
     func bookCompletions(_ typed: String) -> [String] { bible?.completions(for: typed) ?? [] }
 
+    /// Spans of whole books to compare in one go, written as the verse list reads them.
+    static let wholeTexts: [(title: String, list: String)] = [
+        ("Whole Bible", "Genesis–Revelation"),
+        ("Old Testament", "Genesis–Malachi"),
+        ("New Testament", "Matthew–Revelation"),
+        ("Law (Genesis–Deuteronomy)", "Genesis–Deuteronomy"),
+        ("Gospels (Matthew–John)", "Matthew–John"),
+        ("Paul’s Letters (Romans–Philemon)", "Romans–Philemon"),
+    ]
+
+    /// Puts a span of whole books in the verse list and compares it. Edit → Undo puts back the list.
+    func useWholeText(_ list: String) {
+        replaceList(with: list, actionName: "Compare Whole Books")
+    }
+
     /// Puts an example in the verse list and compares it. Edit → Undo puts back the list that was there.
     func useExample(_ list: String) {
         replaceList(with: list, actionName: "Use Example")
