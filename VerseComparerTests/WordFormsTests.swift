@@ -16,6 +16,7 @@ struct WordFormsTests {
         ["come", "came", "cometh", "coming"], ["begin", "beginning", "began"], ["try", "tried"],
         ["king", "kings"], ["need", "needs", "needed"], ["eye", "eyes"], ["house", "houses"],
         ["god", "gods", "god's"], ["man", "men"], ["have", "hath", "had", "hast"],
+        ["baptize", "baptized", "baptizest", "baptizeth", "baptizing", "baptism", "baptisms", "baptist", "baptist's"],
     ])
     func formsShareAStem(_ forms: [String]) {
         #expect(Set(forms.map(WordForms.stem)).count == 1, "\(forms.map { "\($0)→\(WordForms.stem($0))" })")

@@ -60,6 +60,8 @@ enum WordForms {
             "man": ["men"], "woman": ["women"], "child": ["children"], "brother": ["brethren"],
             "foot": ["feet"], "tooth": ["teeth"], "ox": ["oxen"],
             "die": ["died", "dieth", "diest", "dying"], "lie": ["lied", "lieth", "liest", "lying"],
+            // Nouns that are the same word as a verb: baptism and the Baptist are baptize's.
+            "baptize": ["baptism", "baptisms", "baptist", "baptists"],
         ]
         var map = [String: String]()
         for (word, forms) in groups { for form in forms { map[form] = word } }
