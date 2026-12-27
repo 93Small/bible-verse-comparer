@@ -54,3 +54,28 @@ struct QuickSetupTests {
         #expect(SettingsIndex.advanced.subtracting(titles).isEmpty)
     }
 }
+
+/// The preset menu's button shows a long name shortened, so the name can't widen the settings panel.
+@Suite("Preset menu")
+@MainActor
+struct PresetMenuTests {
+    @Test func shortNamesAreShownWhole() {
+        #expect(MarkingStylePicker.shortened("Standard") == "Standard")
+        let exact = String(repeating: "a", count: MarkingStylePicker.shownLength)
+        #expect(MarkingStylePicker.shortened(exact) == exact)
+    }
+
+    @Test func longNamesAreCutWithAnEllipsis() {
+        let shown = MarkingStylePicker.shortened("Easy reading (no references or dividers)")
+        #expect(shown == "Easy reading (no re…")
+        #expect(shown.count <= MarkingStylePicker.shownLength)
+        // No space left before the ellipsis.
+        #expect(MarkingStylePicker.shortened("Other verses at the end of each verse") == "Other verses at the…")
+    }
+
+    @Test func everyBuiltInPresetFitsTheLimit() {
+        for style in MarkingStyle.builtIn {
+            #expect(MarkingStylePicker.shortened(style.name).count <= MarkingStylePicker.shownLength)
+        }
+    }
+}
