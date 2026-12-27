@@ -38,6 +38,7 @@ crash_report() {
     echo "(no crash report found)"
   fi
   echo "----- app output -----"
+  grep -m 3 -E "Terminating app due to|reason:" "$LOG"
   grep -v "linkd.autoShortcut" "$LOG" | tail -60
 }
 
