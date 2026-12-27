@@ -12,7 +12,7 @@ import AppKit
         Window("Bible Verse Comparer", id: "main") {
             // The tests run hosted in the app and don't use its window, so it stays empty for them.
             // That keeps a test run from depending on the screen it runs on (CI runners have small ones).
-            if Self.hostingTests { EmptyView() } else { ContentView() }
+            ContentView()  // TEMPORARY: the real window, to see whether it still crashes on the runner's screen
         }
             .defaultSize(width: 1200, height: 800)
             .commands {
