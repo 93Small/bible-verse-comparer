@@ -7,15 +7,22 @@ struct VerseListPane: View {
     @State private var showingHelp = false
     @AppStorage(AppModel.Key.section("verseOptions")) private var optionsOpen = false
 
+    /// The pane's visible height, so the controls fill it when they fit.
+    @State private var paneHeight: CGFloat = 0
+
     var body: some View {
         // The verse box takes the pane's free height, so a long list shows without scrolling. A window
         // too short for a six-line box and everything below it scrolls the pane instead, so the controls
-        // can't be pushed out of view. (Nothing is measured, so the layout can't chase its own size.)
-        ViewThatFits(in: .vertical) {
-            content(fillsHeight: true).onAppear { print("DIAG sidebar fills") }.onDisappear { print("DIAG sidebar fills gone") }
-            ScrollView(.vertical) { content(fillsHeight: false) }.onAppear { print("DIAG sidebar scrolls") }.onDisappear { print("DIAG sidebar scrolls gone") }
-                .scrollBounceBehavior(.basedOnSize)
+        // can't be pushed out of view. This is one layout rather than a choice between two: switching
+        // between a filling and a scrolling layout changed the sidebar's minimum size, which on a small
+        // screen could keep the window's constraints from ever settling and crash at launch. The height
+        // measured is the scroll view's, which doesn't depend on what's in it, so it can't chase itself.
+        ScrollView(.vertical) {
+            content
+                .frame(minHeight: paneHeight, alignment: .top)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { paneHeight = $0 }
     }
 
     /// What the folded Options hold when they're not the defaults: "First 10 verses · Automatic".
@@ -70,7 +77,7 @@ struct VerseListPane: View {
         }
     }
 
-    private func content(fillsHeight: Bool) -> some View {
+    private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Verses").font(.title2.bold())
@@ -98,7 +105,7 @@ struct VerseListPane: View {
             Text("One reference or range per line. Your order is kept.").font(.caption).foregroundStyle(.secondary)
             VerseListEditor(text: $model.input, bookCompletions: model.bookCompletions,
                                 lineNotes: model.listCheck.flatMap { $0.source == model.input ? $0.lines : nil } ?? [:])
-                .frame(minHeight: Self.minimumEditorHeight, maxHeight: fillsHeight ? fittedEditorHeight : Self.minimumEditorHeight)
+                .frame(minHeight: Self.minimumEditorHeight, maxHeight: fittedEditorHeight)
                 .help("Type references, or drop text files of references here.")
                 .overlay(alignment: .topLeading) {
                     // An example in place of the empty list, as a text field's placeholder would show.
@@ -169,7 +176,7 @@ struct VerseListPane: View {
         }
         .padding()
         // The controls follow the list; any room left is below them.
-        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
