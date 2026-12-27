@@ -129,10 +129,10 @@ extension SettingsInspector {
                     }
                 }
                 // What counts as one entry: a spelling, every form of a word, or a Strong's number. The same
-                // setting as Compare → Same word.
+                // setting as the Compare tab → Compare:.
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text("Same word")
+                        Text("Compare:")
                         wordMatchingPicker.fixedSize()
                     }
                     wordMatchingCaption

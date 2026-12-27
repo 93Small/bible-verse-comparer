@@ -104,7 +104,7 @@ struct SettingsInspector: View {
         }
     }
 
-    /// Where a setting shows for the current contents: Same word sits by Index entries for a word index.
+    /// Where a setting shows for the current contents: Compare: sits by Index entries for a word index.
     func resolved(_ destination: SettingsDestination) -> SettingsDestination {
         destination == .sameWord && !verses ? .format : destination
     }
@@ -175,7 +175,7 @@ enum SettingsDestination: Hashable {
         case .pageDesign: "Page design"
         case .markingStyles: "Presets"
         case .useColors: "Use colors"
-        case .sameWord: "Same word"
+        case .sameWord: "Compare:"
         case .rareWords: "Word frequency"
         case .phrases: "Shared phrases"
         case .uniqueWords: "Unique verse sections"
@@ -319,7 +319,7 @@ enum SettingsIndex {
             ("Use colors", "black and white grayscale print colour colors off"),
         ])
         + entries(.sameWord, [
-            ("Same word", "exact spelling word forms stemming love loved loveth strong's strongs hebrew greek original language matching"),
+            ("Compare:", "same word exact spelling word forms stemming love loved loveth strong's strongs hebrew greek original language matching"),
         ])
         + entries(.rareWords, [
             ("Word frequency", "rare words once twice three times count mark"),
@@ -391,7 +391,9 @@ enum SettingsIndex {
             ("Marked by hand (word lists, verse by verse)", "unmark mark this verse here context meaning exclude include manual by hand list word clear"),
         ])
 
-    /// The settings matching every word typed, in any order; those whose own name matches first.
+    /// The settings matching every word typed, in any order, those whose name matches first. Words typed
+    /// together that are in a setting's keywords also rank it high, for a former name ("same word" finds
+    /// Compare:).
     static func search(_ query: String) -> [Entry] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
@@ -402,8 +404,17 @@ enum SettingsIndex {
             let text = "\(entry.title) \(entry.destination.section) \(entry.keywords)"
             return words.allSatisfy { has(text, $0) }
         }
-        let byTitle = found.filter { entry in words.allSatisfy { has(entry.title, $0) } }
-        return byTitle + found.filter { !byTitle.contains($0) }
+        // Ranked: the name has the words as typed; the keywords do (several words, so a one-word search
+        // still puts names first); the name has every word; the rest.
+        let phrase = words.joined(separator: " ")
+        func rank(_ entry: Entry) -> Int {
+            if has(entry.title, phrase) { return 0 }
+            if words.count > 1, has(entry.keywords, phrase) { return 1 }
+            if words.allSatisfy({ has(entry.title, $0) }) { return 2 }
+            return 3
+        }
+        // Sorting by rank alone keeps the index order within a rank.
+        return found.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 }
 

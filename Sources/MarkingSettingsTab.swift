@@ -172,7 +172,7 @@ extension SettingsInspector {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 // The title keeps its one line; the menu takes what's left (it's sized to its longest choice).
-                SectionTitle(title: "Same word", symbol: "equal.circle").fixedSize()
+                SectionTitle(title: "Compare:", symbol: "equal.circle").fixedSize()
                 Spacer(minLength: 8)
                 wordMatchingPicker.frame(maxWidth: 180)
             }
@@ -180,17 +180,17 @@ extension SettingsInspector {
         }
     }
 
-    /// The Same word choice. One setting, shown on the Compare tab, and for a word index on the Output tab
+    /// The Compare: choice (what counts as the same word). One setting, shown on the Compare tab, and for a word index on the Output tab
     /// too (by Index entries), where it decides what the index lists.
     var wordMatchingPicker: some View {
-        Picker("Same word", selection: $model.options.wordMatching) {
+        Picker("Compare:", selection: $model.options.wordMatching) {
             ForEach(model.wordMatchingChoices) { Text($0.title).tag($0) }
         }
         .labelsHidden()
         .help("What counts as the same word when counting, marking, listing other verses and making the word index. Changing it compares the list again.")
     }
 
-    /// What the chosen Same word means, or why Strong's numbers aren't used with this Bible.
+    /// What the chosen Compare: setting means, or why Strong's numbers aren't used with this Bible.
     var wordMatchingCaption: some View {
         Text(model.options.wordMatching == .strongs && !model.strongsAvailable
              ? "Only the built-in KJV has Strong’s numbers, so with this Bible words are matched by exact spelling."

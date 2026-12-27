@@ -144,7 +144,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// What the tab holds, shown when the pointer rests on it.
     var summary: LocalizedStringResource {
         switch self {
-        case .compare: "What's marked: Same word, word frequency, shared phrases, unique verse sections, word lists and cross-references (⌘1)"
+        case .compare: "What's marked: Compare: (the same word), word frequency, shared phrases, unique verse sections, word lists and cross-references (⌘1)"
         case .style: "How it looks: presets, colors, bold, italics, underlines, markers and priority (⌘2)"
         case .output: "What's made: format, labels, flash cards, word index and page design (⌘3)"
         }
