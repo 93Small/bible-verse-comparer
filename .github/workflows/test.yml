@@ -1,0 +1,34 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # The project needs Xcode 27 (Swift 6, enhanced-security build settings).
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build and run the tests
+        run: bash build.command --test
+      - name: Show why the tests failed
+        if: failure()
+        run: |
+          grep -nE "error|[Ff]ailed|crash|Restarting|Early unexpected exit|not valid for use in process|code signature" Build/test.log | grep -v linkd.autoShortcut | tail -80 || true
+          echo "----- last 60 lines -----"
+          tail -60 Build/test.log || true
+      - name: Keep the full test log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-log
+          path: Build/test.log
