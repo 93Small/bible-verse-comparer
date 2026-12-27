@@ -48,18 +48,31 @@ struct PerformanceTests {
         #expect(time < 0.25, "\(time) s for \(documents.flashcards.count) cards (was 4.7 s before the word index)")
     }
 
+    /// The fastest of `tries` timings of `body`. The other suites run alongside these tests and marking
+    /// uses every core, so one timing can be several times the usual; the fastest is the fair one.
+    func fastest(of tries: Int = 3, _ label: String = #function, _ body: () throws -> Void) rethrows -> Double {
+        var best = Double.infinity
+        for _ in 0..<tries { best = min(best, try seconds(label, body)) }
+        return best
+    }
+
+    /// HTML with a Words card side set takes no longer than without: it doesn't build the cards. Both are
+    /// timed back to back, so the comparison holds however busy the machine is.
     @Test func otherFormatsSkipBuildingCards() {
+        let comparison = Comparison(Self.matthew)
         var options = Options()
+        let plain = fastest { _ = Documents(comparison: comparison, options: options).html() }
         options.cardFrontContent = .words
         options.cardWordCounts = CardWordCounts(1)
-        let comparison = Comparison(Self.matthew)
-        let time = seconds { _ = Documents(comparison: comparison, options: options).html() }
-        #expect(time < 1.0, "HTML of Matthew in \(time) s")
+        let withCards = fastest { _ = Documents(comparison: comparison, options: options).html() }
+        #expect(withCards < plain * 1.5 + 0.1, "HTML of Matthew in \(withCards) s with a Words card side, \(plain) s without")
+        #expect(plain < 2.0, "HTML of Matthew in \(plain) s (about 0.5 s on its own)")
     }
 
     @Test func largePDFRenders() throws {
-        let documents = Documents(comparison: Comparison(Self.matthew), options: Options())
-        let time = try seconds { _ = try documents.pdf() }
+        let comparison = Comparison(Self.matthew)
+        // A new Documents each time, so no try reuses another's marking.
+        let time = try fastest { _ = try Documents(comparison: comparison, options: Options()).pdf() }
         #expect(time < 3.0, "Matthew PDF in \(time) s (was 1.4 s before line drawing and width caching)")
     }
 

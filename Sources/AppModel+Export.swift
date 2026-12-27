@@ -21,7 +21,7 @@ extension AppModel {
         let panel = NSSavePanel()
         panel.message = "Export \(selected.summary). Use Save Study (⌘S) to keep editing your study later."
         // A word index is named after its title: "… Word Index" or "… Phrase Index".
-        let indexSuffix = comparison.unit != .words && options.concordanceOfPhrases ? " Phrase Index" : " Word Index"
+        let indexSuffix = options.concordanceOfWordLists ?  " \(options.usedListsName ?? "Word List") Index" : comparison.unit != .words && options.concordanceOfPhrases ? " Phrase Index" : " Word Index"
         let baseName = selectedContent == .concordance ? deckName + indexSuffix : deckName
         if selected.isPageImages {
             // A folder of images, one per page (or card side), named after it.
@@ -40,6 +40,7 @@ extension AppModel {
         if !chosen.isEmpty, chosen != filename { filename = chosen }
         busy = true
         error = ""
+        dismissExportNotice()
         status = "Creating \(selected.rawValue)…"
         exportTask = Task {
             defer { exportTask = nil }
@@ -84,7 +85,7 @@ extension AppModel {
             switch result {
             case .success(let (overflow, images)):
                 warnings = overflow
-                status = images > 0 ? "Saved \(images == 1 ? "1 \(selected.rawValue) image" : "\(images) \(selected.rawValue) images") in “\(url.lastPathComponent)”" : "Saved \(url.lastPathComponent)"
+                exportCompleted(at: url, format: selected, images: images)
             case .failure(let error):
                 self.error = error.localizedDescription
                 status = "Export failed. Adjust settings and retry."

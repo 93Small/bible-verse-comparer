@@ -92,6 +92,7 @@ struct AppDefaults {
         if let lists = defaults.data(forKey: Key.wordLists).flatMap({ try? JSONDecoder().decode([WordList].self, from: $0) }) {
             savedOptions.wordLists = WordList.removingStrayEntries(lists)
         }
+        savedOptions.adoptSavedListChoice()
         savedOptions.flashcards = settings.content == .flashcards
         savedOptions.markPhrases = settings.markPhrases
         return savedOptions

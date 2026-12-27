@@ -1,55 +1,127 @@
 import SwiftUI
 import AppKit
 
-/// The Marking tab: what's marked in the verses and how (colors, styles, count numbers, references).
+/// The Compare tab (how words are matched, and what's compared and marked: counts, phrases, unique
+/// sections, word lists, other verses) and the Style tab (how every mark looks).
 extension SettingsInspector {
-    /// What's marked in the verses and how.
-    @ViewBuilder var markingTab: some View {
+    /// What counts as the same word, and what the comparison marks in the verses: each kind of marking on
+    /// or off, which of its counts, and whether the other verses are listed; and the word lists.
+    @ViewBuilder var compareTab: some View {
+        if !verses {
+            Label("For a word index, what it lists is chosen on the Output tab. These choose what's marked in it.", systemImage: "info.circle")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Divider()
+        }
+        wordMatchingSection
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsCard()
+            .settingsAnchor(.sameWord, highlighted: highlighted)
+        Divider()
+        SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords,
+                      help: "Mark each word by how many times it occurs in the list.") {
+            countChoices(counted: "words", counts: [(1, "Once"), (2, "Twice"), (3, "3 times")],
+                         marks: { model.options.marksWordCount($0) }, set: { model.options.setMarksWordCount($0, $1) },
+                         references: $model.options.showWordReferences, onlyColored: $model.options.referencesOnlyForColoredWords)
+        }
+        .settingsAnchor(.rareWords, highlighted: highlighted)
+        Divider()
+        SwitchSection("Shared phrases", symbol: "text.quote", isOn: $model.markPhrases,
+                      help: "Find the longest runs of words each verse shares with others, and mark them, alongside or instead of words.") {
+            VStack(alignment: .leading, spacing: 6) {
+                countChoices(counted: "phrases", counts: [(2, "Twice"), (3, "3 times"), (4, "4 times")],
+                             marks: { model.options.phraseMarking.marksCount($0) }, set: { model.options.phraseMarking.setMarksCount($0, $1) },
+                             references: $model.options.phraseMarking.showReferences, onlyColored: $model.options.phraseMarking.referencesOnlyForColored)
+                if verses {
+                    Toggle(isOn: $model.options.phraseMarking.showsOverlaps) { Label("Show overlapping phrases", systemImage: "square.on.square") }
+                        .help("Give every shared phrase a word belongs to its own bookends and occurrence number, including phrases that overlap or sit inside longer ones. Off, only each word's longest phrase gets them. Colors always follow the longest phrase.")
+                }
+                shortestPhraseControl
+            }
+        }
+        .settingsAnchor(.phrases, highlighted: highlighted)
+        if verses {
+            Divider()
+            SwitchSection("Unique verse sections", symbol: "text.line.first.and.arrowtriangle.forward", isOn: $model.options.marksUniqueSections,
+                          help: "Mark each verse's opening and closing words that no other compared verse shares.") {
+                VStack(alignment: .leading, spacing: 6) {
+                    UniqueMarkingControls(title: "beginnings", name: "Opening words", marking: $model.options.uniqueBeginning, markerPlacement: "after")
+                    UniqueMarkingControls(title: "endings", name: "Closing words", marking: $model.options.uniqueEnding, markerPlacement: "before")
+                }
+            }
+            .settingsAnchor(.uniqueWords, highlighted: highlighted)
+        }
+        Divider()
+        SettingsSection("Word lists", symbol: "list.bullet.rectangle", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
+            .settingsAnchor(.wordLists, highlighted: highlighted)
+    }
+
+    /// Which counts of a kind are marked (a checkbox each), and whether each marked one lists the other
+    /// verses it's in; the ⋯ button holds the reference choices.
+    func countChoices(counted: String, counts: [(Int, String)], marks: @escaping (Int) -> Bool, set: @escaping (Int, Bool) -> Void,
+                      references: Binding<Bool>, onlyColored: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Mark \(counted) used").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                ForEach(counts, id: \.0) { count, title in
+                    Toggle(title, isOn: Binding(get: { marks(count) }, set: { set(count, $0) }))
+                        .help("Mark \(counted) used \(title.lowercased()). Unchecked, they're left plain: no color, style, markers or cross-references.")
+                }
+            }
+            if verses {
+                HStack(spacing: 6) {
+                    Toggle(isOn: references) { Label("Show cross-references", systemImage: "textformat.subscript") }
+                        .help("After each marked \(counted.dropLast()), list the other compared verses that contain it, like [John 3:16].")
+                    if showsAdvanced {
+                        ReferenceOptionsButton(model: model, counted: counted, onlyColored: onlyColored)
+                            .disabled(!references.wrappedValue)
+                    }
+                }
+            }
+        }
+    }
+
+    /// How every marking looks: the style and colors, then each kind of marking that's on, the word lists
+    /// that are on, and the priority.
+    @ViewBuilder var styleTab: some View {
         if !verses {
             Label("Sets how the index's words and phrases look.", systemImage: "info.circle")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .help("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Export tab.")
+                .help("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Output tab.")
             Divider()
         }
-        // The tab-wide choices share one card, like the sections below: the style, colors on or off, and
-        // (for verses) what counts as the same word.
+        // The tab-wide choices share one card: the style, and colors on or off.
         VStack(alignment: .leading, spacing: 8) {
             MarkingStylePicker(model: model)
                 .padding(.leading, 24)   // lines its symbol up with the section symbols under it
                 .settingsAnchor(.markingStyles, highlighted: highlighted)
             Divider()
             useColorsSection
-            // For a word index, what counts as one word decides what the index lists, so it's on the Export tab.
-            if verses {
-                Divider()
-                wordMatchingSection
-                    .settingsAnchor(.sameWord, highlighted: highlighted)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .settingsCard()
         Divider()
-        SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords,
-                      help: "Color and style each word by how many times it occurs in the list.") { wordsSection }
-            .settingsAnchor(.rareWords, highlighted: highlighted)
+        LookSection("Word frequency", symbol: "number", isOn: model.options.markWords) { wordsSection }
+            .settingsAnchor(.wordLook, highlighted: highlighted)
         Divider()
-        SwitchSection("Shared phrases", symbol: "text.quote", isOn: $model.markPhrases,
-                      help: "Find the longest runs of words each verse shares with others, and mark them (highlighted by default), alongside or instead of words.") { phrasesSection }
-            .settingsAnchor(.phrases, highlighted: highlighted)
+        LookSection("Shared phrases", symbol: "text.quote", isOn: model.markPhrases) { phrasesSection }
+            .settingsAnchor(.phraseLook, highlighted: highlighted)
         if verses {
             Divider()
-            SwitchSection("Unique verse sections", symbol: "text.line.first.and.arrowtriangle.forward", isOn: $model.options.marksUniqueSections,
-                          help: "Mark each verse's opening and closing words that no other compared verse shares.") {
+            LookSection("Unique verse sections", symbol: "text.line.first.and.arrowtriangle.forward", isOn: model.options.marksUniqueSections) {
                 VStack(alignment: .leading, spacing: 10) {
                     UniqueMarkingControls(title: "beginnings", name: "Opening words", marking: $model.options.uniqueBeginning, markerPlacement: "after",
-                                          colorsOn: model.options.useColors)
+                                          colorsOn: model.options.useColors, styleOnly: true)
                     UniqueMarkingControls(title: "endings", name: "Closing words", marking: $model.options.uniqueEnding, markerPlacement: "before",
-                                          matchesBeginnings: $model.options.uniqueEndingMatchesBeginning, colorsOn: model.options.useColors)
+                                          matchesBeginnings: $model.options.uniqueEndingMatchesBeginning, colorsOn: model.options.useColors, styleOnly: true)
                 }
             }
-            .settingsAnchor(.uniqueWords, highlighted: highlighted)
+            .settingsAnchor(.uniqueLook, highlighted: highlighted)
         }
+        Divider()
+        LookSection("Word lists", symbol: "list.bullet.rectangle", isOn: true) { WordListStylesSection(model: model) }
+            .settingsAnchor(.listLook, highlighted: highlighted)
         if verses && showsAdvanced {
             Divider()
             SettingsSection("Marking priority", summary: prioritySummary, symbol: "list.number", isExpanded: $prioritiesOpen) {
@@ -57,6 +129,19 @@ extension SettingsInspector {
             }
             .settingsAnchor(.priorities, highlighted: highlighted)
         }
+    }
+
+    /// The shortest run of words that counts as a shared phrase.
+    var shortestPhraseControl: some View {
+        // The label and value sit above the slider, so the narrow panel never cuts them off.
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Shortest shared phrase: \(model.longestPhraseMinimum) words").monospacedDigit()
+            Slider(value: Binding(get: { Double(model.longestPhraseMinimum) }, set: { model.longestPhraseMinimum = Int($0.rounded()) }),
+                   in: Double(ComparisonUnit.phraseLengths.lowerBound)...Double(ComparisonUnit.phraseLengths.upperBound))
+                .accessibilityLabel("Shortest phrase")
+                .accessibilityValue("\(model.longestPhraseMinimum) words")
+        }
+        .help("The shortest shared phrase that counts. Raise it to see only longer passages the verses have in common.")
     }
 
     /// The master color switch: off gives black-and-white output with every style kept.
@@ -87,7 +172,7 @@ extension SettingsInspector {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 // The title keeps its one line; the menu takes what's left (it's sized to its longest choice).
-                SectionTitle(title: "Same word", symbol: "equal.circle").fixedSize()
+                SectionTitle(title: "Compare:", symbol: "equal.circle").fixedSize()
                 Spacer(minLength: 8)
                 wordMatchingPicker.frame(maxWidth: 180)
             }
@@ -95,17 +180,17 @@ extension SettingsInspector {
         }
     }
 
-    /// The Same word choice. One setting, shown on the Marking tab for verses and flash cards and on the
-    /// Export tab (by Index entries) for a word index.
+    /// The Compare: choice (what counts as the same word). One setting, shown on the Compare tab, and for a word index on the Output tab
+    /// too (by Index entries), where it decides what the index lists.
     var wordMatchingPicker: some View {
-        Picker("Same word", selection: $model.options.wordMatching) {
+        Picker("Compare:", selection: $model.options.wordMatching) {
             ForEach(model.wordMatchingChoices) { Text($0.title).tag($0) }
         }
         .labelsHidden()
         .help("What counts as the same word when counting, marking, listing other verses and making the word index. Changing it compares the list again.")
     }
 
-    /// What the chosen Same word means, or why Strong's numbers aren't used with this Bible.
+    /// What the chosen Compare: setting means, or why Strong's numbers aren't used with this Bible.
     var wordMatchingCaption: some View {
         Text(model.options.wordMatching == .strongs && !model.strongsAvailable
              ? "Only the built-in KJV has Strong’s numbers, so with this Bible words are matched by exact spelling."
@@ -127,11 +212,12 @@ extension SettingsInspector {
             countMarkingGroup(
                 counted: "words",
                 colorStyle: $model.options.colorStyle, opacity: $model.options.highlightOpacity, separate: $model.options.separateHighlightOpacities,
-                rows: [
+                // Only the counts marked on the Compare tab.
+                rows: zip([1, 2, 3], [
                     CountRow(title: "Used once", isOn: $model.options.colorOnce, text: \.blue, highlight: \.highlightOnce, style: $model.options.styleOnce, opacity: $model.options.highlightOnceOpacity),
                     CountRow(title: "Used twice", isOn: $model.options.colorTwice, text: \.green, highlight: \.highlightTwice, style: $model.options.styleTwice, opacity: $model.options.highlightTwiceOpacity),
                     CountRow(title: "Used 3 times", isOn: $model.options.colorThreeTimes, text: \.red, highlight: \.highlightThreeTimes, style: $model.options.styleThreeTimes, opacity: $model.options.highlightThreeTimesOpacity),
-                ],
+                ]).filter { model.options.marksWordCount($0.0) }.map(\.1),
                 note: "Words used four or more times are left unmarked. Their underline is double.",
                 markers: $model.options.countMarkers, markerStyle: $model.options.markerStyle,
                 markerPosition: $model.options.markerPosition,
@@ -143,23 +229,14 @@ extension SettingsInspector {
     /// Finding the longest runs of words the verses share, and marking them by how often they're shared.
     @ViewBuilder var phrasesSection: some View {
         VStack(alignment: .leading, spacing: 7) {
-            // The label and value sit above the slider, so the narrow panel never cuts them off.
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Shortest phrase: \(model.longestPhraseMinimum) words").monospacedDigit()
-                Slider(value: Binding(get: { Double(model.longestPhraseMinimum) }, set: { model.longestPhraseMinimum = Int($0.rounded()) }),
-                       in: Double(ComparisonUnit.phraseLengths.lowerBound)...Double(ComparisonUnit.phraseLengths.upperBound))
-                    .accessibilityLabel("Shortest phrase")
-                    .accessibilityValue("\(model.longestPhraseMinimum) words")
-            }
-            .help("The shortest shared phrase that counts. Raise it to see only longer passages the verses have in common.")
             countMarkingGroup(
                 counted: "phrases",
                 colorStyle: $model.options.phraseMarking.colorStyle, opacity: $model.options.phraseMarking.opacity, separate: $model.options.phraseMarking.separateOpacities,
-                rows: [
+                rows: zip([2, 3, 4], [
                     CountRow(title: "Used twice", isOn: $model.options.phraseMarking.colorTwice, text: \.phraseMarking.twice, highlight: \.phraseMarking.highlightTwice, style: $model.options.phraseMarking.styleTwice, opacity: $model.options.phraseMarking.twiceOpacity),
                     CountRow(title: "Used 3 times", isOn: $model.options.phraseMarking.colorThreeTimes, text: \.phraseMarking.threeTimes, highlight: \.phraseMarking.highlightThreeTimes, style: $model.options.phraseMarking.styleThreeTimes, opacity: $model.options.phraseMarking.threeTimesOpacity),
                     CountRow(title: "Used 4 times", isOn: $model.options.phraseMarking.colorFourTimes, text: \.phraseMarking.fourTimes, highlight: \.phraseMarking.highlightFourTimes, style: $model.options.phraseMarking.styleFourTimes, opacity: $model.options.phraseMarking.fourTimesOpacity),
-                ],
+                ]).filter { model.options.phraseMarking.marksCount($0.0) }.map(\.1),
                 note: "Phrases used only once, or five or more times, are left unmarked. Their underline is thick.",
                 markers: $model.options.phraseMarking.countMarkers, markerStyle: $model.options.phraseMarking.markerStyle,
                 markerPosition: $model.options.phraseMarking.markerPosition,
@@ -243,15 +320,10 @@ extension SettingsInspector {
                 if markerStyle.wrappedValue == .letters {
                     Text("A = 1 · B = 2 · C = 3 · D = 4").font(.caption).foregroundStyle(.secondary)
                 }
-            }
-            if verses {
-                HStack(spacing: 6) {
-                    Toggle(isOn: references) { Label("Show cross-references", systemImage: "textformat.subscript") }
-                        .help("After each counted \(counted.dropLast()), lists the other compared verses that contain it, like [John 3:16].")
-                    if showsAdvanced {
-                        ReferenceOptionsButton(model: model, counted: counted, onlyColored: onlyColored)
-                            .disabled(!references.wrappedValue)
-                    }
+                // Phrases span several words, so their number can mark where each one starts too.
+                if counted == "phrases" {
+                    Toggle("Number both ends of each phrase", isOn: $model.options.phraseMarking.markersOnBothEnds)
+                        .help("Put the occurrence number before each phrase (and its opening bookend) as well as after it, like ²[God so loved the world]², so the two ends of overlapping phrases can be matched up.")
                 }
             }
         }
@@ -346,8 +418,9 @@ extension SettingsInspector {
     }
 }
 
-/// The Style menu at the top of the Marking tab: the built-in and saved marking styles (the one in use
-/// checked), saving the current marking as a style, and deleting saved ones.
+/// The Preset menu at the top of the Style tab: the built-in and saved presets (the one in use
+/// checked), saving the current marking as a preset, and deleting saved ones. (In code a preset is a
+/// MarkingStyle; only the names people read say preset.)
 struct MarkingStylePicker: View {
     @Bindable var model: AppModel
     @State private var naming = false
@@ -357,7 +430,7 @@ struct MarkingStylePicker: View {
         let current = model.currentMarkingStyle
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Label("Style", systemImage: "wand.and.stars")
+                Label("Preset", systemImage: "wand.and.stars")
                 Menu(current?.name ?? "Custom") {
                     Section("Built in") {
                         ForEach(MarkingStyle.builtIn) { style in item(style, current: current) }
@@ -368,12 +441,12 @@ struct MarkingStylePicker: View {
                         }
                     }
                     Divider()
-                    Button("Save Current Marking as a Style…") {
+                    Button("Save Current Marking as a Preset…") {
                         name = current.map { MarkingStyle.builtIn.contains($0) ? "" : $0.name } ?? ""
                         naming = true
                     }
                     if !model.markingStyles.isEmpty {
-                        Menu("Delete Style") {
+                        Menu("Delete Preset") {
                             ForEach(model.markingStyles) { style in
                                 Button(style.name) { model.deleteMarkingStyle(style.id) }
                             }
@@ -388,16 +461,16 @@ struct MarkingStylePicker: View {
                 Text("\(nearest.style.name), with changed \(nearest.changes.formatted(.list(type: .and))).")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .help("Choose \(nearest.style.name) in the menu to go back to it, or save this marking as a style of your own.")
+                    .help("Choose \(nearest.style.name) in the menu to go back to it, or save this marking as a preset of your own.")
             }
         }
-        .alert("Save marking style", isPresented: $naming) {
+        .alert("Save preset", isPresented: $naming) {
             TextField("Name", text: $name)
             Button("Save") { model.saveMarkingStyle(named: name) }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Saves the colors, styles, count numbers, other-verse and opening/closing word settings under a name, to use again from this menu. A style with the same name is replaced.")
+            Text("Saves the colors, styles, count numbers, other-verse and opening/closing word settings under a name, to use again from this menu. A preset with the same name is replaced.")
         }
     }
 

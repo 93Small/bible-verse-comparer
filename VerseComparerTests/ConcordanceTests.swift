@@ -55,6 +55,128 @@ struct ConcordanceTests {
         #expect(lines.contains("loved,3,2,John 3:16; 1 John 4:10 (×2)"))
     }
 
+    /// Options indexing the words of the second of two lists (the first styles only).
+    private func wordListOptions() -> Options {
+        var options = Options()
+        options.wordLists = [
+            WordList(name: "Other", entries: ["world"], color: .cyan),
+            WordList(name: "Gospel", entries: ["Love", "hated", "gave", "only begotten Son", "propitiation", "loved"], color: .yellow),
+        ]
+        options.wordLists[1].enabled = false
+        // The index uses the lists that are on, except Style Only ones; choosing one switches it on.
+        options.setUsesList(options.wordLists[1].id, true)
+        options.setUsesList(options.wordLists[0].id, false)
+        options.indexEntries = .wordLists
+        return options
+    }
+
+    @Test func wordListIndexListsTheChosenListsWordsInTheVerses() throws {
+        let docs = Documents(comparison: Self.sample, options: wordListOptions())
+        let concordance = docs.concordance()
+        #expect(concordance.title == "Gospel Index")
+        // Matched by spelling: "Love" in the list finds "love" in 1 John 4:10; "hated" isn't in the verses.
+        #expect(concordance.entries.map(\.word) == ["gave", "Love", "loved", "only begotten Son", "propitiation"])
+        #expect(concordance.sections.map(\.title) == ["G", "L", "O", "P"], "one A–Z index")
+        let loved = try entry("loved", in: concordance)
+        #expect(docs.concordanceReferences(loved) == "John 3:16; 1 John 4:10 (×2)")
+        #expect(docs.concordanceReferences(try entry("only begotten Son", in: concordance)) == "John 3:16", "a listed phrase matches its words in a row")
+        #expect(concordance.summary == "5 words from Gospel · \(concordance.totalWords) occurrences · 4 verses")
+        // Plain bold, without the list's color.
+        let runs = docs.concordanceRuns(loved)
+        #expect(runs.first?.bold == true && runs.first?.list == nil && runs.first?.background == nil)
+    }
+
+    @Test func wordListIndexCombinesTheChosenLists() throws {
+        var options = wordListOptions()
+        options.wordLists.append(WordList(name: "Places", entries: ["world", "Jerusalem"], color: .green))
+        options.setUsesList(options.wordLists[2].id, true)
+        options.setUsesList(options.wordLists[0].id, true)
+        let concordance = Documents(comparison: Self.sample, options: options).concordance()
+        // The names joined as the Mac's language joins a list ("Other, Gospel and Places").
+        let joined = ListFormatter.localizedString(byJoining: ["Other", "Gospel", "Places"])
+        #expect(concordance.title == "\(joined) Index")
+        // One A–Z index; "world" is in two lists but listed once, and Jerusalem isn't in the verses.
+        #expect(concordance.entries.map(\.word) == ["gave", "Love", "loved", "only begotten Son", "propitiation", "world"])
+        #expect(options.usedListsName == joined)
+        // Flash cards use the same lists.
+        #expect(options.usedListIndices == [0, 1, 2])
+    }
+
+    @Test func wordListIndexFollowsSameWord() throws {
+        var options = wordListOptions()
+        options.wordLists[1].entries = ["love"]
+        let forms = Comparison(Self.sample.verses.map(\.verse), matching: .forms)
+        let concordance = Documents(comparison: forms, options: options).concordance()
+        // With word forms, "love" also finds "loved" (three times) as well as "love" (twice).
+        let love = try #require(concordance.entries.first)
+        #expect(love.word == "love (loved)")
+        #expect(love.count == 5)
+        // By spelling it's only "love" (Romans 5:8, 1 John 4:10).
+        #expect(Documents(comparison: Self.sample, options: options).concordance().entries.map(\.count) == [2])
+    }
+
+    @Test func wordListIndexCSVAndChoices() {
+        let data = Documents(comparison: Self.sample, options: wordListOptions()).concordanceCSV()
+        let lines = String(decoding: data, as: UTF8.self).dropFirst().components(separatedBy: "\r\n").filter { !$0.isEmpty }
+        #expect(lines.first == "Word,Occurrences,Verses,References")
+        #expect(lines.contains("loved,3,2,John 3:16; 1 John 4:10 (×2)"))
+        // No list chosen says so.
+        var options = wordListOptions()
+        options.setUsesList(options.wordLists[1].id, false)
+        let empty = Documents(comparison: Self.sample, options: options).concordance()
+        #expect(empty.entries.isEmpty && empty.summary.hasPrefix("No word lists are chosen"))
+        options.wordLists = []
+        #expect(Documents(comparison: Self.sample, options: options).concordance().entries.isEmpty)
+    }
+
+    @Test func styleOnlyListsAreLeftOutOfTheIndex() {
+        var options = wordListOptions()
+        #expect(options.wordLists[0].enabled && options.wordLists[0].styleOnly)
+        #expect(options.usedLists.map(\.name) == ["Gospel"])
+        // Switched off, a list is in nothing; switched on again it's back in the index.
+        options.wordLists[1].enabled = false
+        #expect(options.usedLists.isEmpty)
+        options.wordLists[0].styleOnly = false
+        #expect(options.usedLists.map(\.name) == ["Other"])
+        // Saved with the list.
+        let saved = try? PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(options.wordLists[1]))
+        #expect(saved?.styleOnly == false)
+        var styleOnly = options.wordLists[1]
+        styleOnly.styleOnly = true
+        #expect((try? PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(styleOnly)))?.styleOnly == true)
+    }
+
+    @Test func aChoiceSavedBeforeStyleOnlyBecomesStyleOnly() throws {
+        var options = Options()
+        options.wordLists = [
+            WordList(name: "Chosen", entries: ["world"], color: .cyan),
+            WordList(name: "Not chosen", entries: ["love"], color: .yellow),
+            WordList(name: "Off", entries: ["gave"], color: .green),
+        ]
+        options.wordLists[2].enabled = false
+        // Settings from before: Used in chose only the first list.
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(options)) as? [String: Any])
+        json["savedCardWordLists"] = [options.wordLists[0].id.uuidString]
+        var old = try JSONDecoder().decode(Options.self, from: JSONSerialization.data(withJSONObject: json))
+        old.adoptSavedListChoice()
+        #expect(old.wordLists.map(\.styleOnly) == [false, true, false], "the list that was on but not chosen styles only")
+        #expect(old.usedLists.map(\.name) == ["Chosen"])
+        // Done once: the old choice isn't saved again.
+        let again = try JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any]
+        #expect(again?["savedCardWordLists"] == nil)
+    }
+
+    @Test func indexEntriesChoiceIsSavedAndOldStudiesOpen() throws {
+        var options = Options()
+        options.indexEntries = .wordLists
+        #expect(!options.concordanceOfPhrases)
+        let decoded = try PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(options))
+        #expect(decoded.indexEntries == .wordLists)
+        options.indexEntries = .phrases
+        #expect(options.concordanceOfPhrases && !options.concordanceOfWordLists)
+        #expect(Options().indexEntries == .words)
+    }
+
     @Test func csvFieldsAreQuotedAndFormulasNeutralized() {
         #expect(Documents.csvField("plain") == "plain")
         #expect(Documents.csvField("a,b") == "\"a,b\"")
@@ -218,7 +340,7 @@ struct PhraseConcordanceTests {
     }
 
     @Test func phraseConcordanceExportsSayPhrases() {
-        var options = Options()
+        var options = Options.classicPhrases
         options.concordanceOfPhrases = true
         let documents = Documents(comparison: Comparison(Self.verses, unit: .longestPhrases()), options: options)
         let html = String(decoding: documents.concordanceHTML(), as: UTF8.self)
@@ -233,7 +355,7 @@ struct PhraseConcordanceTests {
     }
 }
 
-/// The word index chooses on its own whether it lists phrases; the Marking tab only sets how they look.
+/// The word index chooses on its own whether it lists phrases; the Style tab only sets how they look.
 @MainActor
 struct PhraseIndexTests {
     @Test func phraseIndexFindsPhrasesWithMarkingOff() async throws {
@@ -269,7 +391,7 @@ struct PhraseIndexTests {
             Verse(book: "Genesis", chapter: 1, number: 1, text: "In the beginning God created the heaven and the earth."),
             Verse(book: "John", chapter: 1, number: 1, text: "In the beginning was the Word."),
         ], unit: .longestPhrases())
-        var options = Options()
+        var options = Options.classicPhrases
         options.concordanceOfPhrases = true
         options.markPhrases = true
         let marked = Documents(comparison: comparison, options: options)

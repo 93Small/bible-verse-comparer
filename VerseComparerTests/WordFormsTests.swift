@@ -16,6 +16,15 @@ struct WordFormsTests {
         ["come", "came", "cometh", "coming"], ["begin", "beginning", "began"], ["try", "tried"],
         ["king", "kings"], ["need", "needs", "needed"], ["eye", "eyes"], ["house", "houses"],
         ["god", "gods", "god's"], ["man", "men"], ["have", "hath", "had", "hast"],
+        ["baptize", "baptized", "baptizest", "baptizeth", "baptizing", "baptism", "baptisms", "baptist", "baptist's"],
+        // Families: the action, the one who does it, the quality, comparatives and ordinals.
+        ["judge", "judged", "judgment", "judgments", "judgement"], ["circumcise", "circumcised", "circumcision"],
+        ["pray", "prayed", "prayer", "prayers"], ["keep", "kept", "keeper", "keepers"], ["sin", "sinner", "sinful"],
+        ["redeem", "redeemed", "redeemer"], ["sing", "sang", "singer", "singers"], ["hear", "heard", "hearer"],
+        ["righteous", "righteousness", "righteousnesses"], ["faith", "faithful", "faithfulness"],
+        ["holy", "holiness", "holier", "holiest"], ["great", "greater", "greatest", "greatness"],
+        ["create", "created", "creation", "creator", "creature", "creatures"], ["glory", "glorious", "glorieth"],
+        ["seven", "seventh"], ["four", "fourth"], ["hundred", "hundredth"], ["bless", "blessed", "blessedness"],
     ])
     func formsShareAStem(_ forms: [String]) {
         #expect(Set(forms.map(WordForms.stem)).count == 1, "\(forms.map { "\($0)→\(WordForms.stem($0))" })")
@@ -24,7 +33,10 @@ struct WordFormsTests {
     /// Words that only look like forms of other words stay apart.
     @Test(arguments: [("priest", "pry"), ("beast", "be"), ("feast", "fee"), ("east", "ea"), ("morning", "morn"),
                       ("evening", "even"), ("forest", "for"), ("this", "thi"), ("jesus", "jesu"), ("inn", "in"),
-                      ("water", "wat"), ("thing", "th")])
+                      ("water", "wat"), ("thing", "th"), ("witness", "wit"), ("earth", "ear"), ("potter", "pot"),
+                      ("summer", "sum"), ("shoulder", "should"), ("corner", "corn"), ("handful", "hand"),
+                      ("business", "busy"), ("conversation", "convert"), ("brother", "broth"), ("seventy", "seven"),
+                      ("health", "heal"), ("master", "mast"), ("tender", "tend")])
     func lookalikesStayApart(_ pair: (String, String)) {
         #expect(WordForms.stem(pair.0) != WordForms.stem(pair.1))
     }

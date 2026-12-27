@@ -18,7 +18,7 @@ enum TourStep: Int, CaseIterable {
         case .references: "Enter one reference per line, such as John 3:16 or Psalm 23. You can also search the Bible."
         case .preview: "In the verse preview, click a word to see how often it appears and which verses share it."
         case .key: "The key shows how often words and phrases occur. Click a sample to change its marking. CSV has no markings."
-        case .settings: "In Settings, use Marking to change colors or Export to adjust the layout and flash cards."
+        case .settings: "In Settings, Compare chooses what is marked, Style how it looks, and Output the layout and flash cards."
         case .export: "Save Study (⌘S) keeps your work editable. Choose a format and Export (⌘E) to share a copy."
         }
     }
@@ -32,6 +32,24 @@ extension View {
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
+    }
+}
+
+/// Compares a span of whole books, such as the whole Bible or a testament, replacing the verse list.
+struct WholeTextMenu: View {
+    let model: AppModel
+    var body: some View {
+        Menu("Compare Whole Books") {
+            ForEach(AppModel.wholeTexts, id: \.title) { whole in
+                Button(whole.title) {
+                    model.useWholeText(whole.list)
+                    model.showWelcome = false
+                }
+            }
+        }
+        .fixedSize()
+        .disabled(model.busy || model.bibleFolder == nil)
+        .help("Compare the whole Bible, a testament or a group of books. Edit → Undo restores your list.")
     }
 }
 
@@ -103,8 +121,8 @@ struct StartComparison: View {
             Label("Start a comparison", systemImage: "book.pages")
         } description: {
             Text(model.autoCompare
-                 ? "Enter references such as John 3:16 and Romans 5:8, one per line. The preview updates automatically."
-                 : "Enter one reference per line, then press ⌘↩ to compare.")
+                 ? "Enter references such as John 3:16, Psalm 23 or Genesis–Revelation, one per line. The preview updates automatically."
+                 : "Enter one reference per line (John 3:16, Psalm 23, Genesis–Revelation), then press ⌘↩ to compare.")
         } actions: {
             VStack {
                 if !versesShown { Button("Show Verse List") { versesShown = true } }
@@ -114,6 +132,7 @@ struct StartComparison: View {
                 Button("Search Bible") { model.showingBibleSearch = true }
                     .disabled(model.bibleFolder == nil)
                 ExampleMenu(model: model)
+                WholeTextMenu(model: model)
                 Button("Open Study…", action: model.openList)
             }
         }
@@ -146,7 +165,11 @@ struct EmptyCards: View {
         ContentUnavailableView {
             Label("No flash cards generated", systemImage: "rectangle.stack")
         } description: {
-            if model.options.cardFocus.showsPhrases {
+            if model.options.cardFocus.showsListWords {
+                Text(model.options.usedListIndices.isEmpty
+                     ? "Switch on a word list on the Compare tab (Style Only lists are left out)."
+                     : "None of the chosen word lists' words are in these verses. Choose another list or add more verses.")
+            } else if model.options.cardFocus.showsPhrases {
                 Text(model.options.cardPhraseCounts.isEmpty
                      ? "Select at least one phrase frequency in Flash cards."
                      : "No shared phrases match the selected frequencies. Try a different frequency or a shorter phrase.")
