@@ -15,6 +15,9 @@ struct SettingsSearchTests {
         #expect(SettingsDestination.wordLook.tab == .style && SettingsDestination.rareWords.tab == .compare)
         #expect(sections("softness") == [.pageDesign])
         #expect(sections("strong's") == [.sameWord])
+        // How words are matched is with what's compared, not with how it looks.
+        #expect(SettingsDestination.sameWord.tab == .compare)
+        #expect(sections("shortest shared") == [.phrases])
         #expect(sections("title page") == [.format])
         #expect(sections("psalm") == [.verseLabels])
     }

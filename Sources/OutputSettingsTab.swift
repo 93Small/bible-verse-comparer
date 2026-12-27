@@ -129,7 +129,7 @@ extension SettingsInspector {
                     }
                 }
                 // What counts as one entry: a spelling, every form of a word, or a Strong's number. The same
-                // setting as Marking → Same word, which shows there for verses and flash cards.
+                // setting as Compare → Same word.
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text("Same word")
@@ -138,7 +138,7 @@ extension SettingsInspector {
                     wordMatchingCaption
                 }
                 if model.options.concordanceOfPhrases {
-                    // The same setting as Marking → Shared phrases.
+                    // The same setting as Compare → Shared phrases.
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Shortest phrase: \(model.longestPhraseMinimum) words").monospacedDigit()
                         Slider(value: Binding(get: { Double(model.longestPhraseMinimum) }, set: { model.longestPhraseMinimum = Int($0.rounded()) }),
@@ -146,7 +146,7 @@ extension SettingsInspector {
                             .accessibilityLabel("Shortest phrase")
                             .accessibilityValue("\(model.longestPhraseMinimum) words")
                     }
-                    .help("The shortest shared phrase the index lists. The same setting as Marking → Shared phrases.")
+                    .help("The shortest shared phrase the index lists. The same setting as Compare → Shared phrases.")
                 }
             }
             if verses {

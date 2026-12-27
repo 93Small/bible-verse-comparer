@@ -145,9 +145,9 @@ struct SettingsInspector: View {
         case .verseLabels: tab = .output; verseLabelsOpen = true
         case .flashcards: model.content = .flashcards; tab = .output; flashcardsOpen = true
         case .pageDesign: model.format = .pdf; tab = .output; pageDesignOpen = true
-        case .markingStyles, .useColors, .sameWord, .wordLook, .phraseLook, .listLook: tab = .style
+        case .markingStyles, .useColors, .wordLook, .phraseLook, .listLook: tab = .style
         case .uniqueLook: if !verses { model.content = .verses }; tab = .style
-        case .rareWords, .phrases: tab = .compare
+        case .sameWord, .rareWords, .phrases: tab = .compare
         case .uniqueWords: if !verses { model.content = .verses }; tab = .compare
         case .priorities: model.content = .verses; tab = .style; prioritiesOpen = true
         case .wordLists: tab = .compare; wordListsOpen = true
@@ -191,8 +191,8 @@ enum SettingsDestination: Hashable {
     var tab: SettingsTab {
         switch self {
         case .format, .verseLabels, .flashcards, .pageDesign: .output
-        case .markingStyles, .useColors, .sameWord, .priorities, .wordLook, .phraseLook, .uniqueLook, .listLook: .style
-        case .rareWords, .phrases, .uniqueWords, .wordLists: .compare
+        case .markingStyles, .useColors, .priorities, .wordLook, .phraseLook, .uniqueLook, .listLook: .style
+        case .sameWord, .rareWords, .phrases, .uniqueWords, .wordLists: .compare
         }
     }
 }
@@ -334,7 +334,7 @@ enum SettingsIndex {
             ("Mark phrases used twice, 3 times, 4 times", "which counts twice three four times mark unmarked plain"),
             ("Phrase cross-references", "cross references other verses"),
         ])
-        + entries(.markingStyles, [
+        + entries(.phrases, [
             ("Shortest shared phrase", "phrase length minimum words"),
         ])
         + entries(.wordLook, [
