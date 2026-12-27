@@ -39,9 +39,12 @@ enum PerformanceTrace {
         // Word lists are the user's content, like the verse list, so they survive a reset.
         let lists = options.wordLists
         let notes = options.verseNotes
+        let exclusions = options.listExclusions, additions = options.listAdditions
         options = Options()
         options.wordLists = lists
         options.verseNotes = notes
+        options.listExclusions = exclusions
+        options.listAdditions = additions
         let settings = AppDefaults()
         content = settings.content
         format = settings.format
@@ -181,6 +184,35 @@ enum PerformanceTrace {
     /// How many verses the last comparison's list selected before the limit, for the slider's range.
     var selectedCount = 0
     var status = "Loading the bundled KJV…"
+    /// Keep the last successful destination available from File even after dismissal.
+    private(set) var lastExportURL: URL?
+    private(set) var exportNotice: String?
+
+    func exportCompleted(at url: URL, format: ExportKind, images: Int) {
+        lastExportURL = url
+        let detail = images == 0 ? url.lastPathComponent
+            : "\(images) \(format.rawValue) \(images == 1 ? "image" : "images") in \(url.lastPathComponent)"
+        exportNotice = "Export complete — \(detail)"
+        status = routineStatus
+    }
+
+    func dismissExportNotice() {
+        exportNotice = nil
+    }
+
+    func revealLastExport() {
+        guard let url = lastExportURL else { return }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        exportNotice = nil
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            lastExportURL = nil
+            error = "Couldn’t find “\(url.lastPathComponent)”. It may have been moved or deleted."
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
     /// The status when nothing is happening: what the last comparison found, or the loaded Bible. The
     /// window's subtitle shows it, so the status bar only appears for anything else (work, errors, notices).
     private(set) var routineStatus = ""
@@ -480,11 +512,11 @@ enum PerformanceTrace {
     var listFile: URL?
     var studyFile: URL?
     var studyCreated: Date?
-    @ObservationIgnored private var personalLibrary: (notes: [String: String], lists: [WordList])?
+    @ObservationIgnored private var personalLibrary: (notes: [String: String], lists: [WordList], exclusions: [String: [String]], additions: [String: [String: UUID]])?
 
     // Opened studies own their notes and lists. Keep the personal library intact across launches.
     func beginStudy() {
-        if personalLibrary == nil { personalLibrary = (options.verseNotes, options.wordLists) }
+        if personalLibrary == nil { personalLibrary = (options.verseNotes, options.wordLists, options.listExclusions, options.listAdditions) }
         undoRunTask?.cancel()
         undoRunTask = nil
         limitTask?.cancel()
@@ -503,6 +535,8 @@ enum PerformanceTrace {
         if let personalLibrary {
             options.verseNotes = personalLibrary.notes
             options.wordLists = personalLibrary.lists
+            options.listExclusions = personalLibrary.exclusions
+            options.listAdditions = personalLibrary.additions
             self.personalLibrary = nil
             undoManager?.removeAllActions()
         }
@@ -513,6 +547,8 @@ enum PerformanceTrace {
         if let personalLibrary {
             saved.verseNotes = personalLibrary.notes
             saved.wordLists = personalLibrary.lists
+            saved.listExclusions = personalLibrary.exclusions
+            saved.listAdditions = personalLibrary.additions
         }
         preferences.save(saved)
     }

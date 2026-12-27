@@ -23,9 +23,15 @@ extension SettingsInspector {
         Divider()
         SwitchSection("Shared phrases", symbol: "text.quote", isOn: $model.markPhrases,
                       help: "Find the longest runs of words each verse shares with others, and mark them, alongside or instead of words.") {
-            countChoices(counted: "phrases", counts: [(2, "Twice"), (3, "3 times"), (4, "4 times")],
-                         marks: { model.options.phraseMarking.marksCount($0) }, set: { model.options.phraseMarking.setMarksCount($0, $1) },
-                         references: $model.options.phraseMarking.showReferences, onlyColored: $model.options.phraseMarking.referencesOnlyForColored)
+            VStack(alignment: .leading, spacing: 6) {
+                countChoices(counted: "phrases", counts: [(2, "Twice"), (3, "3 times"), (4, "4 times")],
+                             marks: { model.options.phraseMarking.marksCount($0) }, set: { model.options.phraseMarking.setMarksCount($0, $1) },
+                             references: $model.options.phraseMarking.showReferences, onlyColored: $model.options.phraseMarking.referencesOnlyForColored)
+                if verses {
+                    Toggle(isOn: $model.options.phraseMarking.showsOverlaps) { Label("Show overlapping phrases", systemImage: "square.on.square") }
+                        .help("Give every shared phrase a word belongs to its own bookends and occurrence number, including phrases that overlap or sit inside longer ones. Off, only each word's longest phrase gets them. Colors always follow the longest phrase.")
+                }
+            }
         }
         .settingsAnchor(.phrases, highlighted: highlighted)
         if verses {
@@ -318,6 +324,11 @@ extension SettingsInspector {
                 .pickerStyle(.segmented)
                 if markerStyle.wrappedValue == .letters {
                     Text("A = 1 · B = 2 · C = 3 · D = 4").font(.caption).foregroundStyle(.secondary)
+                }
+                // Phrases span several words, so their number can mark where each one starts too.
+                if counted == "phrases" {
+                    Toggle("Number both ends of each phrase", isOn: $model.options.phraseMarking.markersOnBothEnds)
+                        .help("Put the occurrence number before each phrase (and its opening bookend) as well as after it, like ²[God so loved the world]², so the two ends of overlapping phrases can be matched up.")
                 }
             }
         }

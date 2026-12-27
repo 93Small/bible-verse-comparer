@@ -141,6 +141,15 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         }
     }
 
+    /// What the tab holds, shown when the pointer rests on it.
+    var summary: LocalizedStringResource {
+        switch self {
+        case .compare: "What's marked: word frequency, shared phrases, unique verse sections, word lists and cross-references (⌘1)"
+        case .style: "How it looks: presets, colors, Same word, bold, italics, underlines, markers and priority (⌘2)"
+        case .output: "What's made: format, labels, flash cards, word index and page design (⌘3)"
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .compare: "text.magnifyingglass"
@@ -215,7 +224,8 @@ struct SettingsTabPicker: View {
                         .stroke(selection == tab ? Color.accentColor.opacity(0.28) : Color.clear, lineWidth: 1)
                 }
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
-                .help(Text(tab.displayName))
+                .help(Text(tab.summary))
+                .accessibilityHint(Text(tab.summary))
             }
         }
         .padding(2)
@@ -456,6 +466,22 @@ struct WordListsSection: View {
                 Text("Lists that are on are also in the word index and Word lists flash cards, unless set to Style Only in their ⋯ menu. Colors, B I U and numbers for each list are on the Style tab.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                Text("Where the context changes what a word means, click it in the preview to unmark it in that verse, or to mark it as a list’s word there only.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            let byHand = model.listMarksByHand
+            if !byHand.isEmpty {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Marked by hand: \(byHand.joined(separator: "; "))")
+                        .font(.caption)
+                        .lineLimit(3)
+                        .help(byHand.joined(separator: "\n"))
+                    Spacer(minLength: 4)
+                    Button("Clear") { model.clearListMarksByHand() }
+                        .controlSize(.small)
+                        .help("Drop every word marked or unmarked by hand, verse by verse, so the lists mark just their own words")
+                }
             }
         }
     }
@@ -950,9 +976,9 @@ struct CountMarkersButton: View {
         Binding(get: { style.markers[keyPath: key] ?? "" }, set: { style.markers[keyPath: key] = $0.isEmpty ? nil : $0 })
     }
 
-    /// The markers as they'll look ("()ᴬ"), shortened so the row stays narrow; a plain "()" when none.
+    /// The markers as they'll look ("[]ᴬ"), shortened so the row stays narrow; a plain "[]" when none.
     private var label: Text {
-        guard style.hasMarkers else { return Text("()").monospaced() }
+        guard style.hasMarkers else { return Text("[]").monospaced() }
         let ends = style.bookends.enabled ? (String(style.bookends.opening.prefix(2)), String(style.bookends.closing.prefix(2))) : ("", "")
         var result = Text(ends.0 + ends.1).monospaced()
         if let upper = style.markers.superscriptText { result = result + Text(String(upper.prefix(2))).font(.caption2).baselineOffset(4) }

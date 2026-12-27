@@ -313,12 +313,85 @@ struct DocumentTests {
         #expect(Options().withMarking(from: restored).phraseMarking.markerStyle == .letters)
     }
 
+    @Test func overlappingPhrasesEachGetBookendsAndNumbers() {
+        // "God so loved the world" (A, B) overlaps "loved the world, that he gave his" (A, C), and
+        // "loved the world" (all three) sits inside both.
+        let verses = [
+            Verse(book: "A", chapter: 1, number: 1, text: "For God so loved the world, that he gave his only begotten Son."),
+            Verse(book: "B", chapter: 1, number: 1, text: "And God so loved the world, and sent his Son."),
+            Verse(book: "C", chapter: 1, number: 1, text: "He loved the world, that he gave his life."),
+        ]
+        let comparison = Comparison(verses, unit: .longestPhrases())
+        #expect(comparison.allPhrases[0].map { $0.words } == [1..<6, 3..<10, 3..<6], "the maximal shared runs, longer first at the same start")
+        #expect(comparison.allPhrases[0].map(\.mark.count) == [2, 2, 3])
+        var options = Options.classicPhrases
+        options.useColors = false
+        options.markWords = false
+        options.phraseMarking.showReferences = false
+        options.uniqueBeginning.enabled = false
+        options.uniqueEnding.enabled = false
+        options.phraseMarking.countMarkers = true
+        for keyPath in [\PhraseMarking.styleTwice, \PhraseMarking.styleThreeTimes, \PhraseMarking.styleFourTimes] {
+            options.phraseMarking[keyPath: keyPath].bookends.enabled = true
+        }
+        #expect(options.phraseMarking.showsOverlaps, "on by default")
+        let text = { (o: Options, i: Int) in Documents(comparison: comparison, options: o).verse(i).map(\.text).joined() }
+        // Every phrase is bookended and numbered, opened longest first and closed innermost first.
+        #expect(text(options, 0) == "For [God so [[loved the world]3]2, that he gave his]2 only begotten Son.")
+        #expect(text(options, 1) == "And [God so [loved the world]3]2, and sent his Son.")
+        // Numbers on both ends, so each pair can be matched.
+        options.phraseMarking.markersOnBothEnds = true
+        #expect(text(options, 0) == "For 2[God so 2[3[loved the world]3]2, that he gave his]2 only begotten Son.")
+        #expect(text(options, 2) == "He 2[3[loved the world]3, that he gave his]2 life.")
+        // Off, only each word's longest phrase, as before.
+        options.phraseMarking.showsOverlaps = false
+        #expect(text(options, 0) == "For God so 2[loved the world, that he gave his]2 only begotten Son.")
+        #expect(text(options, 1) == "And 2[God so loved the world]2, and sent his Son.")
+        // Saved, and kept by a preset (whether overlaps show is a Compare tab choice).
+        let decoded = try? PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(options))
+        #expect(decoded?.phraseMarking.showsOverlaps == false && decoded?.phraseMarking.markersOnBothEnds == true)
+        #expect(options.withMarking(from: Options.classicPhrases).phraseMarking.showsOverlaps == false)
+    }
+
+    @Test func aPhraseCutShortByALongerOneIsNotBookended() {
+        // "alpha beta gamma" (with verse 2) overlaps the longer "beta gamma delta epsilon" (with verse 3),
+        // which takes the shared words, leaving "alpha" alone.
+        let comparison = Comparison([
+            Verse(book: "Test", chapter: 1, number: 1, text: "alpha beta gamma delta epsilon."),
+            Verse(book: "Test", chapter: 1, number: 2, text: "alpha beta gamma zeta."),
+            Verse(book: "Test", chapter: 1, number: 3, text: "omega beta gamma delta epsilon."),
+        ], unit: .longestPhrases())
+        var options = Options.classicPhrases
+        options.useColors = false
+        options.markWords = false
+        options.markPhrases = true
+        options.phraseMarking.showReferences = false
+        options.uniqueBeginning.enabled = false
+        options.uniqueEnding.enabled = false
+        options.phraseMarking.styleTwice.bookends = .init(enabled: true, opening: "[", closing: "]")
+        options.phraseMarking.styleTwice.markers.superscriptText = "P"
+        // With overlapping phrases off, only each word's longest phrase is marked.
+        options.phraseMarking.showsOverlaps = false
+        let docs = Documents(comparison: comparison, options: options)
+        // Only whole phrases are bookended: not the lone leftover "alpha", which keeps its color.
+        #expect(docs.verse(0).map(\.text).joined() == "alpha [beta gamma delta epsilon]P.")
+        #expect(docs.verse(1).map(\.text).joined() == "[alpha beta gamma]P zeta.", "whole where it isn't cut short")
+        options.useColors = true
+        let colored = Documents(comparison: comparison, options: options).verse(0)
+        #expect(colored.first { $0.text == "alpha" }?.background != nil)
+        // Nor does it get an occurrence number: only the whole phrase is numbered.
+        options.phraseMarking.countMarkers = true
+        let numbered = Documents(comparison: comparison, options: options)
+        #expect(numbered.verse(0).map(\.text).joined() == "alpha [beta gamma delta epsilon]P2.")
+        #expect(numbered.verse(1).map(\.text).joined() == "[alpha beta gamma]P2 zeta.")
+    }
+
     @Test func countMarkersNestAndSurviveSaving() throws {
         let comparison = Comparison([
             Verse(book: "Test", chapter: 1, number: 1, text: "Love is kind."),
             Verse(book: "Test", chapter: 1, number: 2, text: "Love is patient.")
         ], unit: .longestPhrases())
-        var options = Options()
+        var options = Options.classicPhrases
         options.useColors = false
         options.markWords = true
         options.markPhrases = true
@@ -336,11 +409,11 @@ struct DocumentTests {
         let restored = try PropertyListDecoder().decode(Options.self, from: saved)
         let docs = Documents(comparison: comparison, options: restored)
         let runs = docs.verse(0)
-        #expect(runs.map(\.text).joined() == "[(Love)W (is)W]P kind1.")
+        #expect(runs.map(\.text).joined() == "[[Love]W [is]W]P kind1.")
         #expect(runs.filter(\.superscripted).map(\.text) == ["W", "W"])
         #expect(runs.filter(\.subscripted).map(\.text) == ["P", "1"])
         #expect(docs.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]P")
-        #expect(docs.card(.words, index: 0).map(\.text).joined() == "(Love)W (is)W kind1")
+        #expect(docs.card(.words, index: 0).map(\.text).joined() == "[Love]W [is]W kind1")
         let html = String(decoding: docs.html(), as: UTF8.self)
         #expect(html.contains("]<sub>P</sub>"))
         let json = try JSONEncoder().encode(options)
@@ -354,10 +427,10 @@ struct DocumentTests {
         options.markerStyle = .letters
         options.phraseMarking.countMarkers = true
         let both = Documents(comparison: comparison, options: options)
-        #expect(both.card(.words, index: 0).map(\.text).joined() == "(Love)WB (is)WB kind1A")
+        #expect(both.card(.words, index: 0).map(\.text).joined() == "[Love]WB [is]WB kind1A")
         #expect(both.card(.sharedPhrases, index: 0).map(\.text).joined() == "[Love is]P2")
         // In the verse, a phrase's number goes just outside its closing bookend, not inside it.
-        #expect(both.verse(0).map(\.text).joined() == "[(Love)WB (is)W]P2 kind1A.")
+        #expect(both.verse(0).map(\.text).joined() == "[[Love]WB [is]WB]P2 kind1A.")
 
         options.styleTwice = CountStyle()
         options.styleOnce = CountStyle()
@@ -370,7 +443,7 @@ struct DocumentTests {
     @Test func customOccurrenceMarkersBecomeTheCountsOwn() throws {
         // "Custom" used to be an occurrence-marker style: each count's bookends, superscript and subscript,
         // shown in place of the numbers while it was chosen and the markers were on.
-        var shown = Options()
+        var shown = Options.classicPhrases
         shown.countMarkers = true
         shown.markerStyle = .custom
         shown.styleTwice.markers.bookends = .init(enabled: true, opening: "{", closing: "}")
@@ -390,14 +463,14 @@ struct DocumentTests {
         #expect(migrated.phraseMarking.markerStyle == .letters && migrated.phraseMarking.countMarkers)
 
         // Custom, but with the markers off: nothing was showing.
-        var hidden = Options()
+        var hidden = Options.classicPhrases
         hidden.markerStyle = .custom
         hidden.styleOnce.markers.superscriptText = "A"
         let off = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(hidden)))
         #expect(off.styleOnce.markers.superscriptText == nil && off.markerStyle == .numbers && !off.countMarkers)
 
         // The oldest settings had no style: their markers always showed, and still do.
-        var oldest = Options()
+        var oldest = Options.classicPhrases
         oldest.styleOnce.markers.superscriptText = "A"
         let kept = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(oldest)))
         #expect(kept.styleOnce.markers.superscriptText == "A" && !kept.countMarkers)
@@ -622,5 +695,26 @@ struct TitlePageTests {
         let document = try #require(PDFDocument(data: try Documents(comparison: DocumentTests.pair, options: options).pdf().data))
         let back = try #require(document.page(at: 1)?.string)
         #expect(back.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count >= 2, "\(back)")
+    }
+}
+
+struct HTMLEscapingTests {
+    @Test func specialCharactersAreEscapedAndNotesKeepTheirLines() {
+        #expect(escapeHTML("plain") == "plain")
+        #expect(escapeHTML(#"a & b < c > d "e" é"#) == "a &amp; b &lt; c &gt; d &quot;e&quot; é")
+        let documents = Documents(comparison: Comparison([Verse(book: "Test", chapter: 1, number: 1, text: "Hi.")]), options: Options())
+        let html = documents.htmlRuns([Run(text: "x < y\nz", bold: true, note: true), Run(text: "w", superscripted: true, target: 3)], links: true)
+        #expect(html == ##"<strong>x &lt; y<br>z</strong><sup><a href="#verse-3">w</a></sup>"##)
+    }
+}
+
+struct EmptyComparisonTests {
+    /// The title page's key used one of the list's verses as its example reference, so an empty list crashed.
+    @Test func titlePageWithNoVersesDoesNotCrash() {
+        var options = Options()
+        options.titlePage = true
+        let documents = Documents(comparison: Comparison([], unit: .longestPhrases()), options: options)
+        #expect(String(decoding: documents.html(), as: UTF8.self).contains("0 verses"))
+        #expect(!documents.titleCard().back.isEmpty)
     }
 }

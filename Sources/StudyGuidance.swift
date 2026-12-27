@@ -35,6 +35,24 @@ extension View {
     }
 }
 
+/// Compares a span of whole books, such as the whole Bible or a testament, replacing the verse list.
+struct WholeTextMenu: View {
+    let model: AppModel
+    var body: some View {
+        Menu("Compare Whole Books") {
+            ForEach(AppModel.wholeTexts, id: \.title) { whole in
+                Button(whole.title) {
+                    model.useWholeText(whole.list)
+                    model.showWelcome = false
+                }
+            }
+        }
+        .fixedSize()
+        .disabled(model.busy || model.bibleFolder == nil)
+        .help("Compare the whole Bible, a testament or a group of books. Edit → Undo restores your list.")
+    }
+}
+
 struct ExampleMenu: View {
     let model: AppModel
     var body: some View {
@@ -103,8 +121,8 @@ struct StartComparison: View {
             Label("Start a comparison", systemImage: "book.pages")
         } description: {
             Text(model.autoCompare
-                 ? "Enter references such as John 3:16 and Romans 5:8, one per line. The preview updates automatically."
-                 : "Enter one reference per line, then press ⌘↩ to compare.")
+                 ? "Enter references such as John 3:16, Psalm 23 or Genesis–Revelation, one per line. The preview updates automatically."
+                 : "Enter one reference per line (John 3:16, Psalm 23, Genesis–Revelation), then press ⌘↩ to compare.")
         } actions: {
             VStack {
                 if !versesShown { Button("Show Verse List") { versesShown = true } }
@@ -114,6 +132,7 @@ struct StartComparison: View {
                 Button("Search Bible") { model.showingBibleSearch = true }
                     .disabled(model.bibleFolder == nil)
                 ExampleMenu(model: model)
+                WholeTextMenu(model: model)
                 Button("Open Study…", action: model.openList)
             }
         }

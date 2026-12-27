@@ -30,6 +30,39 @@ struct BibleTests {
         #expect(bundledBible.select("Psalms 119").verses.count == 176)
     }
 
+    /// Whole books, ranges across books, testaments and the whole Bible: their verse counts and ends.
+    @Test(arguments: [
+        ("Bible", 31_102, "Genesis 1:1", "Revelation 22:21"),
+        ("Whole Bible", 31_102, "Genesis 1:1", "Revelation 22:21"),
+        ("Genesis–Revelation", 31_102, "Genesis 1:1", "Revelation 22:21"),
+        ("Genesis 1:1-Revelation 22:21", 31_102, "Genesis 1:1", "Revelation 22:21"),
+        ("Old Testament", 23_145, "Genesis 1:1", "Malachi 4:6"),
+        ("NT", 7_957, "Matthew 1:1", "Revelation 22:21"),
+        ("Genesis", 1_533, "Genesis 1:1", "Genesis 50:26"),
+        ("1 John", 105, "1 John 1:1", "1 John 5:21"),
+        ("Matthew-John", 3_779, "Matthew 1:1", "John 21:25"),
+        ("Isaiah 40-Malachi 4", 4_724, "Isaiah 40:1", "Malachi 4:6"),
+        ("Genesis 50-Exodus 1", 48, "Genesis 50:1", "Exodus 1:22"),
+        ("Genesis 50:26-Exodus 1:1", 2, "Genesis 50:26", "Exodus 1:1"),
+        ("Genesis 1-Genesis 2", 56, "Genesis 1:1", "Genesis 2:25"),
+    ])
+    func wholeBooksAndRangesAcrossBooks(input: String, count: Int, first: String, last: String) {
+        let selection = bundledBible.select(input)
+        #expect(selection.errors.isEmpty, "\(selection.errors)")
+        #expect(selection.verses.count == count)
+        #expect(selection.verses.first?.reference == first && selection.verses.last?.reference == last)
+    }
+
+    /// Ranges across books that can't be read say why, and ordinary ranges are read as before.
+    @Test func rangesAcrossBooksReportTheirMistakes() {
+        #expect(bundledBible.select("Revelation-Genesis").errors.first?.contains("comes after") == true)
+        #expect(bundledBible.select("Genesis 51-Exodus 1").errors.first?.contains("invalid range endpoints") == true)
+        #expect(bundledBible.select("Jo").errors.first?.contains("could be") == true)
+        #expect(bundledBible.select("Hezekiah").errors.first?.contains("book not found") == true)
+        #expect(bundledBible.select("John 3:16-4:2").verses.count == 23)
+        #expect(bundledBible.select("Genesis-Genesis").verses.count == 1_533)
+    }
+
     /// Regression: a chapter of Int.max used to overflow and crash the app.
     @Test(arguments: ["John 9223372036854775807", "John 9223372036854775807:1", "John 99999999999999999999999"])
     func hugeChapterNumbersReportAnError(input: String) {

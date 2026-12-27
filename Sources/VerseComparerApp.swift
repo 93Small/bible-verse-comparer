@@ -61,6 +61,9 @@ private struct AppMenuCommands: Commands {
             Button("Save Verse List As…") { model?.saveListAs() }
                 .disabled(model == nil)
             Divider()
+            Button("Show Last Export in Finder", systemImage: "folder") { model?.revealLastExport() }
+                .disabled(model?.lastExportURL == nil)
+            Divider()
             Button("Choose Bible Folder…", systemImage: "books.vertical") { model?.chooseBible() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model == nil || model?.busy == true)
@@ -109,6 +112,12 @@ private struct AppMenuCommands: Commands {
                 .disabled(model == nil || model?.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false)
             Toggle("Compare Automatically", isOn: Binding(get: { model?.autoCompare ?? false }, set: { model?.autoCompare = $0 }))
                 .disabled(model == nil)
+            Menu("Whole Books", systemImage: "books.vertical") {
+                ForEach(AppModel.wholeTexts, id: \.title) { whole in
+                    Button(whole.title) { model?.useWholeText(whole.list) }
+                }
+            }
+            .disabled(model == nil || model?.busy == true)
             Menu("Examples", systemImage: "sparkles") {
                 ForEach(AppModel.examples, id: \.title) { example in
                     Button(example.title) { model?.useExample(example.list) }

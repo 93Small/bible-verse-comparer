@@ -34,9 +34,17 @@ let bundledBible: Bible = {
 }()
 
 extension Options {
+    /// Default settings with shared phrases' earlier look (colored, plain, unnumbered), for tests of phrase
+    /// colors, styles and references that don't depend on the phrase defaults.
+    static var classicPhrases: Options {
+        var options = Options()
+        options.phraseMarking = .legacy
+        return options
+    }
+
     /// The earlier phrase-only view: words unmarked, shared phrases in text colors.
     static var phrasesInText: Options {
-        var options = Options()
+        var options = Options.classicPhrases
         options.markWords = false
         options.phraseMarking.colorStyle = .text
         return options
