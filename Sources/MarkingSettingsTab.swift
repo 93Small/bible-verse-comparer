@@ -428,10 +428,11 @@ struct MarkingStylePicker: View {
 
     var body: some View {
         let current = model.currentMarkingStyle
+        let fullName = current?.name ?? "Custom"
         VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Label("Preset", systemImage: "wand.and.stars")
-                Menu(current?.name ?? "Custom") {
+                Menu {
                     Section("Built in") {
                         ForEach(MarkingStyle.builtIn) { style in item(style, current: current) }
                     }
@@ -452,9 +453,13 @@ struct MarkingStylePicker: View {
                             }
                         }
                     }
+                } label: {
+                    // A long name is shortened here, so it can't widen the panel; the menu lists it in full.
+                    Text(Self.shortened(fullName))
                 }
                 .fixedSize()
-                .help("Switch between ways of marking the verses at once: colors, styles, count numbers, other verses, and opening and closing words. Edit → Undo goes back.")
+                .help("\(fullName == Self.shortened(fullName) ? "" : "\(fullName). ")Switch between ways of marking the verses at once: colors, styles, count numbers, other verses, and opening and closing words. Edit → Undo goes back.")
+                .accessibilityValue(fullName)
             }
             // A changed marking says what it's changed from, so there's a way back.
             if let nearest = model.nearestMarkingStyle {
@@ -472,6 +477,15 @@ struct MarkingStylePicker: View {
         } message: {
             Text("Saves the colors, styles, count numbers, other-verse and opening/closing word settings under a name, to use again from this menu. A preset with the same name is replaced.")
         }
+    }
+
+    /// The most characters of a preset's name shown on the menu's button.
+    static let shownLength = 20
+
+    /// The name as the button shows it: cut to `shownLength` characters, ending in "…", when longer.
+    static func shortened(_ name: String) -> String {
+        guard name.count > shownLength else { return name }
+        return name.prefix(shownLength - 1).trimmingCharacters(in: .whitespaces) + "…"
     }
 
     private func item(_ style: MarkingStyle, current: MarkingStyle?) -> some View {
