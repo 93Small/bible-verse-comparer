@@ -22,6 +22,8 @@ struct ContentView: View {
     /// Set once the preview has been wide enough; until then its width is the window still being laid out
     /// (briefly about 100 points at launch), which mustn't hide anything.
     @State private var laidOut = false
+    /// The pending check of whether the panels fit, after the preview's width stops changing.
+    @State private var autoHideTask: Task<Void, Never>?
     private enum Panel { case settings, verses }
     /// The narrowest the preview gets before a side panel makes way for it.
     private static let narrowestPreview: CGFloat = 420
@@ -33,6 +35,11 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
         } detail: {
             PreviewColumn(model: model)
+                // The column's height doesn't depend on what's in it. Its banners wrap to more lines when
+                // narrow, so measured at its narrowest it asked for more height than a small screen has;
+                // the split view then laid it out again wider, and back, until the window gave up (a
+                // crash at launch on a 1024×768 screen).
+                .frame(minHeight: 0, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { previewWidthChanged($0) }
                 .toolbar { MainToolbar(model: model, settingsShown: $settingsShown, compact: compactToolbar) }
                 .inspector(isPresented: $settingsShown) {
@@ -91,6 +98,18 @@ struct ContentView: View {
             laidOut = width >= Self.narrowestPreview
             return
         }
+        // Acts on a width that has held for a moment, not on each one passed through while the window
+        // is laid out or resized: hiding a panel changes the layout, and reacting to every passing width
+        // could hide both panels at launch on a small screen and keep the window from settling.
+        autoHideTask?.cancel()
+        autoHideTask = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, model.tourStep == nil else { return }
+            panelsFit(previewWidth)
+        }
+    }
+
+    private func panelsFit(_ width: CGFloat) {
         if width < Self.narrowestPreview {
             if settingsShown { setShown(.settings, false) } else if versesShown { setShown(.verses, false) }
         } else if let last = autoHidden.last, width >= Self.narrowestPreview + (last == .settings ? 360 : 280) + 40 {
