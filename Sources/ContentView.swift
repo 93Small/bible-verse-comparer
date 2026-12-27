@@ -129,6 +129,16 @@ struct ContentView: View {
     private func panelChanged(_ panel: Panel) {
         if changingAutomatically { changingAutomatically = false; return }
         autoHidden.removeAll { $0 == panel }
+        // A panel you open where both don't fit (a small screen): the other one makes way, as for
+        // Customize, rather than the one just opened closing again to keep the preview usable. The
+        // other comes back by itself once the window is wide enough.
+        guard model.tourStep == nil else { return }
+        let opened = panel == .settings ? settingsShown : versesShown
+        let other: Panel = panel == .settings ? .verses : .settings
+        let otherShown = other == .settings ? settingsShown : versesShown
+        if opened, otherShown, previewWidth < Self.narrowestPreview + (panel == .settings ? 360 : 280) {
+            setShown(other, false)
+        }
     }
 
     /// The sidebar's visibility, remembered between launches as "shown or not".
