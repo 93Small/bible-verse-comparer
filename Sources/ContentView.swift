@@ -31,6 +31,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: columnVisibility) {
             VerseListPane(model: model)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { diag("sidebar \($0)") }
                 .tourHighlight(model.tourStep == .references)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
         } detail: {
@@ -41,9 +42,11 @@ struct ContentView: View {
                 // crash at launch on a 1024×768 screen).
                 .frame(minHeight: 0, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { previewWidthChanged($0) }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { diag("preview \($0) settings=\(settingsShown) verses=\(versesShown)") }
                 .toolbar { MainToolbar(model: model, settingsShown: $settingsShown, compact: compactToolbar) }
                 .inspector(isPresented: $settingsShown) {
                     SettingsInspector(model: model)
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { diag("inspector \($0)") }
                         .tourHighlight(model.tourStep == .settings)
                         .inspectorColumnWidth(min: 320, ideal: 360, max: 520)
                 }
@@ -210,4 +213,9 @@ struct AnyLabelStyle: LabelStyle {
     // built-in style reads its environment (such as the icon size) outside a view and gets the defaults.
     init<S: LabelStyle>(_ style: S) { make = { AnyView(Label($0).labelStyle(style)) } }
     func makeBody(configuration: Configuration) -> some View { make(configuration) }
+}
+
+/// TEMPORARY: diagnostics for the CI launch check; written unbuffered so they survive a crash.
+func diag(_ message: String) {
+    FileHandle.standardError.write(Data("DIAG \(message)\n".utf8))
 }

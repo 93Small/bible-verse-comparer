@@ -20,6 +20,9 @@ jobs:
         run: xcodebuild -version
       - name: Build and run the tests
         run: bash build.command --test
+      - name: Launch the app on the runner's small screen
+        # The tests show an empty window, so this opens the real one, as a first launch would.
+        run: bash .github/scripts/launch-check.sh
       - name: Show why the tests failed
         if: failure()
         run: |
@@ -31,4 +34,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-log
-          path: Build/test.log
+          path: |
+            Build/test.log
+            Build/launch.log
+          if-no-files-found: ignore
