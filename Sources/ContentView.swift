@@ -35,6 +35,11 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
         } detail: {
             PreviewColumn(model: model)
+                // The column's height doesn't depend on what's in it. Its banners wrap to more lines when
+                // narrow, so measured at its narrowest it asked for more height than a small screen has;
+                // the split view then laid it out again wider, and back, until the window gave up (a
+                // crash at launch on a 1024×768 screen).
+                .frame(minHeight: 0, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { previewWidthChanged($0) }
                 .toolbar { MainToolbar(model: model, settingsShown: $settingsShown, compact: compactToolbar) }
                 .inspector(isPresented: $settingsShown) {
