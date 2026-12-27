@@ -1,11 +1,11 @@
 import SwiftUI
 import AppKit
 
-/// The Compare tab (what's compared and marked: counts, phrases, unique sections, word lists, other
-/// verses) and the Style tab (how words are matched and how every mark looks).
+/// The Compare tab (how words are matched, and what's compared and marked: counts, phrases, unique
+/// sections, word lists, other verses) and the Style tab (how every mark looks).
 extension SettingsInspector {
-    /// What the comparison marks in the verses: each kind of marking on or off, which of its counts, and
-    /// whether the other verses are listed; and the word lists.
+    /// What counts as the same word, and what the comparison marks in the verses: each kind of marking on
+    /// or off, which of its counts, and whether the other verses are listed; and the word lists.
     @ViewBuilder var compareTab: some View {
         if !verses {
             Label("For a word index, what it lists is chosen on the Output tab. These choose what's marked in it.", systemImage: "info.circle")
@@ -13,6 +13,11 @@ extension SettingsInspector {
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
         }
+        wordMatchingSection
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsCard()
+            .settingsAnchor(.sameWord, highlighted: highlighted)
+        Divider()
         SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords,
                       help: "Mark each word by how many times it occurs in the list.") {
             countChoices(counted: "words", counts: [(1, "Once"), (2, "Twice"), (3, "3 times")],
@@ -31,6 +36,7 @@ extension SettingsInspector {
                     Toggle(isOn: $model.options.phraseMarking.showsOverlaps) { Label("Show overlapping phrases", systemImage: "square.on.square") }
                         .help("Give every shared phrase a word belongs to its own bookends and occurrence number, including phrases that overlap or sit inside longer ones. Off, only each word's longest phrase gets them. Colors always follow the longest phrase.")
                 }
+                shortestPhraseControl
             }
         }
         .settingsAnchor(.phrases, highlighted: highlighted)
@@ -75,8 +81,8 @@ extension SettingsInspector {
         }
     }
 
-    /// How words are matched and how every marking looks: the style, colors, Same word and the shortest
-    /// phrase, then each kind of marking that's on, the word lists that are on, and the priority.
+    /// How every marking looks: the style and colors, then each kind of marking that's on, the word lists
+    /// that are on, and the priority.
     @ViewBuilder var styleTab: some View {
         if !verses {
             Label("Sets how the index's words and phrases look.", systemImage: "info.circle")
@@ -85,24 +91,13 @@ extension SettingsInspector {
                 .help("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Output tab.")
             Divider()
         }
-        // The tab-wide choices share one card: the style, colors on or off, and (for verses) what counts
-        // as the same word and the shortest shared phrase.
+        // The tab-wide choices share one card: the style, and colors on or off.
         VStack(alignment: .leading, spacing: 8) {
             MarkingStylePicker(model: model)
                 .padding(.leading, 24)   // lines its symbol up with the section symbols under it
                 .settingsAnchor(.markingStyles, highlighted: highlighted)
             Divider()
             useColorsSection
-            // For a word index, what counts as one word decides what the index lists, so it's on the Output tab.
-            if verses {
-                Divider()
-                wordMatchingSection
-                    .settingsAnchor(.sameWord, highlighted: highlighted)
-            }
-            if phrases {
-                Divider()
-                shortestPhraseControl.padding(.leading, 24)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .settingsCard()
@@ -177,7 +172,7 @@ extension SettingsInspector {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 // The title keeps its one line; the menu takes what's left (it's sized to its longest choice).
-                SectionTitle(title: "Same word", symbol: "equal.circle").fixedSize()
+                SectionTitle(title: "Compare:", symbol: "equal.circle").fixedSize()
                 Spacer(minLength: 8)
                 wordMatchingPicker.frame(maxWidth: 180)
             }
@@ -185,17 +180,17 @@ extension SettingsInspector {
         }
     }
 
-    /// The Same word choice. One setting, shown on the Style tab for verses and flash cards and on the
-    /// Output tab (by Index entries) for a word index.
+    /// The Compare: choice (what counts as the same word). One setting, shown on the Compare tab, and for a word index on the Output tab
+    /// too (by Index entries), where it decides what the index lists.
     var wordMatchingPicker: some View {
-        Picker("Same word", selection: $model.options.wordMatching) {
+        Picker("Compare:", selection: $model.options.wordMatching) {
             ForEach(model.wordMatchingChoices) { Text($0.title).tag($0) }
         }
         .labelsHidden()
         .help("What counts as the same word when counting, marking, listing other verses and making the word index. Changing it compares the list again.")
     }
 
-    /// What the chosen Same word means, or why Strong's numbers aren't used with this Bible.
+    /// What the chosen Compare: setting means, or why Strong's numbers aren't used with this Bible.
     var wordMatchingCaption: some View {
         Text(model.options.wordMatching == .strongs && !model.strongsAvailable
              ? "Only the built-in KJV has Strong’s numbers, so with this Bible words are matched by exact spelling."

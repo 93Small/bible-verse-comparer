@@ -118,7 +118,7 @@ extension AppModel {
     }
 }
 
-/// The settings inspector's tabs: what's compared and marked, how it's matched and looks, and the output.
+/// The settings inspector's tabs: how words are matched and what's marked, how it looks, and the output.
 enum SettingsTab: String, CaseIterable, Identifiable {
     // The raw values are saved (the last tab shown): Style keeps the Marking tab's and Output the Export
     // tab's, so someone who was on one of those comes back to it.
@@ -144,8 +144,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// What the tab holds, shown when the pointer rests on it.
     var summary: LocalizedStringResource {
         switch self {
-        case .compare: "What's marked: word frequency, shared phrases, unique verse sections, word lists and cross-references (⌘1)"
-        case .style: "How it looks: presets, colors, Same word, bold, italics, underlines, markers and priority (⌘2)"
+        case .compare: "What's marked: Compare: (the same word), word frequency, shared phrases, unique verse sections, word lists and cross-references (⌘1)"
+        case .style: "How it looks: presets, colors, bold, italics, underlines, markers and priority (⌘2)"
         case .output: "What's made: format, labels, flash cards, word index and page design (⌘3)"
         }
     }
@@ -319,7 +319,7 @@ struct FlashcardSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
-            // The same setting as Marking → Shared phrases, here so it can be set with phrase marking off.
+            // The same setting as Compare → Shared phrases, here so it can be set with phrase marking off.
             VStack(alignment: .leading, spacing: 2) {
                 Text("Shortest phrase: \(model.longestPhraseMinimum) words").monospacedDigit()
                 Slider(value: Binding(get: { Double(model.longestPhraseMinimum) }, set: { model.longestPhraseMinimum = Int($0.rounded()) }),
@@ -327,7 +327,7 @@ struct FlashcardSettingsView: View {
                     .accessibilityLabel("Shortest phrase")
                     .accessibilityValue("\(model.longestPhraseMinimum) words")
             }
-            .help("The shortest shared phrase that gets a card. Raise it for only longer passages the verses have in common. The same setting as Marking → Shared phrases.")
+            .help("The shortest shared phrase that gets a card. Raise it for only longer passages the verses have in common. The same setting as Compare → Shared phrases.")
         }
     }
 
