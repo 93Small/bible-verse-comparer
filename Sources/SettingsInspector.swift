@@ -34,15 +34,16 @@ struct SettingsInspector: View {
         case .output:
             if model.content != .flashcards { hidden.append(.init(name: "Flash cards", detail: "Available when Contents is Flash cards.", destination: .flashcards)) }
             if !model.format.isPaged { hidden.append(.init(name: "Page design", detail: "Available for PDF, PNG and SVG output.", destination: .pageDesign)) }
-        case .marking:
+        case .compare:
             if !verses {
                 hidden.append(.init(name: "Unique verse sections", detail: "Available for Verses and Flash cards.", destination: .uniqueWords))
+            }
+        case .style:
+            if !verses {
                 hidden.append(.init(name: "Marking priority", detail: "Available for Verses and Flash cards.", destination: .priorities))
             } else if !showsAdvanced {
                 hidden.append(.init(name: "Marking priority", detail: "An advanced setting.", destination: .priorities))
             }
-        case .lists:
-            if !verses { hidden.append(.init(name: "Word lists", detail: "Available for Verses and Flash cards.", destination: .wordLists)) }
         }
         return hidden
     }
@@ -67,16 +68,14 @@ struct SettingsInspector: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             switch tab {
+                            case .compare: compareTab
+                            case .style: styleTab
                             case .output: outputTab
-                            case .marking: markingTab
-                            case .lists: listsTab
                             }
-                            if tab != .lists {
-                                Divider()
-                                advancedToggle
-                            }
+                            Divider()
+                            advancedToggle
                             if !hiddenSections.isEmpty {
-                                if tab != .lists || verses { Divider() }
+                                Divider()
                                 HiddenSettingsView(settings: hiddenSections, reveal: reveal)
                             }
                         } else {
@@ -105,22 +104,29 @@ struct SettingsInspector: View {
         }
     }
 
-    /// Where a setting shows for the current contents: Same word sits by Index entries for a word index.
+    /// Where a setting shows for the current contents: Compare: sits by Index entries for a word index.
     func resolved(_ destination: SettingsDestination) -> SettingsDestination {
         destination == .sameWord && !verses ? .format : destination
     }
 
-    /// The switch for the fine controls, at the end of the Export and Marking tabs.
+    /// The switch for the fine controls, at the end of each tab.
     var advancedToggle: some View {
         VStack(alignment: .leading, spacing: 3) {
             Toggle("Show advanced settings", isOn: $showsAdvanced.animation(.easeInOut(duration: 0.15)))
                 .toggleStyle(.switch)
                 .controlSize(.small)
-            Text(tab == .marking
-                 ? "B I U per count, opacities, cross-reference options, priority."
-                 : "Bold numbers, book name styles, page breaks, text outline.")
+            Text(advancedSummary)
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// What Show advanced settings adds on the current tab.
+    private var advancedSummary: String {
+        switch tab {
+        case .compare: "Cross-reference options."
+        case .style: "B I U per count, opacities, priority."
+        case .output: "Bold numbers, book name styles, page breaks, text outline."
         }
     }
 
@@ -139,10 +145,12 @@ struct SettingsInspector: View {
         case .verseLabels: tab = .output; verseLabelsOpen = true
         case .flashcards: model.content = .flashcards; tab = .output; flashcardsOpen = true
         case .pageDesign: model.format = .pdf; tab = .output; pageDesignOpen = true
-        case .markingStyles, .useColors, .sameWord, .rareWords, .phrases: tab = .marking
-        case .uniqueWords: if !verses { model.content = .verses }; tab = .marking
-        case .priorities: model.content = .verses; tab = .marking; prioritiesOpen = true
-        case .wordLists: if !verses { model.content = .verses }; tab = .lists; wordListsOpen = true
+        case .markingStyles, .useColors, .wordLook, .phraseLook, .listLook: tab = .style
+        case .uniqueLook: if !verses { model.content = .verses }; tab = .style
+        case .sameWord, .rareWords, .phrases: tab = .compare
+        case .uniqueWords: if !verses { model.content = .verses }; tab = .compare
+        case .priorities: model.content = .verses; tab = .style; prioritiesOpen = true
+        case .wordLists: tab = .compare; wordListsOpen = true
         }
         scrollTarget = destination
         highlighted = destination
@@ -151,20 +159,12 @@ struct SettingsInspector: View {
             if highlighted == destination { withAnimation(.easeOut(duration: 0.4)) { highlighted = nil } }
         }
     }
-
-    /// Custom word lists that are marked in the verses.
-    @ViewBuilder var listsTab: some View {
-        if verses {
-            SettingsSection("Word lists", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
-                .settingsAnchor(.wordLists, highlighted: highlighted)
-        }
-    }
 }
 
 /// A place in the settings that search results and "hidden settings" lead to.
 enum SettingsDestination: Hashable {
     case format, verseLabels, flashcards, pageDesign, markingStyles, useColors, sameWord, rareWords, phrases,
-         uniqueWords, priorities, wordLists
+         uniqueWords, priorities, wordLists, wordLook, phraseLook, uniqueLook, listLook
 
     /// The section's name, as its title reads.
     var section: String {
@@ -173,22 +173,26 @@ enum SettingsDestination: Hashable {
         case .verseLabels: "References & Numbering"
         case .flashcards: "Flash cards"
         case .pageDesign: "Page design"
-        case .markingStyles: "Marking styles"
+        case .markingStyles: "Presets"
         case .useColors: "Use colors"
-        case .sameWord: "Same word"
+        case .sameWord: "Compare:"
         case .rareWords: "Word frequency"
         case .phrases: "Shared phrases"
         case .uniqueWords: "Unique verse sections"
         case .priorities: "Marking priority"
         case .wordLists: "Word lists"
+        case .wordLook: "Word frequency"
+        case .phraseLook: "Shared phrases"
+        case .uniqueLook: "Unique verse sections"
+        case .listLook: "Word lists"
         }
     }
 
     var tab: SettingsTab {
         switch self {
         case .format, .verseLabels, .flashcards, .pageDesign: .output
-        case .markingStyles, .useColors, .sameWord, .rareWords, .phrases, .uniqueWords, .priorities: .marking
-        case .wordLists: .lists
+        case .markingStyles, .useColors, .priorities, .wordLook, .phraseLook, .uniqueLook, .listLook: .style
+        case .sameWord, .rareWords, .phrases, .uniqueWords, .wordLists: .compare
         }
     }
 }
@@ -275,7 +279,7 @@ enum SettingsIndex {
             ("Title page with a key", "title card cover legend key"),
             ("Title", "heading name title page"),
             ("Deck name", "anki deck filename"),
-            ("Index entries", "word index concordance words phrases"),
+            ("Index entries", "word index concordance words phrases word lists"),
         ])
         + entries(.verseLabels, [
             ("Number verses and cards (1. 2. 3.)", "numbering numbers order"),
@@ -308,23 +312,18 @@ enum SettingsIndex {
             ("Same outline on both sides", "outline card back"),
         ])
         + entries(.markingStyles, [
-            ("Marking style", "preset styles save saved marking"),
-            ("Save Current Marking as a Style", "preset save style"),
+            ("Preset", "preset presets styles marking style save saved"),
+            ("Save Current Marking as a Preset", "preset save style"),
         ])
         + entries(.useColors, [
             ("Use colors", "black and white grayscale print colour colors off"),
         ])
         + entries(.sameWord, [
-            ("Same word", "exact spelling word forms stemming love loved loveth strong's strongs hebrew greek original language matching"),
+            ("Compare:", "same word exact spelling word forms stemming love loved loveth strong's strongs hebrew greek original language matching"),
         ])
         + entries(.rareWords, [
             ("Word frequency", "rare words once twice three times count mark"),
-            ("Word colors", "color colour text background highlight once twice three"),
-            ("Bold, italic and underline", "bold italic underline double style"),
-            ("Highlight opacity", "opacity transparency highlight strength background"),
-            ("Set each highlight's opacity separately", "opacity highlight separate"),
-            ("Word markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
-            ("Occurrence markers", "count numbers letters superscript subscript position color-blind colour blind black and white key"),
+            ("Mark words used once, twice, 3 times", "which counts once twice three times mark unmarked plain"),
             ("Show cross-references", "cross references other verses links brackets"),
             ("Cross-reference placement", "cross references end of verse after each word placement"),
             ("Show earlier (<) or later (>) direction", "cross references direction arrows"),
@@ -332,17 +331,37 @@ enum SettingsIndex {
         ])
         + entries(.phrases, [
             ("Shared phrases", "phrases repeated longest runs highlight mark"),
+            ("Mark phrases used twice, 3 times, 4 times", "which counts twice three four times mark unmarked plain"),
+            ("Phrase cross-references", "cross references other verses"),
+        ])
+        + entries(.phrases, [
             ("Shortest shared phrase", "phrase length minimum words"),
+        ])
+        + entries(.wordLook, [
+            ("Word colors", "color colour text background highlight once twice three"),
+            ("Bold, italic and underline", "bold italic underline double style"),
+            ("Highlight opacity", "opacity transparency highlight strength background"),
+            ("Set each highlight's opacity separately", "opacity highlight separate"),
+            ("Word markers []", "bookends parentheses brackets around surround superscript subscript custom markers"),
+            ("Occurrence markers", "count numbers letters superscript subscript position color-blind colour blind black and white key"),
+        ])
+        + entries(.phraseLook, [
             ("Phrase colors", "color colour highlight background twice three four times"),
             ("Phrase bold, italic and underline", "bold italic underline thick style"),
             ("Phrase highlight opacity", "opacity transparency highlight"),
-            ("Phrase markers ()", "bookends parentheses brackets around surround superscript subscript custom markers"),
+            ("Phrase markers []", "bookends parentheses brackets around surround superscript subscript custom markers"),
             ("Phrase occurrence markers", "count numbers letters superscript subscript position"),
-            ("Phrase cross-references", "cross references other verses"),
+            ("Number both ends of each phrase", "occurrence markers numbers start opening both ends bookends overlapping match"),
+        ])
+        + entries(.phrases, [
+            ("Show overlapping phrases", "overlap overlapping nested inside longer phrases every bookends numbers"),
         ])
         + entries(.uniqueWords, [
-            ("Opening words", "unique beginnings start underline divider slash"),
-            ("Closing words", "unique endings end underline divider slash"),
+            ("Opening words", "unique beginnings start"),
+            ("Closing words", "unique endings end"),
+        ])
+        + entries(.uniqueLook, [
+            ("Opening and closing words' look", "unique beginnings endings color underline bold italic style"),
             ("Same style as opening words", "unique endings match beginnings"),
             ("Divider", "marker slash bar separator / |"),
         ])
@@ -356,12 +375,25 @@ enum SettingsIndex {
             ("Import Lists", "import text file list"),
             ("New List", "create add list"),
             ("Restore Built-in Lists", "built in place names nouns proper verbs people things"),
-            ("List color", "color colour highlight share same color"),
-            ("Word list: highlight or color the text", "color colour text background highlight word lists style"),
+            ("Share a list's color", "color colour share same color"),
+            ("Word list cross-references", "word lists references other verses [ref]"),
+            ("Match word forms", "word lists stems forms love loved"),
             ("Edit Words and Phrases", "edit list words phrases"),
         ])
+        + entries(.listLook, [
+            ("List color", "word lists color colour highlight checkbox off"),
+            ("Word list: highlight or color the text", "color colour text background highlight word lists style"),
+            ("Word list bold, italic and underline", "word lists bold italic underline dotted style"),
+            ("Word list markers and occurrence numbers", "word lists bookends superscript subscript numbers ¹²³ counts"),
+        ])
+        + entries(.wordLists, [
+            ("Style Only (leave a list out of the word index and flash cards)", "style only word index concordance flash cards cards lists used in exclude leave out combine several multiple"),
+            ("Marked by hand (word lists, verse by verse)", "unmark mark this verse here context meaning exclude include manual by hand list word clear"),
+        ])
 
-    /// The settings matching every word typed, in any order; those whose own name matches first.
+    /// The settings matching every word typed, in any order, those whose name matches first. Words typed
+    /// together that are in a setting's keywords also rank it high, for a former name ("same word" finds
+    /// Compare:).
     static func search(_ query: String) -> [Entry] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
@@ -372,8 +404,17 @@ enum SettingsIndex {
             let text = "\(entry.title) \(entry.destination.section) \(entry.keywords)"
             return words.allSatisfy { has(text, $0) }
         }
-        let byTitle = found.filter { entry in words.allSatisfy { has(entry.title, $0) } }
-        return byTitle + found.filter { !byTitle.contains($0) }
+        // Ranked: the name has the words as typed; the keywords do (several words, so a one-word search
+        // still puts names first); the name has every word; the rest.
+        let phrase = words.joined(separator: " ")
+        func rank(_ entry: Entry) -> Int {
+            if has(entry.title, phrase) { return 0 }
+            if words.count > 1, has(entry.keywords, phrase) { return 1 }
+            if words.allSatisfy({ has(entry.title, $0) }) { return 2 }
+            return 3
+        }
+        // Sorting by rank alone keeps the index order within a rank.
+        return found.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 }
 

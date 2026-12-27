@@ -76,6 +76,8 @@ extension AppModel {
             var snapshot = options
             let references = Set(listVerses().map(\.reference))
             snapshot.verseNotes = options.verseNotes.filter { references.contains($0.key) }
+            snapshot.listExclusions = options.listExclusions.filter { references.contains($0.key) }
+            snapshot.listAdditions = options.listAdditions.filter { references.contains($0.key) }
             snapshot.markPhrases = markPhrases
             var images = [String: Data]()
             for name in [options.backgroundImage, options.backBackgroundImage].compactMap({ $0 }) {
@@ -133,6 +135,7 @@ extension AppModel {
             }
             var restored = try study.restoredOptions(in: backgroundStore)
             restored.wordLists = WordList.removingStrayEntries(restored.wordLists)
+            restored.adoptSavedListChoice()
             beginStudy()
             studyFile = url
             studyCreated = study.created

@@ -51,9 +51,9 @@ struct WordListTests {
         settings.wordLists = [list]
         let standard = Documents(comparison: Self.comparison, options: settings)
         let verse = standard.verse(0).map(\.text).joined()
-        #expect(verse.contains("(For) (God)"))
-        #expect(verse.contains("loved (the world),"))
-        #expect(standard.card(.words, index: 0).map(\.text).joined().contains("(For) (God)"))
+        #expect(verse.contains("[For] [God]"))
+        #expect(verse.contains("loved [the world],"))
+        #expect(standard.card(.words, index: 0).map(\.text).joined().contains("[For] [God]"))
 
         list.bookends.opening = "<<"
         list.bookends.closing = ">>"
@@ -412,5 +412,251 @@ struct BuiltInWordListTests {
         let lists = model.options.wordLists
         #expect(lists.map(\.name) == ["Kings", "Prophets", "Priests"])
         #expect(lists[0].sharesColorWith == nil && lists[1].sharesColorWith == lists[0].id && lists[2].sharesColorWith == lists[0].id)
+    }
+
+}
+
+extension WordListTests {
+    /// Options marking only word lists: no counts, phrases, unique ends, references or colors.
+    func listOnly(_ lists: [WordList]) -> Options {
+        var settings = options(lists)
+        settings.useColors = false
+        settings.markWords = false
+        settings.markPhrases = false
+        settings.showWordReferences = false
+        settings.uniqueBeginning.enabled = false
+        settings.uniqueEnding.enabled = false
+        return settings
+    }
+
+    @Test func listsBoldItalicizeAndUnderlineTheirWords() throws {
+        var list = WordList(name: "Bold", entries: ["God", "the world"], color: Self.yellow)
+        list.style.bold = true
+        list.style.underline = true
+        // Saved and opened again, the style is kept; a plain list stays plain.
+        let saved = try PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(list))
+        #expect(saved.style == list.style)
+        #expect(WordList(name: "Plain", entries: [], color: Self.yellow).style == WordList.Style())
+        // Marked even with colors off.
+        let documents = Documents(comparison: Self.comparison, options: listOnly([saved]))
+        let runs = documents.verse(0)
+        let god = try #require(runs.first { $0.text == "God" })
+        #expect(god.bold && god.dottedUnderline && !god.italic && !god.doubleUnderline)
+        #expect(runs.contains { $0.text == " " && $0.dottedUnderline }, "the underline runs on under “the world”")
+        #expect(!(runs.first { $0.text == "loved" }?.bold ?? true))
+        #expect(String(decoding: documents.html(), as: UTF8.self).contains("underline dotted"))
+    }
+
+    @Test func listsNumberTheirWordsByOccurrences() {
+        var list = WordList(name: "Counted", entries: ["God", "the world"], color: Self.yellow)
+        list.style.occurrences = true
+        let documents = Documents(comparison: Self.comparison, options: listOnly([list]))
+        let runs = documents.verse(0)
+        #expect(runs.map(\.text).joined() == "For God2 so loved the world1, that he gave.", "God is in both verses, “the world” once")
+        #expect(runs.first { $0.text == "2" }?.superscripted == true)
+        var letters = listOnly([list])
+        letters.markerStyle = .letters
+        #expect(Documents(comparison: Self.comparison, options: letters).verse(0).map(\.text).joined().contains("GodB so"))
+    }
+
+    @Test func listsNameTheirWordsOtherVerses() {
+        var list = WordList(name: "Referenced", entries: ["God", "the world"], color: Self.yellow)
+        list.style.references = true
+        var settings = listOnly([list])
+        settings.referencePlacement = .afterWord
+        let inline = Documents(comparison: Self.comparison, options: settings).verse(0).map(\.text).joined()
+        #expect(inline.hasPrefix("For God[John 3:17] so"), "\(inline)")
+        #expect(inline.contains("the world,"), "“the world” is in no other verse")
+        settings.referencePlacement = .endOfVerse
+        let gathered = Documents(comparison: Self.comparison, options: settings).verse(1).map(\.text).joined()
+        #expect(gathered.hasSuffix("[God: John 3:16]"), "\(gathered)")
+    }
+
+    @Test func listsCanMatchWordForms() throws {
+        let verses = Comparison([
+            Verse(book: "John", chapter: 3, number: 16, text: "For God so loved the world."),
+            Verse(book: "1 John", chapter: 4, number: 8, text: "God is love; he that loveth knoweth God."),
+        ])
+        var list = WordList(name: "Love", entries: ["love", "the worlds"], color: Self.yellow)
+        #expect(!list.matchesForms, "lists match exact spellings unless asked")
+        let exact = Documents(comparison: verses, options: options([list]))
+        #expect(exact.listMarks(verses.verses[1]).lists.compactMap { $0 }.count == 1, "only “love”")
+        list.matchesForms = true
+        list.style.occurrences = true
+        let saved = try PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(list))
+        #expect(saved.matchesForms)
+        let forms = Documents(comparison: verses, options: listOnly([saved]))
+        #expect(forms.verse(0).map(\.text).joined() == "For God so loved3 the world1.", "loved, love and loveth are three; “the worlds” finds “the world”")
+        #expect(forms.verse(1).map(\.text).joined() == "God is love3; he that loveth3 knoweth God.")
+        // The word index and flash cards find the forms too, even with Same word on exact spelling.
+        let index = Concordance(verses, lists: [saved])
+        #expect(index.entries.first?.count == 3)
+        var spellings = saved
+        spellings.matchesForms = false
+        #expect(Concordance(verses, lists: [spellings]).entries.first?.count == 1)
+        var cards = listOnly([saved])
+        cards.cardFrontContent = .wordLists
+        cards.setUsesList(saved.id, true)
+        #expect(Documents(comparison: verses, options: cards).flashcards.first?.verseIndices == [0, 1])
+    }
+
+    @Test func aListCanBeOnWithItsColorOff() throws {
+        var list = WordList(name: "Plain", entries: ["God"], color: Self.yellow)
+        #expect(list.colored, "lists are colored unless their color is unchecked")
+        list.colored = false
+        list.style.bold = true
+        let saved = try PropertyListDecoder().decode(WordList.self, from: PropertyListEncoder().encode(list))
+        #expect(!saved.colored)
+        let runs = Documents(comparison: Self.comparison, options: options([saved])).verse(0)
+        let god = try #require(runs.first { $0.text == "God" })
+        #expect(god.bold && god.list == nil && god.background == nil, "bold, but not highlighted")
+        // With nothing but its color, an uncolored list marks nothing.
+        list.style.bold = false
+        #expect(Documents(comparison: Self.comparison, options: options([list])).listKeys.isEmpty)
+    }
+
+    @Test func eachCountCanBeLeftUnmarked() throws {
+        var settings = Options()
+        settings.uniqueBeginning.enabled = false
+        settings.uniqueEnding.enabled = false
+        settings.showWordReferences = false
+        settings.styleTwice.bold = true
+        // "For" and "God" are used twice: marked, then left plain.
+        let marked = try #require(Documents(comparison: Self.comparison, options: settings).verse(0).first { $0.text == "God" })
+        #expect(marked.bold && marked.color != .black)
+        #expect(settings.marksWordCount(2))
+        settings.setMarksWordCount(2, false)
+        let saved = try PropertyListDecoder().decode(Options.self, from: PropertyListEncoder().encode(settings))
+        #expect(!saved.marksWordCount(2) && saved.marksWordCount(1))
+        let plain = try #require(Documents(comparison: Self.comparison, options: saved).verse(0).first { $0.text == "God" })
+        #expect(!plain.bold && plain.color == .black, "unmarked: no color or style, though its color box is still checked")
+        #expect(saved.colorTwice)
+        // Words used once are still marked.
+        #expect(Documents(comparison: Self.comparison, options: saved).verse(0).first { $0.text == "loved" }?.color != .black)
+        var phrases = PhraseMarking()
+        #expect(phrases.marksCount(2) && !phrases.marksCount(5))
+        phrases.setMarksCount(3, false)
+        #expect(!phrases.marksCount(3) && phrases.marksCount(4))
+    }
+}
+
+@Suite("Word-list words left unmarked in a verse")
+@MainActor
+struct ListExclusionTests {
+    static let comparison = Comparison([
+        Verse(book: "Matthew", chapter: 7, number: 18, text: "A good tree cannot bear evil fruit."),
+        Verse(book: "2 Kings", chapter: 2, number: 24, text: "There came forth two she bears and a bear."),
+    ])
+    static let animals = WordList(name: "Animals", entries: ["bear", "she bears"], color: WordListTests.yellow)
+
+    func settings(excluding: Bool) -> Options {
+        var options = Options()
+        options.wordLists = [Self.animals]
+        options.setUsesList(Self.animals.id, true)
+        if excluding { options.setExcludedFromLists("bear", in: "Matthew 7:18", true) }
+        return options
+    }
+
+    @Test func anExcludedWordIsUnmarkedOnlyInItsVerse() {
+        let marked = Documents(comparison: Self.comparison, options: settings(excluding: false))
+        #expect(marked.listMarks(Self.comparison.verses[0]).lists[4] == 0, "“bear” in Matthew 7:18 is marked without the exclusion")
+        let documents = Documents(comparison: Self.comparison, options: settings(excluding: true))
+        #expect(documents.listMarks(Self.comparison.verses[0]).lists.allSatisfy { $0 == nil })
+        let other = documents.listMarks(Self.comparison.verses[1]).lists
+        #expect(other.compactMap { $0 }.count == 3, "“she bears” and “bear” in 2 Kings 2:24 stay marked")
+    }
+
+    @Test func excludingAWordUnmarksTheListedPhraseItIsIn() {
+        var options = settings(excluding: false)
+        options.setExcludedFromLists("she", in: "2 Kings 2:24", true)
+        let lists = Documents(comparison: Self.comparison, options: options).listMarks(Self.comparison.verses[1]).lists
+        #expect(lists.compactMap { $0 }.count == 1, "only the lone “bear” is left: \(lists)")
+    }
+
+    @Test func theWordIndexAndCardsLeaveItOut() {
+        let options = settings(excluding: true)
+        let index = Concordance(Self.comparison, lists: [Self.animals], excluding: options.listExclusions)
+        let bear = index.entries.first { $0.word.hasPrefix("bear") }
+        #expect(bear?.verses.map(\.verse) == [1], "\(index.entries.map(\.word))")
+        var cards = options
+        cards.cardFrontContent = .wordLists
+        #expect(Documents(comparison: Self.comparison, options: cards).flashcards.allSatisfy { !$0.verseIndices.contains(0) })
+    }
+
+    @Test func exclusionsAreSavedSortedAndRemovedWhenEmpty() throws {
+        var options = Options()
+        options.setExcludedFromLists("lamb", in: "John 1:29", true)
+        options.setExcludedFromLists("bear", in: "John 1:29", true)
+        #expect(options.listExclusions == ["John 1:29": ["bear", "lamb"]])
+        let reloaded = try #require(Options.decodingWithDefaults(from: JSONEncoder().encode(options)))
+        #expect(reloaded.excludesFromLists("lamb", in: "John 1:29") && !reloaded.excludesFromLists("lamb", in: "John 1:30"))
+        options.setExcludedFromLists("bear", in: "John 1:29", false)
+        options.setExcludedFromLists("lamb", in: "John 1:29", false)
+        #expect(options.listExclusions.isEmpty)
+        #expect(try #require(Options.decodingWithDefaults(from: Data("{}".utf8))).listExclusions.isEmpty, "older settings have none")
+    }
+
+    @Test func aWordCanBeMarkedAsAListsInOneVerse() {
+        // "Animals" without "bear": marked by hand in 2 Kings 2:24 only.
+        var animals = Self.animals
+        animals.entries = ["lion"]
+        var options = Options()
+        options.wordLists = [animals]
+        options.setUsesList(animals.id, true)
+        options.setAddedToList("bear", in: "2 Kings 2:24", animals.id)
+        let documents = Documents(comparison: Self.comparison, options: options)
+        let marks = documents.listMarks(Self.comparison.verses[1]).lists
+        #expect(marks == [nil, nil, nil, nil, nil, nil, nil, nil, 0], "only the last “bear”: \(marks)")
+        #expect(documents.listMarks(Self.comparison.verses[0]).lists.allSatisfy { $0 == nil }, "not in Matthew 7:18")
+        let index = Concordance(Self.comparison, lists: [animals], adding: options.listAdditions)
+        #expect(index.entries.map(\.word) == ["bear"] && index.entries.first?.verses.map(\.verse) == [1])
+        var cards = options
+        cards.cardFrontContent = .wordLists
+        #expect(Documents(comparison: Self.comparison, options: cards).flashcards.map(\.verseIndices) == [[1]])
+        // Unmarking it there drops the hand mark; marking it by hand again drops the unmarking.
+        options.setExcludedFromLists("bear", in: "2 Kings 2:24", true)
+        #expect(options.listAdditions.isEmpty)
+        options.setAddedToList("bear", in: "2 Kings 2:24", animals.id)
+        #expect(options.listExclusions.isEmpty && options.addedList("bear", in: "2 Kings 2:24") == animals.id)
+    }
+
+    @Test func aHandMarkJoinsTheListsEntryForTheWord() {
+        var options = settings(excluding: false)
+        options.setAddedToList("she", in: "2 Kings 2:24", Self.animals.id)
+        // "she" takes the list alone, so the listed phrase "she bears" is cut short there.
+        let marks = Documents(comparison: Self.comparison, options: options).listMarks(Self.comparison.verses[1])
+        #expect(marks.lists.compactMap { $0 }.count == 2 && marks.continues.allSatisfy { !$0 }, "“she” and the last “bear”: \(marks)")
+        let index = Concordance(Self.comparison, lists: [Self.animals], adding: options.listAdditions)
+        #expect(index.entries.first { $0.word.hasPrefix("bear") }?.verses.map(\.verse) == [0, 1])
+        #expect(index.entries.contains { $0.word == "she" })
+    }
+
+    @Test func theClickedWordCanBeMarkedAndUnmarkedInItsVerse() throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults, bibleFolder: nil)
+        model.options = settings(excluding: false)
+        model.comparison = Self.comparison
+        let bear = WordStudy(word: "bear", key: "bear", count: 2, verses: [], clickedIn: 0)
+        let listed = try #require(model.listWord(in: bear))
+        #expect(listed == ListWordInVerse(form: "bear", reference: "Matthew 7:18", state: .listed("Animals")))
+        model.setExcludedFromLists(listed, true)
+        #expect(model.listWord(in: bear)?.state == .excluded)
+        let tree = WordStudy(word: "tree", key: "tree", count: 1, verses: [], clickedIn: 0)
+        let unmarked = try #require(model.listWord(in: tree))
+        #expect(unmarked.state == .unmarked)
+        model.setAddedToList(unmarked, Self.animals.id)
+        #expect(model.listWord(in: tree)?.state == .added("Animals"))
+        #expect(model.listMarksByHand == ["tree (Matthew 7:18): Animals", "bear (Matthew 7:18): unmarked"])
+        model.restoreDefaults()
+        #expect(model.options.excludesFromLists("bear", in: "Matthew 7:18") && model.options.addedList("tree", in: "Matthew 7:18") == Self.animals.id,
+                "kept by Reset All Settings, like notes")
+        model.comparison = Self.comparison
+        model.setAddedToList(try #require(model.listWord(in: tree)), nil)
+        #expect(model.options.listAdditions.isEmpty)
+        model.clearListMarksByHand()
+        #expect(model.options.listExclusions.isEmpty)
+        #expect(model.listWord(in: WordStudy(word: "bear", key: "bear", count: 2, verses: [], clickedIn: nil)) == nil, "clicked outside a verse")
     }
 }

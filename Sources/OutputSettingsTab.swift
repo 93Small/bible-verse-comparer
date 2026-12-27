@@ -5,14 +5,9 @@ import AppKit
 extension SettingsInspector {
     /// The file: its format, page and font, and the flash cards' sides.
     @ViewBuilder var outputTab: some View {
-        QuickSetupView(model: model)
+        // What's being made, with one-click starting points for common jobs.
         ExportConfigurationSummary(model: model)
-        Divider()
-        SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
-            .settingsAnchor(.format, highlighted: highlighted)
-        Divider()
-        SettingsSection("References & Numbering", isExpanded: $verseLabelsOpen) { verseLabelsSection }
-            .settingsAnchor(.verseLabels, highlighted: highlighted)
+        // Making cards, their sides come first: they're what you came to this tab for.
         if makingCards {
             Divider()
             SettingsSection("Flash cards", summary: flashcardSummary, isExpanded: $flashcardsOpen) {
@@ -20,6 +15,12 @@ extension SettingsInspector {
             }
             .settingsAnchor(.flashcards, highlighted: highlighted)
         }
+        Divider()
+        SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
+            .settingsAnchor(.format, highlighted: highlighted)
+        Divider()
+        SettingsSection("References & Numbering", isExpanded: $verseLabelsOpen) { verseLabelsSection }
+            .settingsAnchor(.verseLabels, highlighted: highlighted)
         if model.format.isPaged {
             Divider()
             SettingsSection("Page design", isExpanded: $pageDesignOpen) {
@@ -73,11 +74,20 @@ extension SettingsInspector {
         "Front: \(model.options.cardFrontContent.rawValue) · Back: \(model.options.cardBackContent.rawValue)"
     }
 
+    /// What a CSV word index holds, for what the index lists.
+    private var csvCaption: String {
+        switch model.options.indexEntries {
+        case .words: "A spreadsheet of every word, its count and its verses, for Excel or Numbers."
+        case .phrases: "A spreadsheet of the phrases, their counts and their verses, for Excel or Numbers."
+        case .wordLists: "A spreadsheet of the word list's words, their counts and their verses, for Excel or Numbers."
+        }
+    }
+
     @ViewBuilder var formatSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             switch model.format {
             case .html: sizeControl("Text size", value: $model.options.htmlSize)
-            case .csv: Text(model.options.concordanceOfPhrases ? "A spreadsheet of the phrases, their counts and their verses, for Excel or Numbers." : "A spreadsheet of every word, its count and its verses, for Excel or Numbers.")
+            case .csv: Text(csvCaption)
                 .font(.caption).foregroundStyle(.secondary)
             case .pdf, .png, .svg:
                 if model.format == .png {
@@ -102,26 +112,33 @@ extension SettingsInspector {
                 .help("The deck's name in Anki. Exports suggest the name you last saved under.")
             }
             if !verses {
-                // What the index lists. Choosing phrases finds them for the index even when the Marking tab
+                // What the index lists. Choosing phrases finds them for the index even when the Compare tab
                 // doesn't mark them, as flash-card phrase sides do.
-                Picker("Index entries", selection: $model.options.concordanceOfPhrases) {
-                    Text("Words").tag(false)
-                    Text("Shared phrases").tag(true)
+                Picker("Index entries", selection: $model.options.indexEntries) {
+                    Text("Words").tag(Options.IndexEntries.words)
+                    Text("Shared phrases").tag(Options.IndexEntries.phrases)
+                    Text("Word lists").tag(Options.IndexEntries.wordLists)
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
                 .fixedSize()
-                .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses.")
+                .help("Words: every word with its count and verses. Shared phrases: each verse's longest shared runs, with their counts and verses. Word lists: the words of the lists that are on (Compare tab, except Style Only ones) found in the verses, as one index, with their counts and verses.")
+                if model.options.concordanceOfWordLists {
+                    // Which lists the index lists is chosen with the lists themselves, on the Compare tab.
+                    ListUseSummary(label: "Word lists", names: model.options.usedLists.map(\.name), empty: "none chosen") {
+                        model.requestedSetting = .wordLists
+                    }
+                }
                 // What counts as one entry: a spelling, every form of a word, or a Strong's number. The same
-                // setting as Marking → Same word, which shows there for verses and flash cards.
+                // setting as the Compare tab → Compare:.
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text("Same word")
+                        Text("Compare:")
                         wordMatchingPicker.fixedSize()
                     }
                     wordMatchingCaption
                 }
                 if model.options.concordanceOfPhrases {
-                    // The same setting as Marking → Shared phrases.
+                    // The same setting as Compare → Shared phrases.
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Shortest phrase: \(model.longestPhraseMinimum) words").monospacedDigit()
                         Slider(value: Binding(get: { Double(model.longestPhraseMinimum) }, set: { model.longestPhraseMinimum = Int($0.rounded()) }),
@@ -129,7 +146,7 @@ extension SettingsInspector {
                             .accessibilityLabel("Shortest phrase")
                             .accessibilityValue("\(model.longestPhraseMinimum) words")
                     }
-                    .help("The shortest shared phrase the index lists. The same setting as Marking → Shared phrases.")
+                    .help("The shortest shared phrase the index lists. The same setting as Compare → Shared phrases.")
                 }
             }
             if verses {
@@ -380,14 +397,14 @@ extension SettingsInspector {
     }
 }
 
-/// One-click starting points for common jobs, at the top of the Export tab. The one the settings
+/// One-click starting points for common jobs, inside the summary card at the top of the Output tab. The one the settings
 /// currently match is shown selected; changing any setting afterwards is fine.
 struct QuickSetupView: View {
     @Bindable var model: AppModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Quick setup").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Start from").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                 ForEach(0..<2, id: \.self) { row in
                     GridRow {
@@ -407,7 +424,7 @@ struct QuickSetupView: View {
         .buttonStyle(.bordered)
         .tint(selected ? .accentColor : nil)
         .controlSize(.regular)
-        .help("\(setup.detail) Uses the “\(setup.style.name)” marking style.")
+        .help("\(setup.detail) Uses the “\(setup.style.name)” preset.")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -422,26 +439,35 @@ struct ExportConfigurationSummary: View {
         case .flashcards:
             return "Front: \(model.options.cardFrontContent.rawValue) · Back: \(model.options.cardBackContent.rawValue)"
         case .concordance:
-            return model.options.concordanceOfPhrases ? "Shared-phrase index as \(model.format.rawValue)" : "Word index as \(model.format.rawValue)"
+            switch model.options.indexEntries {
+            case .words: return "Word index as \(model.format.rawValue)"
+            case .phrases: return "Shared-phrase index as \(model.format.rawValue)"
+            case .wordLists: return "\(model.options.usedListsName ?? "Word list") index as \(model.format.rawValue)"
+            }
         }
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "doc.text")
-                .foregroundStyle(.tint)
-                .font(.title3)
-                .frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Exporting \(model.content.shortName)").font(.headline)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "doc.text")
+                    .foregroundStyle(.tint)
+                    .font(.title3)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Making \(model.content.shortName)").font(.headline)
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(model.format.rawValue)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.quaternary, in: Capsule())
             }
-            Spacer()
-            Text(model.format.rawValue)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(.quaternary, in: Capsule())
+            .accessibilityElement(children: .combine)
+            // The Quick setup buttons, inside the card: each sets up a whole job, contents and format included.
+            QuickSetupView(model: model)
         }
         .padding(12)
         .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
@@ -449,6 +475,5 @@ struct ExportConfigurationSummary: View {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(Color.accentColor.opacity(0.16), lineWidth: 1)
         }
-        .accessibilityElement(children: .combine)
     }
 }

@@ -27,9 +27,17 @@ struct PreviewColumn: View {
                     HStack {
                         Label("Marking key", systemImage: "list.bullet.below.rectangle")
                             .font(.callout.weight(.medium))
+                            .layoutPriority(1)
                         if markingKeyExpanded {
-                            Text("Click a sample to customize").font(.caption).foregroundStyle(.secondary)
+                            // Dropped, rather than cut off, when the switches need the room.
+                            ViewThatFits(in: .horizontal) {
+                                Text("Click a sample to customize").font(.caption).foregroundStyle(.secondary).fixedSize()
+                                Color.clear.frame(width: 0, height: 0)
+                            }
                         }
+                        Spacer(minLength: 8)
+                        // What's marked, switched on and off while watching the preview.
+                        if model.content.showsVerses { MarkingSwitches(model: model) }
                     }
                 }
                 .padding(.horizontal, 12)
@@ -44,6 +52,10 @@ struct PreviewColumn: View {
             }
             if model.content == .concordance && model.showsComparison && model.format != .csv {
                 IndexBar(model: model)
+                Divider()
+            }
+            if model.content == .flashcards && model.showsComparison {
+                CardsBar(model: model)
                 Divider()
             }
             if let study = model.studiedWord, model.showsComparison {
@@ -61,8 +73,53 @@ struct PreviewColumn: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // The usual summary is in the window's subtitle; the bar shows work in progress, errors and notices.
-            if model.showsStatusBar { StatusBar(model: model) }
+            VStack(spacing: 0) {
+                if let notice = model.exportNotice { ExportNotice(model: model, message: notice) }
+                if model.showsStatusBar { StatusBar(model: model) }
+            }
         }
+    }
+}
+
+/// Quick switches for each kind of marking, above the preview, so the effect shows as you flip them. The
+/// same settings as the Compare and Style tabs, where each one's details are.
+struct MarkingSwitches: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Toggle(isOn: $model.options.markWords) { Label("Words", systemImage: "number") }
+                .help("Word frequency: color and style words by how often they occur")
+            Toggle(isOn: $model.markPhrases) { Label("Phrases", systemImage: "text.quote") }
+                .help("Shared phrases: mark the runs of words verses share")
+            Toggle(isOn: $model.options.marksUniqueSections) { Label("Unique", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                .help("Unique verse sections: mark the opening and closing words that set each verse apart")
+            listsMenu
+        }
+        .toggleStyle(.button)
+        .labelStyle(.titleOnly)
+        .controlSize(.small)
+        .fixedSize()
+    }
+
+    /// Each word list's highlighting, in a menu since there can be many.
+    private var listsMenu: some View {
+        let on = model.options.wordLists.filter(\.enabled).count
+        return Menu {
+            if model.options.wordLists.isEmpty {
+                Text("No word lists yet")
+            }
+            ForEach($model.options.wordLists) { $list in
+                Toggle(list.name, isOn: $list.enabled)
+            }
+            Divider()
+            Button("Word List Settings…") { model.requestedSetting = .wordLists }
+        } label: {
+            Text(on == 0 ? "Lists" : "Lists (\(on))")
+        }
+        .menuStyle(.button)
+        .fixedSize()
+        .help("Word lists: turn each list on or off (its color has its own checkbox on the Style tab)")
     }
 }
 
@@ -81,9 +138,9 @@ struct MarkingKey: View {
     /// Whether the comparison found shared phrases, so they're marked alongside (or instead of) words.
     private var phrases: Bool { unit != .words && options.markPhrases }
     /// Whether a word index lists shared phrases (rather than words).
-    private var indexListsPhrases: Bool { unit != .words && options.concordanceOfPhrases }
+    private var indexListsPhrases: Bool { unit != .words && options.concordanceOfPhrases && !options.concordanceOfWordLists }
     /// The counts the key explains: for a word index, only the kind it lists, when that kind is marked.
-    private var showsWords: Bool { content == .concordance ? !indexListsPhrases && options.markWords : options.markWords }
+    private var showsWords: Bool { content == .concordance ? !indexListsPhrases && !options.concordanceOfWordLists && options.markWords : options.markWords }
     private var showsPhrases: Bool { content == .concordance ? indexListsPhrases && options.markPhrases : phrases }
     /// Whether there's anything to explain: CSV is plain text, and a word index with its kind unmarked is plain.
     var isShown: Bool { format != .csv && (showsWords || showsPhrases || content.showsVerses) }
@@ -96,12 +153,14 @@ struct MarkingKey: View {
         [KeyCount(label: "once", number: 1, text: options.blue, highlight: options.highlightOnce, opacity: options.opacity(separate: options.highlightOnceOpacity), on: options.colorOnce, style: options.styleOnce),
          KeyCount(label: "twice", number: 2, text: options.green, highlight: options.highlightTwice, opacity: options.opacity(separate: options.highlightTwiceOpacity), on: options.colorTwice, style: options.styleTwice),
          KeyCount(label: "three times", number: 3, text: options.red, highlight: options.highlightThreeTimes, opacity: options.opacity(separate: options.highlightThreeTimesOpacity), on: options.colorThreeTimes, style: options.styleThreeTimes)]
+            .filter { options.marksWordCount($0.number) }
     }
     private var phraseCounts: [KeyCount] {
         let p = options.phraseMarking
         return [KeyCount(label: "twice", number: 2, text: p.twice, highlight: p.highlightTwice, opacity: p.opacity(separate: p.twiceOpacity), on: p.colorTwice, style: p.styleTwice),
                 KeyCount(label: "three times", number: 3, text: p.threeTimes, highlight: p.highlightThreeTimes, opacity: p.opacity(separate: p.threeTimesOpacity), on: p.colorThreeTimes, style: p.styleThreeTimes),
                 KeyCount(label: "four times", number: 4, text: p.fourTimes, highlight: p.highlightFourTimes, opacity: p.opacity(separate: p.fourTimesOpacity), on: p.colorFourTimes, style: p.styleFourTimes)]
+            .filter { p.marksCount($0.number) }
     }
 
     var body: some View {
@@ -110,19 +169,19 @@ struct MarkingKey: View {
         FlowLayout(horizontalSpacing: 18, verticalSpacing: 4) {
             if showsWords, let group = keyGroup("Word frequency:", wordCounts, colored: options.useColors, highlight: options.colorStyle == .highlight,
                                                 markers: options.countMarkers, phrase: false) {
-                Button { customize(.rareWords) } label: { group }
+                Button { customize(.wordLook) } label: { group }
                     .buttonStyle(.plain)
                     .help("See how often words occur across the comparison. Click to customize word frequency.")
             }
             if showsPhrases, let group = keyGroup("Shared phrases:", phraseCounts, colored: options.useColors, highlight: options.phraseMarking.colorStyle == .highlight,
                                                   markers: options.phraseMarking.countMarkers, phrase: true) {
-                Button { customize(.phrases) } label: { group }
+                Button { customize(.phraseLook) } label: { group }
                     .buttonStyle(.plain)
                     .help("Repeated groups of words. Click to customize shared phrases.")
             }
             if content.showsVerses {
                 if options.uniqueBeginning.enabled || options.uniqueEnding.enabled {
-                    Button { customize(.uniqueWords) } label: {
+                    Button { customize(.uniqueLook) } label: {
                         HStack(spacing: 8) {
                             Text("Unique:").foregroundStyle(.secondary)
                             if options.uniqueBeginning.enabled {
@@ -165,14 +224,18 @@ struct MarkingKey: View {
                 // Lists sharing a color are shown together: "Place Names + Names of People".
                 ForEach(listGroups, id: \.index) { group in
                     // Colored text is shown on white, as it is on the page.
-                    Button { customize(.wordLists) } label: {
+                    Button { customize(.listLook) } label: {
                         let list = options.wordLists[group.index]
                         HStack(spacing: 1) {
                             if list.bookends.enabled { Text(list.bookends.opening) }
+                            let colored = options.useColors && list.colored
                             Text(group.names)
-                                .foregroundStyle(!options.useColors ? Color.primary : group.text ? Color(nsColor: group.color) : .black)
+                                .bold(list.style.bold)
+                                .italic(list.style.italic)
+                                .underline(list.style.underline, pattern: .dot)
+                                .foregroundStyle(!colored ? Color.primary : group.text ? Color(nsColor: group.color) : .black)
                                 .padding(.horizontal, 3)
-                                .background(!options.useColors ? Color.clear : group.text ? .white : Color(nsColor: group.color), in: RoundedRectangle(cornerRadius: 3))
+                                .background(!colored ? Color.clear : group.text ? .white : Color(nsColor: group.color), in: RoundedRectangle(cornerRadius: 3))
                             if list.bookends.enabled { Text(list.bookends.closing) }
                             if let upper = list.superscriptText { Text(upper).font(.caption2).baselineOffset(5) }
                             if let lower = list.subscriptText { Text(lower).font(.caption2).baselineOffset(-3) }
@@ -199,13 +262,15 @@ struct MarkingKey: View {
             let upper: String?
             let lower: String?
             let bookends: WordList.Bookends?
+            let colored: Bool
+            let style: WordList.Style
         }
         var groups = [(index: Int, names: String, color: NSColor, text: Bool)]()
         var positions = [GroupKey: Int]()
         for (index, list) in options.wordLists.enumerated() where list.enabled && !list.entries.isEmpty {
-            guard options.useColors || list.hasMarkers else { continue }
+            guard list.marksWords(useColors: options.useColors) else { continue }
             let key = GroupKey(leader: list.sharesColorWith ?? list.id, upper: list.superscriptText, lower: list.subscriptText,
-                               bookends: list.bookends.enabled ? list.bookends : nil)
+                               bookends: list.bookends.enabled ? list.bookends : nil, colored: list.colored, style: list.style)
             if let position = positions[key] {
                 groups[position].names += " + " + list.name
                 continue
@@ -319,6 +384,36 @@ struct FlowLayout: Layout {
             rows[rows.count - 1] = row
         }
         return rows.filter { !$0.items.isEmpty }
+    }
+}
+
+/// Remains available until dismissed, including when a comparison refreshes the status bar.
+private struct ExportNotice: View {
+    let model: AppModel
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .accessibilityHidden(true)
+            Text(message)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .help(message)
+            Spacer(minLength: 0)
+            Button("Show in Finder", action: model.revealLastExport)
+                .fixedSize()
+            Button("Dismiss export notification", systemImage: "xmark.circle.fill", action: model.dismissExportNotice)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Dismiss export notification")
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -497,6 +592,29 @@ struct StudyBar: View {
                     .disabled(!model.canFind)
                     .help("Step through occurrences in the preview (⌘G for the next)")
                 Button("Search Bible") { model.searchBible(for: study.word) }
+                // Word lists, verse by verse: where the context changes what a word means, unmark a list's
+                // word here, or mark a word as a list's here only.
+                if let listed = model.listWord(in: study) {
+                    switch listed.state {
+                    case .listed(let list):
+                        Button("Unmark in This Verse") { model.setExcludedFromLists(listed, true) }
+                            .help("“\(study.word)” here isn’t what the \(list) list means: leave it unmarked by the word lists in \(listed.reference) (and out of the word index and Word lists cards there)")
+                    case .added(let list):
+                        Button("Unmark in This Verse") { model.setAddedToList(listed, nil) }
+                            .help("“\(study.word)” is marked as the \(list) list’s in \(listed.reference) by hand. Drop that mark.")
+                    case .excluded:
+                        Button("Mark in This Verse") { model.setExcludedFromLists(listed, false) }
+                            .help("“\(study.word)” is left unmarked by the word lists in \(listed.reference). Mark it there again.")
+                    case .unmarked:
+                        Menu("Mark as List Word Here") {
+                            ForEach(model.markableLists) { list in
+                                Button(list.name) { model.setAddedToList(listed, list.id) }
+                            }
+                        }
+                        .fixedSize()
+                        .help("Mark “\(study.word)” as a word list’s in \(listed.reference) only, where the context makes it one (and count it there in the word index and Word lists cards)")
+                    }
+                }
             }
             Button { model.studiedWord = nil } label: { Label("Close", systemImage: "xmark.circle.fill") }
                 .labelStyle(.iconOnly)
@@ -543,7 +661,7 @@ struct IndexBar: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: "line.3.horizontal.decrease.circle").foregroundStyle(.secondary)
-                TextField(model.options.concordanceOfPhrases ? "Show phrases containing…" : "Show words containing…", text: $model.options.concordanceFilter)
+                TextField(model.options.indexEntries == .phrases ? "Show phrases containing…" : "Show words containing…", text: $model.options.concordanceFilter)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 260)
                     .help("Lists only the entries containing this, in the preview and in what you export or print. Clear it to list them all.")
@@ -573,6 +691,35 @@ struct IndexBar: View {
         .font(.callout)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+}
+
+/// Above the flash card preview: what's on each side and which words or phrases get cards, so the card
+/// setup shows where the cards are. Clicking it opens the Flash cards settings (Output tab).
+struct CardsBar: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Button { model.requestedSetting = .flashcards } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "rectangle.on.rectangle.angled").foregroundStyle(.secondary)
+                // Dropped part by part, rather than cut off, when the window is narrow.
+                ViewThatFits(in: .horizontal) {
+                    Text(model.options.cardsSummary(full: true)).fixedSize()
+                    Text(model.options.cardsSummary(full: false)).fixedSize()
+                    Text("Flash cards").fixedSize()
+                }
+                Spacer(minLength: 8)
+                Text("Card Settings…").foregroundStyle(Color.accentColor).fixedSize()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .help("The cards' sides and which words or phrases get cards. Click to change them in the Flash cards settings.")
+        .accessibilityLabel("Flash card settings: \(model.options.cardsSummary(full: true))")
     }
 }
 
@@ -776,5 +923,32 @@ struct CardSidePreview: View {
         }
         .shadow(color: .black.opacity(0.09), radius: 5, y: 2)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension Options {
+    /// "Front: Rare words · Back: Verse reference · Cards for words used once or twice"; without `full`, only
+    /// the sides.
+    func cardsSummary(full: Bool) -> String {
+        let sides = "Front: \(cardFrontContent.rawValue) · Back: \(cardBackContent.rawValue)"
+        guard full, let which = cardsFor else { return sides }
+        return "\(sides) · \(which)"
+    }
+
+    /// Which words or phrases get cards, when a side makes one card per word or phrase; nil for verse cards.
+    var cardsFor: String? {
+        let focus = cardFocus
+        if focus.showsWords {
+            let counts = CardWordCounts.choices.filter { cardWordCounts.contains($0.count) }.map(\.label)
+            return counts.isEmpty ? "No word counts chosen" : "Cards for words used \(counts.formatted(.list(type: .or)))"
+        }
+        if focus.showsPhrases {
+            let counts = CardPhraseCounts.choices.filter { cardPhraseCounts.contains($0.count) }.map(\.label)
+            return counts.isEmpty ? "No phrase counts chosen" : "Cards for phrases used \(counts.formatted(.list(type: .or)))"
+        }
+        if focus.showsListWords {
+            return usedListsName.map { "Cards for \($0)" } ?? "No word lists on"
+        }
+        return nil
     }
 }

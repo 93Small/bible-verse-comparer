@@ -163,6 +163,19 @@ struct AppModelTests {
         return model
     }
 
+    /// The whole Bible compares and previews from one reference, as Verses → Whole Books → Whole Bible
+    /// writes it, and undoing puts back the list that was there.
+    @Test func wholeBibleComparesAndPreviews() async throws {
+        let model = try await comparedModel("Ps 23")
+        let start = ContinuousClock.now
+        model.useWholeText("Genesis–Revelation")
+        await model.finishPendingWork()
+        print("PERF whole Bible: compared and previewed in \(ContinuousClock.now - start), markPhrases \(model.markPhrases), format \(model.format)")
+        #expect(model.error.isEmpty, "\(model.error)")
+        #expect(model.comparison?.verses.count == 31_102)
+        #expect(model.ready)
+    }
+
     /// Switching back to a format whose preview is still valid reuses it at once, without re-rendering.
     @Test func switchingFormatsBackReusesThePreview() async throws {
         let model = try await comparedModel("Ps 23")
@@ -844,6 +857,27 @@ struct RenamedLabelTests {
 /// The window's subtitle carries the usual summary, so the status bar only shows for anything else.
 @MainActor
 struct WindowStatusTests {
+    @Test func exportNoticeTracksSuccessfulFilesAndFolders() throws {
+        let name = "VerseComparerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults, bibleFolder: nil)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let file = folder.appendingPathComponent("Study.pdf")
+        #expect(model.lastExportURL == nil && model.exportNotice == nil)
+        model.exportCompleted(at: file, format: .pdf, images: 0)
+        #expect(model.lastExportURL == file)
+        #expect(model.exportNotice?.contains("Study.pdf") == true)
+        model.dismissExportNotice()
+        #expect(model.exportNotice == nil && model.lastExportURL == file)
+        model.exportCompleted(at: folder, format: .svg, images: 3)
+        #expect(model.lastExportURL == folder)
+        #expect(model.exportNotice?.contains("3 SVG images") == true)
+        model.revealLastExport()
+        #expect(model.lastExportURL == nil && model.exportNotice == nil)
+        #expect(model.error.contains(folder.lastPathComponent))
+    }
+
     @Test func referencesAreCounted() {
         #expect(AppModel.referenceCount("Ps 23\nJn 3:16") == 2)
         #expect(AppModel.referenceCount("Ps 23; Jn 3:16\n\nRom 5:8\n1 Cor 13\nGen 1:1") == 5)
@@ -1132,7 +1166,7 @@ struct MarkingStyleTests {
         #expect(!model.options.styleTwice.bookends.enabled, "words aren't")
         #expect(model.options.pdfSize == 17, "output settings aren't part of a style")
         #expect(model.currentMarkingStyle?.id == print.id)
-        model.options.countMarkers = false
+        model.options.markerStyle = .letters
         #expect(model.currentMarkingStyle == nil, "a changed marking is custom")
         let nearest = try #require(model.nearestMarkingStyle)
         #expect(nearest.style.id == print.id && nearest.changes == ["occurrence markers"], "and says what changed from which style")

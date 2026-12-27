@@ -15,10 +15,10 @@ enum Anki {
     }
 
     /// What a flash card's note is about: the verse's canonical reference (never the displayed one, which
-    /// changes with the Psalm and book-name settings), plus its focus word or phrase.
+    /// changes with the Psalm and book-name settings), plus its focus word, phrase or word-list word.
     static func noteKey(_ documents: Documents, _ flashcard: Documents.Flashcard) -> String {
         let reference = documents.comparison.verses[flashcard.verseIndex].verse.reference
-        let suffix = (flashcard.focusWord?.key ?? flashcard.focusPhrase.map { "phrase:\($0.key)" }).map { ":\($0)" } ?? ""
+        let suffix = (flashcard.focusWord?.key ?? flashcard.focusPhrase.map { "phrase:\($0.key)" } ?? flashcard.focusListWord.map { "list:\($0.key)" }).map { ":\($0)" } ?? ""
         return reference + suffix
     }
 
@@ -90,7 +90,7 @@ enum Anki {
             let reference = documents.reference(i)
             let front = documents.htmlRuns(documents.card(documents.options.cardFrontContent, flashcard: flashcard, numbered: true), links: false)
             let back = documents.htmlRuns(documents.cardBack(flashcard), links: false)
-            let wordSuffix = (flashcard.focusWord?.text ?? flashcard.focusPhrase?.text).map { " — \($0)" } ?? ""
+            let wordSuffix = (flashcard.focusWord?.text ?? flashcard.focusPhrase?.text ?? flashcard.focusListWord?.text).map { " — \($0)" } ?? ""
             let sortField = (documents.options.numberVerses ? "\(flashcard.number). " : "") + reference + wordSuffix
             let checksum = Insecure.SHA1.hash(data: Data(sortField.utf8)).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
             let noteGUID = Self.guid(deckName: deckName, key: noteKey(documents, flashcard))

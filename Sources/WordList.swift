@@ -14,8 +14,9 @@ struct WordList: Codable, Equatable, Identifiable {
 
     struct Bookends: Codable, Hashable, Sendable {
         var enabled = false
-        var opening = "("
-        var closing = ")"
+        // Square brackets by default (the Print preset's too). Bookends saved switched on keep their own characters.
+        var opening = "["
+        var closing = "]"
     }
 
     // Older lists have no saved bookends. Disabling them preserves the chosen text.
@@ -35,6 +36,51 @@ struct WordList: Codable, Equatable, Identifiable {
     }
 
     var hasMarkers: Bool { markers.isActive }
+
+    /// How a list's words are marked besides their color and markers, like a count's on the Style tab:
+    /// bold, italic, a dotted underline, their other verses as references, and an occurrence number.
+    struct Style: Codable, Hashable, Sendable {
+        var bold = false, italic = false, underline = false
+        /// After each list word or phrase, the other verses it's in (placed as Marking places references).
+        var references = false
+        /// After each list word or phrase, how many times it occurs in the verses (¹ ² ³ or A B C).
+        var occurrences = false
+        /// Whether the style changes anything.
+        var isActive: Bool { self != Style() }
+    }
+    /// Whether the list colors its words (highlights them, or colors their text). Off, a list that's on
+    /// still marks its words with its other settings (B I U, markers, numbers, references). Older lists
+    /// have none: colored.
+    private var savedColored: Bool?
+    var colored: Bool {
+        get { savedColored ?? true }
+        set { savedColored = newValue ? nil : false }
+    }
+    /// Whether the list marks anything visible: its color (with colors on), markers or style.
+    func marksWords(useColors: Bool) -> Bool { (useColors && colored) || hasMarkers || style.isActive }
+
+    /// Whether the list matches other forms of its words too ("love" also marks loved, loveth, loving),
+    /// by their stems as Same word: Word forms finds them. Older lists have none: off, exact spelling.
+    private var savedMatchesForms: Bool?
+    var matchesForms: Bool {
+        get { savedMatchesForms ?? false }
+        set { savedMatchesForms = newValue ? true : nil }
+    }
+
+    /// Whether the list only marks the verses, left out of the word index and Word lists flash cards
+    /// (a list that's on is in both otherwise). Older lists have none: off.
+    private var savedStyleOnly: Bool?
+    var styleOnly: Bool {
+        get { savedStyleOnly ?? false }
+        set { savedStyleOnly = newValue ? true : nil }
+    }
+
+    // Older lists have no style; a plain one is saved as nil so they still decode the same.
+    private var savedStyle: Style?
+    var style: Style {
+        get { savedStyle ?? Style() }
+        set { savedStyle = newValue == Style() ? nil : newValue }
+    }
     /// Another list whose color (and opacity) this one shares, so several lists highlight in one color.
     var sharesColorWith: UUID? = nil
     /// The built-in list this came from, if any (its resource name).
@@ -117,4 +163,18 @@ struct WordList: Codable, Equatable, Identifiable {
         return (words, phrases)
     }
     private static let keyCache = Locked([[String]: (words: Set<String>, phrases: [[String]])]())
+
+    /// The keys a verse's words are matched against: the list's keys, stemmed when it matches word forms.
+    var matchKeys: (words: Set<String>, phrases: [[String]]) {
+        guard matchesForms else { return keys }
+        if let cached = Self.stemCache.withLock({ $0[entries] }) { return cached }
+        let plain = keys
+        let stemmed = (Set(plain.words.map(WordForms.stem)), plain.phrases.map { $0.map(WordForms.stem) })
+        Self.stemCache.withLock { cache in
+            if cache.count > 64 { cache.removeAll() }
+            cache[entries] = stemmed
+        }
+        return stemmed
+    }
+    private static let stemCache = Locked([[String]: (words: Set<String>, phrases: [[String]])]())
 }

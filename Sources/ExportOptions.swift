@@ -113,6 +113,53 @@ struct Options: Equatable, Codable {
     func ranks(_ item: PriorityItem, above other: PriorityItem) -> Bool { rank(item) < rank(other) }
     /// Whether the word index lists shared phrases (found for it, marked or not) or words; words by default.
     var concordanceOfPhrases = false
+    /// Whether the word index lists the words of the turned-on word lists, one section per list (over
+    /// `concordanceOfPhrases`). Optional so studies saved before the choice existed still open.
+    private var savedConcordanceOfWordLists: Bool?
+    var concordanceOfWordLists: Bool {
+        get { savedConcordanceOfWordLists ?? false }
+        set { savedConcordanceOfWordLists = newValue ? true : nil }
+    }
+    /// The lists the word index and Word lists cards used, by id, when that was chosen apart from the
+    /// lists' switches. Only read, by `adoptSavedListChoice`, so settings saved with it keep their choice.
+    private var savedCardWordLists: [UUID]?
+    /// Turns a choice saved by an older version into Style Only: a list that's on but wasn't chosen for the
+    /// index and cards is set to Style Only. (A list chosen but switched off can't be kept: it's simply off.)
+    mutating func adoptSavedListChoice() {
+        guard let chosen = savedCardWordLists else { return }
+        for index in wordLists.indices where wordLists[index].enabled && !chosen.contains(wordLists[index].id) {
+            wordLists[index].styleOnly = true
+        }
+        savedCardWordLists = nil
+    }
+    /// Whether the word index and a Word lists card side use `list`: every list that's on, except Style Only.
+    func usesList(_ list: WordList) -> Bool { list.enabled && !list.styleOnly }
+    /// Puts the list `id` in the word index and Word lists cards (switching it on, not Style Only), or
+    /// leaves it out of them (Style Only).
+    mutating func setUsesList(_ id: UUID, _ used: Bool) {
+        guard let index = wordLists.firstIndex(where: { $0.id == id }) else { return }
+        if used { wordLists[index].enabled = true }
+        wordLists[index].styleOnly = !used
+    }
+    /// The lists the word index and a Word lists card side use, as indexes into `wordLists`.
+    var usedListIndices: [Int] { wordLists.indices.filter { usesList(wordLists[$0]) } }
+    /// The lists the word index and Word lists cards use, in list order.
+    var usedLists: [WordList] { usedListIndices.map { wordLists[$0] } }
+    /// The used lists' names as one ("Faith words and Place Names"), for the word index's title; nil when
+    /// none is chosen.
+    var usedListsName: String? {
+        let names = usedLists.map(\.name)
+        return names.isEmpty ? nil : ListFormatter.localizedString(byJoining: names)
+    }
+    /// What the word index lists.
+    enum IndexEntries: Hashable { case words, phrases, wordLists }
+    var indexEntries: IndexEntries {
+        get { concordanceOfWordLists ? .wordLists : concordanceOfPhrases ? .phrases : .words }
+        set {
+            concordanceOfWordLists = newValue == .wordLists
+            concordanceOfPhrases = newValue == .phrases
+        }
+    }
     /// Only the word index entries containing this (ignoring case and accents); blank lists them all.
     var concordanceFilter = ""
     /// How the words that set each verse apart at its start and at its end are marked.
@@ -142,6 +189,16 @@ struct Options: Equatable, Codable {
     @SRGBColor var red = NSColor(srgbRed: 197/255, green: 42/255, blue: 49/255, alpha: 1)
     /// Each count's color can be switched off on its own; those words then stay black.
     var colorOnce = true, colorTwice = true, colorThreeTimes = true
+    /// The word counts (1, 2, 3) left unmarked on the Compare tab: no color, style, markers or references.
+    /// Separate from the color checkboxes, which only take the color away. Older settings have none.
+    private var savedUnmarkedWordCounts: [Int]?
+    /// Whether words used `count` times are marked (once to three times; more are never marked).
+    func marksWordCount(_ count: Int) -> Bool { (1...3).contains(count) && !(savedUnmarkedWordCounts ?? []).contains(count) }
+    mutating func setMarksWordCount(_ count: Int, _ marked: Bool) {
+        var unmarked = Set(savedUnmarkedWordCounts ?? [])
+        if marked { unmarked.remove(count) } else { unmarked.insert(count) }
+        savedUnmarkedWordCounts = unmarked.isEmpty ? nil : unmarked.sorted()
+    }
     /// Bold, italics and a double underline for each count, whether or not colors are on. (The single
     /// underline is the unique beginnings and endings.)
     var styleOnce = CountStyle(), styleTwice = CountStyle(), styleThreeTimes = CountStyle()
@@ -166,6 +223,41 @@ struct Options: Equatable, Codable {
     /// translation. Shown under the verse in exports and on the backs of its flash cards. Like word lists,
     /// they're the user's content and survive Reset All Settings.
     var verseNotes = [String: String]()
+    /// Words the word lists leave unmarked in particular verses, where the context gives them another
+    /// meaning (a list of animals and "bear" in "bear fruit"): by verse reference, the words' lowercased
+    /// spellings, sorted. Like the notes, they follow the verse into any list and translation and survive
+    /// Reset All Settings.
+    var listExclusions = [String: [String]]()
+    /// Whether the word lists leave the word spelled `form` (lowercased) unmarked in the verse `reference`.
+    func excludesFromLists(_ form: String, in reference: String) -> Bool {
+        listExclusions[reference]?.contains(form) ?? false
+    }
+    /// Leaves the word spelled `form` unmarked by the word lists in the verse `reference` (dropping any
+    /// list it was marked as by hand there), or (`excluded` false) marked again.
+    mutating func setExcludedFromLists(_ form: String, in reference: String, _ excluded: Bool) {
+        var forms = Set(listExclusions[reference] ?? [])
+        if excluded { forms.insert(form); setAddedToList(form, in: reference, nil) } else { forms.remove(form) }
+        listExclusions[reference] = forms.isEmpty ? nil : forms.sorted()
+    }
+    /// Words marked by hand as a word list's in particular verses, where the context makes them the list's
+    /// word though the list doesn't hold them everywhere ("bear" as an animal in 2 Kings 2:24): by verse
+    /// reference, each lowercased spelling's list (by id). Kept like `listExclusions`.
+    var listAdditions = [String: [String: UUID]]()
+    /// The list (by id) the word spelled `form` is marked as by hand in the verse `reference`.
+    func addedList(_ form: String, in reference: String) -> UUID? {
+        listAdditions[reference]?[form]
+    }
+    /// Marks the word spelled `form` as the list `list`'s in the verse `reference` (no longer left
+    /// unmarked there), or with nil drops the mark.
+    mutating func setAddedToList(_ form: String, in reference: String, _ list: UUID?) {
+        var forms = listAdditions[reference] ?? [:]
+        forms[form] = list
+        listAdditions[reference] = forms.isEmpty ? nil : forms
+        if list != nil, var excluded = listExclusions[reference], let at = excluded.firstIndex(of: form) {
+            excluded.remove(at: at)
+            listExclusions[reference] = excluded.isEmpty ? nil : excluded
+        }
+    }
     /// Whether exports show the verse notes.
     var includeNotes = true
     /// Leave out the cross-references of words whose count color is switched off (one color, or all).
@@ -339,8 +431,12 @@ extension Options {
         "shadowFade": "outlineSoftness", "shadowColorMode": "outlineColorMode", "shadowColor": "outlineColor",
     ]
     static func decodingWithDefaults(from data: Data) -> Options? {
-        guard var saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let defaults = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(Options())) as? [String: Any] else { return nil }
+        // Saved shared-phrase settings fill their gaps from the earlier phrase defaults (colored, plain,
+        // unnumbered), not today's, so older settings and studies look as they did.
+        var base = Options()
+        guard var saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if saved["phraseMarking"] != nil { base.phraseMarking = .legacy }
+        guard let defaults = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(base)) as? [String: Any] else { return nil }
         func decode(_ values: [String: Any]) -> Options? {
             guard let data = try? JSONSerialization.data(withJSONObject: values),
                   var options = try? JSONDecoder().decode(Options.self, from: data) else { return nil }
