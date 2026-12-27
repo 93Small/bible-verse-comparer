@@ -61,6 +61,7 @@ sleep "$WAIT"
 
 if ! kill -0 "$pid" 2>/dev/null; then
   echo "The app quit or crashed within $WAIT seconds of launching."
+  grep "DIAG" "$LOG" | uniq -c | head -80
   crash_report
   exit 1
 fi
@@ -89,3 +90,5 @@ if ! awk '$1 >= 900 && $2 >= 600 { found = 1 } END { exit !found }' <<<"$windows
   exit 1
 fi
 echo "The app launched, showed its window and kept running for $WAIT seconds."
+# TEMPORARY: the app's layout diagnostics.
+echo "----- diagnostics -----"; grep "DIAG" "$LOG" | uniq -c | head -80
