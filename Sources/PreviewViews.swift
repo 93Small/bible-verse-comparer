@@ -31,7 +31,7 @@ struct PreviewColumn: View {
                         if markingKeyExpanded {
                             // Dropped, rather than cut off, when the switches need the room.
                             ViewThatFits(in: .horizontal) {
-                                Text("Click a sample to customize").font(.caption).foregroundStyle(.secondary).fixedSize()
+                                Text("Click a sample to customize").font(.caption).foregroundStyle(.secondary).fixedSize().onAppear { print("DIAG hint shown") }.onDisappear { print("DIAG hint gone") }
                                 Color.clear.frame(width: 0, height: 0)
                             }
                         }

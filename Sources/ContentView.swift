@@ -84,6 +84,7 @@ struct ContentView: View {
     /// Keeps the preview usable in a narrow window: the settings, then the verse list, make way for it,
     /// and come back when there's room for them again.
     private func previewWidthChanged(_ width: CGFloat) {
+        print("DIAG previewWidth \(width) laidOut=\(laidOut) settings=\(settingsShown) verses=\(versesShown) tour=\(String(describing: model.tourStep)) welcome=\(model.showWelcome)")
         previewWidth = width
         compactToolbar = width < 620
         guard model.tourStep == nil else { return }

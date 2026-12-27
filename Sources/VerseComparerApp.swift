@@ -6,6 +6,7 @@ import AppKit
     private static let hostingTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         || ProcessInfo.processInfo.environment["XCTestSessionIdentifier"] != nil
 
+    init() { _ = diagnosticObserver; print("DIAG screen", NSScreen.main?.frame as Any, NSScreen.main?.visibleFrame as Any) }
     var body: some Scene {
         // One window: each window would hold its own copy of the settings, all saved to the same place,
         // so a second window could silently undo changes made in the first.
@@ -230,3 +231,10 @@ private struct SettingsPanelCommands: Commands {
         }
     }
 }
+
+/// TEMPORARY diagnostics for the small-screen crash: logs the main window's size as it changes.
+@MainActor private let diagnosticObserver: Void = {
+    NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: nil, queue: .main) { note in
+        if let window = note.object as? NSWindow { print("DIAG window", window.frame, "min", window.minSize) }
+    }
+}()

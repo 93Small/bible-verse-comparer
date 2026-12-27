@@ -12,8 +12,8 @@ struct VerseListPane: View {
         // too short for a six-line box and everything below it scrolls the pane instead, so the controls
         // can't be pushed out of view. (Nothing is measured, so the layout can't chase its own size.)
         ViewThatFits(in: .vertical) {
-            content(fillsHeight: true)
-            ScrollView(.vertical) { content(fillsHeight: false) }
+            content(fillsHeight: true).onAppear { print("DIAG sidebar fills") }.onDisappear { print("DIAG sidebar fills gone") }
+            ScrollView(.vertical) { content(fillsHeight: false) }.onAppear { print("DIAG sidebar scrolls") }.onDisappear { print("DIAG sidebar scrolls gone") }
                 .scrollBounceBehavior(.basedOnSize)
         }
     }
