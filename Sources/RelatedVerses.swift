@@ -64,7 +64,8 @@ final class TreasuryOfScripture: Sendable {
         guard offset == data.count, bookNames.count == Canon.books.count,
               ascending(entryStarts, ending: entryWords.count), ascending(referenceStarts, ending: references.count),
               entryWords.allSatisfy({ Int($0) < words.count }),
-              (verseCodes + references).allSatisfy({ Int($0 >> 24) < Canon.books.count }) else { throw damaged }
+              verseCodes.allSatisfy({ Int($0 >> 24) < Canon.books.count }),
+              references.allSatisfy({ Int($0 >> 24) < Canon.books.count }) else { throw damaged }
     }
 
     /// The Treasury that ships with the app, read the first time it's needed; nil if missing.
@@ -78,16 +79,20 @@ final class TreasuryOfScripture: Sendable {
     }
 
     /// Where the verse's entries are in `entryWords`, if it has any.
-    private func entryRange(book: String, chapter: Int, number: Int) -> Range<Int>? {
-        guard let position = Canon.position(ofBook: bookKey(book)),
-              let code = Self.code(book: position, chapter: chapter, first: number, last: number) else { return nil }
+    private func entryRange(bookPosition position: Int, chapter: Int, number: Int) -> Range<Int>? {
+        guard let code = Self.code(book: position, chapter: chapter, first: number, last: number) else { return nil }
         var low = 0, high = verseCodes.count
         while low < high {
-            let mid = (low + high) / 2
+            let mid = (low + high) >> 1
             if verseCodes[mid] < code { low = mid + 1 } else { high = mid }
         }
         guard low < verseCodes.count, verseCodes[low] == code else { return nil }
         return Int(entryStarts[low]) ..< Int(entryStarts[low + 1])
+    }
+
+    private func entryRange(book: String, chapter: Int, number: Int) -> Range<Int>? {
+        guard let position = Canon.position(ofBook: bookKey(book)) else { return nil }
+        return entryRange(bookPosition: position, chapter: chapter, number: number)
     }
 
     private func referenceCodes(ofEntry index: Int) -> ArraySlice<UInt32> {
@@ -128,23 +133,60 @@ final class TreasuryOfScripture: Sendable {
     /// The verses the Treasury gives for the listed `verses`, as found in `bible`, leaving out ones
     /// already listed. Those given for the most listed verses come first, then in Bible order.
     func suggestions(for verses: [Verse], in bible: Bible) -> [Suggestion] {
-        let listed = Set(verses.map(\.reference))
-        var found = [UInt32: Suggestion](), unavailable = Set<UInt32>()
+        // Pre-index each canonical book's rows once so target lookups avoid dictionary hashing.
+        let bookRows: [[Verse]?] = Canon.books.map { bible.books[$0] }
+        var listedCodes = Set<UInt32>(minimumCapacity: verses.count)
+        var listedRefs = Set<String>()
+        var lastBook = "", lastPos: Int? = nil
+        func position(ofBook book: String) -> Int? {
+            if book != lastBook {
+                lastBook = book
+                lastPos = Canon.position(ofBook: bookKey(book))
+            }
+            return lastPos
+        }
         for verse in verses {
-            guard let range = entryRange(book: verse.book, chapter: verse.chapter, number: verse.number) else { continue }
+            if let pos = position(ofBook: verse.book),
+               let code = Self.code(book: pos, chapter: verse.chapter, first: verse.number, last: verse.number) {
+                listedCodes.insert(code)
+            } else {
+                listedRefs.insert(verse.reference)
+            }
+        }
+        var found = [UInt32: Suggestion]()
+        found.reserveCapacity(min(verses.count * 8, 24_000))
+        var unavailable = Set<UInt32>()
+        for verse in verses {
+            guard let pos = position(ofBook: verse.book),
+                  let range = entryRange(bookPosition: pos, chapter: verse.chapter, number: verse.number) else { continue }
+            let verseRef = verse.reference
             for entry in range {
                 let word = words[Int(entryWords[entry])]
                 for code in referenceCodes(ofEntry: entry) {
-                    if found[code] != nil {
-                        if !found[code]!.sources.contains(where: { $0.reference == verse.reference }) {
-                            found[code]!.sources.append((verse.reference, word))
+                    if let idx = found.index(forKey: code) {
+                        let sources = found[idx].value.sources
+                        if sources.last?.reference != verseRef && !sources.contains(where: { $0.reference == verseRef }) {
+                            found.values[idx].sources.append((verseRef, word))
                         }
                         continue
                     }
+                    // Fast reject for single-verse references already in the list.
+                    if ((code >> 8) & 0xFF) == (code & 0xFF) && listedCodes.contains(code) { continue }
                     guard !unavailable.contains(code) else { continue }
-                    let rows = Self.verses(code, in: bible)
-                    guard !rows.isEmpty, !rows.allSatisfy({ listed.contains($0.reference) }) else { unavailable.insert(code); continue }
-                    found[code] = Suggestion(reference: reference(code, dash: "–"), verses: rows, sources: [(verse.reference, word)])
+                    let rows = Self.verses(code, in: bookRows)
+                    guard !rows.isEmpty else { unavailable.insert(code); continue }
+                    let allListed: Bool
+                    if rows.count == 1 {
+                        allListed = listedCodes.contains(code) || (!listedRefs.isEmpty && listedRefs.contains(rows[0].reference))
+                    } else {
+                        let bookMask = code & 0xFFFF_0000
+                        allListed = rows.allSatisfy { row in
+                            let single = bookMask | (UInt32(row.number) << 8) | UInt32(row.number)
+                            return listedCodes.contains(single) || (!listedRefs.isEmpty && listedRefs.contains(row.reference))
+                        }
+                    }
+                    if allListed { unavailable.insert(code); continue }
+                    found[code] = Suggestion(reference: reference(code, dash: "–"), verses: rows, sources: [(verseRef, word)])
                 }
             }
         }
@@ -155,18 +197,21 @@ final class TreasuryOfScripture: Sendable {
         }.map(\.value)
     }
 
-    /// The verses a packed reference names in `bible`, or none if the bible lacks its first or last verse.
-    private static func verses(_ code: UInt32, in bible: Bible) -> [Verse] {
-        guard let rows = bible.books[Canon.books[Int(code >> 24)]] else { return [] }
+    /// The verses a packed reference names in `bookRows`, or none if the bible lacks its first or last verse.
+    private static func verses(_ code: UInt32, in bookRows: [[Verse]?]) -> [Verse] {
+        guard let rows = bookRows[Int(code >> 24)] else { return [] }
         let chapter = Int((code >> 16) & 0xFF), first = Int((code >> 8) & 0xFF), last = Int(code & 0xFF)
         var low = 0, high = rows.count
         while low < high {
-            let mid = (low + high) / 2
-            if (rows[mid].chapter, rows[mid].number) < (chapter, first) { low = mid + 1 } else { high = mid }
+            let mid = (low + high) >> 1
+            let row = rows[mid]
+            if row.chapter < chapter || (row.chapter == chapter && row.number < first) { low = mid + 1 } else { high = mid }
         }
         guard low < rows.count, rows[low].chapter == chapter, rows[low].number == first else { return [] }
-        let run = rows[low...].prefix { $0.chapter == chapter && $0.number <= last }
-        guard run.last?.number == last else { return [] }
-        return Array(run)
+        if first == last { return [rows[low]] }
+        var end = low + 1
+        while end < rows.count && rows[end].chapter == chapter && rows[end].number <= last { end += 1 }
+        guard rows[end - 1].number == last else { return [] }
+        return Array(rows[low..<end])
     }
 }

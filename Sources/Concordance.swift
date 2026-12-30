@@ -39,69 +39,124 @@ struct Concordance: Sendable {
 
     /// With `phrases` (nil: whenever the comparison has phrases), the shared phrases rather than the words.
     init(_ comparison: Comparison, phrases listsPhrases: Bool? = nil) {
-        /// Spellings seen for one word, split by where they occur, to decide how to display it.
-        struct Tally {
-            var lowercase = [String: Int](), capitalizedMidSentence = [String: Int](), capitalizedAtStart = [String: Int]()
-            var verses = [Occurrence]()
+        /// Spellings seen for one word form, split by where they occur, to decide how to display it.
+        struct FormTally {
+            var lowercase = [String: Int]()
+            var capitalizedMidSentence = [String: Int]()
+            var capitalizedAtStart = [String: Int]()
+            var total = 0
         }
+        let wantPhrases = (listsPhrases ?? (comparison.unit != .words)) && comparison.unit != .words
+        let isExact = comparison.matching == .exact
         // Occurrences by what the comparison counts (`key`); spellings by spelling (`form`), which differ
         // when word forms or Strong's numbers make several spellings one word.
-        var tallies = [String: Tally](), spellings = [String: Tally](), formsOfKey = [String: Set<String>]()
+        var keyToIndex = [String: Int]()
+        var keyNames = [String]()
+        var keyOccurrences = [[Occurrence]]()
+        var formsOfKey = [String: Set<String>]()
+        var spellings = [String: FormTally]()
+        let estKeys = min(comparison.shown.count * 8, 16_000)
+        spellings.reserveCapacity(estKeys)
+        if !wantPhrases {
+            keyToIndex.reserveCapacity(estKeys)
+            keyNames.reserveCapacity(estKeys)
+            keyOccurrences.reserveCapacity(estKeys)
+        }
+        if !isExact { formsOfKey.reserveCapacity(estKeys) }
+
         // Only the verses that are output; any compared beyond the limit are left out.
         for (index, row) in comparison.verses[comparison.shown].enumerated() {
-            let text = row.verse.text as NSString
-            var timesInVerse = [String: Int]()
+            var contiguous = row.verse.text
+            contiguous.makeContiguousUTF8()
+            let rawText = contiguous
+            var nsText: NSString? = nil
             for word in row.words {
-                timesInVerse[word.key, default: 0] += 1
-                formsOfKey[word.key, default: []].insert(word.form)
-                if word.text == word.text.lowercased() {
-                    spellings[word.form, default: Tally()].lowercase[word.text, default: 0] += 1
-                } else if Self.startsSentence(word.range, in: text) {
-                    spellings[word.form, default: Tally()].capitalizedAtStart[word.text, default: 0] += 1
-                } else {
-                    spellings[word.form, default: Tally()].capitalizedMidSentence[word.text, default: 0] += 1
+                if !wantPhrases {
+                    if let keyIdx = keyToIndex[word.key] {
+                        let count = keyOccurrences[keyIdx].count
+                        if count > 0 && keyOccurrences[keyIdx][count - 1].verse == index {
+                            keyOccurrences[keyIdx][count - 1] = Occurrence(verse: index, times: keyOccurrences[keyIdx][count - 1].times + 1)
+                        } else {
+                            keyOccurrences[keyIdx].append(Occurrence(verse: index, times: 1))
+                        }
+                    } else {
+                        keyToIndex[word.key] = keyNames.count
+                        keyNames.append(word.key)
+                        keyOccurrences.append([Occurrence(verse: index, times: 1)])
+                    }
                 }
-            }
-            // Verses are visited in order, so each word's occurrences stay in compared order.
-            for (key, times) in timesInVerse {
-                tallies[key, default: Tally()].verses.append(Occurrence(verse: index, times: times))
+                if !isExact {
+                    formsOfKey[word.key, default: []].insert(word.form)
+                }
+                if Self.isLowercased(word.text) {
+                    spellings[word.form, default: FormTally()].lowercase[word.text, default: 0] += 1
+                    spellings[word.form]!.total += 1
+                } else if Self.startsSentence(word.range, in: rawText, nsText: &nsText) {
+                    spellings[word.form, default: FormTally()].capitalizedAtStart[word.text, default: 0] += 1
+                    spellings[word.form]!.total += 1
+                } else {
+                    spellings[word.form, default: FormTally()].capitalizedMidSentence[word.text, default: 0] += 1
+                    spellings[word.form]!.total += 1
+                }
             }
         }
         // Lowercase anywhere means an ordinary word ("For" at a sentence start is still "for").
         // Capitalized mid-sentence means a proper noun ("God", "LORD"). A word only ever seen at
         // the start of a sentence is an ordinary word too.
-        let formDisplay = spellings.mapValues { tally in
-            Self.mostFrequent(tally.lowercase)
+        var formDisplay = [String: String](minimumCapacity: spellings.count)
+        for (form, tally) in spellings {
+            if let best = Self.mostFrequent(tally.lowercase)
                 ?? Self.mostFrequent(tally.capitalizedMidSentence)
-                ?? Self.mostFrequent(tally.capitalizedAtStart)?.lowercased()
+                ?? Self.mostFrequent(tally.capitalizedAtStart)?.lowercased() {
+                formDisplay[form] = best
+            }
         }
-        let formUses = spellings.mapValues { $0.lowercase.values.reduce(0, +) + $0.capitalizedMidSentence.values.reduce(0, +) + $0.capitalizedAtStart.values.reduce(0, +) }
         /// A word's spellings, most used first (then alphabetically).
         func shownForms(_ key: String) -> [String] {
+            if isExact {
+                return formDisplay[key].map { [$0] } ?? []
+            }
             let forms = (formsOfKey[key] ?? []).sorted { a, b in
-                let (x, y) = (formUses[a, default: 0], formUses[b, default: 0])
+                let (x, y) = (spellings[a]?.total ?? 0, spellings[b]?.total ?? 0)
                 return x != y ? x > y : a < b
             }
             var seen = Set<String>()
-            return forms.compactMap { formDisplay[$0].flatMap { $0 } }.filter { seen.insert($0).inserted }
-        }
-        // In a phrase, each word as it's most often written; as an entry of its own, every spelling it
-        // has ("love, loved, loveth"), shortest first.
-        let display: [String: String?] = formsOfKey.keys.reduce(into: [:]) { result, key in result[key] = shownForms(key).first }
-        let entryNames: [String: String] = formsOfKey.keys.reduce(into: [:]) { result, key in
-            let forms = shownForms(key).sorted { $0.count != $1.count ? $0.count < $1.count : $0 < $1 }
-            guard !forms.isEmpty else { return }
-            let number = StrongsIndex.isNumber(key) ? " (\(StrongsIndex.display(key)))" : ""
-            result[key] = forms.joined(separator: ", ") + number
+            return forms.compactMap { formDisplay[$0] }.filter { seen.insert($0).inserted }
         }
         let unsorted: [Entry]
-        if !(listsPhrases ?? (comparison.unit != .words)) || comparison.unit == .words {
+        if !wantPhrases {
             phrases = false
-            unsorted = tallies.map { key, tally in
-                Entry(word: entryNames[key] ?? key, count: tally.verses.reduce(0) { $0 + $1.times }, verses: tally.verses)
+            unsorted = keyNames.indices.map { i in
+                let key = keyNames[i]
+                let occs = keyOccurrences[i]
+                let wordName: String
+                if isExact {
+                    wordName = formDisplay[key] ?? key
+                } else {
+                    let forms = shownForms(key).sorted { $0.count != $1.count ? $0.count < $1.count : $0 < $1 }
+                    if forms.isEmpty {
+                        wordName = key
+                    } else {
+                        let number = StrongsIndex.isNumber(key) ? " (\(StrongsIndex.display(key)))" : ""
+                        wordName = forms.joined(separator: ", ") + number
+                    }
+                }
+                let total = occs.reduce(0) { $0 + $1.times }
+                return Entry(word: wordName, count: total, verses: occs)
             }
         } else {
             phrases = true
+            // In a phrase, each word as it's most often written.
+            let display: [String: String]
+            if isExact {
+                display = formDisplay
+            } else {
+                var map = [String: String](minimumCapacity: formsOfKey.count)
+                for key in formsOfKey.keys {
+                    if let first = shownForms(key).first { map[key] = first }
+                }
+                display = map
+            }
             unsorted = Self.phraseEntries(comparison, display: display)
         }
         entries = Self.sorted(unsorted)
@@ -141,15 +196,58 @@ struct Concordance: Sendable {
 
     /// Entries in alphabetical order, ignoring case and accents and with numbers in numeric order.
     private static func sorted(_ entries: [Entry]) -> [Entry] {
-        entries.sorted { a, b in
-            let order = a.word.compare(b.word, options: [.caseInsensitive, .diacriticInsensitive, .numeric])
-            return order == .orderedSame ? a.word < b.word : order == .orderedAscending
+        guard entries.count > 1 else { return entries }
+        // Precompute ASCII-lowercased sort keys for pure letter+space entries (the vast majority of words
+        // and phrases), avoiding O(N log N) Foundation string comparisons while keeping identical ordering.
+        struct SortItem {
+            let entry: Entry
+            let asciiKey: String?
         }
+        var items = [SortItem]()
+        items.reserveCapacity(entries.count)
+        for entry in entries {
+            var plain = true
+            var hasUpper = false
+            for b in entry.word.utf8 {
+                if b == 0x20 || (b >= 0x61 && b <= 0x7A) { continue }
+                if b >= 0x41 && b <= 0x5A { hasUpper = true; continue }
+                plain = false
+                break
+            }
+            if plain {
+                let key: String
+                if !hasUpper {
+                    key = entry.word
+                } else {
+                    var copy = entry.word
+                    key = copy.withUTF8 { bytes in
+                        withUnsafeTemporaryAllocation(of: UInt8.self, capacity: bytes.count) { buf in
+                            for i in 0..<bytes.count {
+                                let c = bytes[i]
+                                buf[i] = (c >= 0x41 && c <= 0x5A) ? (c | 0x20) : c
+                            }
+                            return String(decoding: buf, as: UTF8.self)
+                        }
+                    }
+                }
+                items.append(SortItem(entry: entry, asciiKey: key))
+            } else {
+                items.append(SortItem(entry: entry, asciiKey: nil))
+            }
+        }
+        items.sort { a, b in
+            if let ka = a.asciiKey, let kb = b.asciiKey {
+                return ka == kb ? a.entry.word < b.entry.word : ka < kb
+            }
+            let order = a.entry.word.compare(b.entry.word, options: [.caseInsensitive, .diacriticInsensitive, .numeric])
+            return order == .orderedSame ? a.entry.word < b.entry.word : order == .orderedAscending
+        }
+        return items.map(\.entry)
     }
 
     /// The phrases a phrase comparison counts, in the shown verses: each word's longest repeated run.
     /// Each is shown as its words normally appear.
-    private static func phraseEntries(_ comparison: Comparison, display: [String: String?]) -> [Entry] {
+    private static func phraseEntries(_ comparison: Comparison, display: [String: String]) -> [Entry] {
         guard case .longestPhrases(let minimum) = comparison.unit else { return [] }
         let minimumLength = Comparison.clampedLength(minimum)
         let rows = comparison.verses[comparison.shown].map { $0.words.map(\.key) }
@@ -157,29 +255,44 @@ struct Concordance: Sendable {
         let runs = Comparison.repeatedRuns(rows, remember: rows.count == comparison.verses.count)
         // Each run lists the verse of every occurrence of its exact words, so the occurrences of a phrase
         // are read off any run of it rather than searched for.
-        var found = [String: [Int]]()
+        var found = [String: (word: String, occurrences: [Int])]()
+        found.reserveCapacity(rows.count * 2)
         for (verse, row) in rows.enumerated() {
+            let verseRuns = minimumLength <= 2 ? runs[verse] : runs[verse].filter { $0.length >= minimumLength }
+            guard !verseRuns.isEmpty else { continue }
             // Each word's longest repeated run (the earliest, on a tie), as in the verse exports.
-            let sorted = runs[verse].filter { $0.length >= minimumLength }
-                .sorted { $0.length != $1.length ? $0.length > $1.length : $0.start < $1.start }
+            let sorted = verseRuns.sorted { $0.length != $1.length ? $0.length > $1.length : $0.start < $1.start }
             var covered = [Bool](repeating: false, count: row.count)
             for run in sorted {
                 let words = run.start..<run.start + run.length
-                guard words.contains(where: { !covered[$0] }) else { continue }
+                var unc = false
+                for position in words where !covered[position] { unc = true; break }
+                guard unc else { continue }
                 for position in words { covered[position] = true }
                 let key = row[words].joined(separator: " ")
-                if found[key] == nil { found[key] = run.verses }
+                if found[key] == nil {
+                    var displayed = ""
+                    for (offset, pos) in words.enumerated() {
+                        if offset > 0 { displayed += " " }
+                        let k = row[pos]
+                        displayed += display[k] ?? k
+                    }
+                    found[key] = (displayed, run.verses)
+                }
             }
         }
-        return found.map { key, occurrences in
+        return found.values.map { item in
             // One occurrence per entry in `occurrences`, which is in compared order.
             var verses = [Occurrence]()
-            for verse in occurrences {
-                if verses.last?.verse == verse { verses[verses.count - 1] = Occurrence(verse: verse, times: verses[verses.count - 1].times + 1) }
-                else { verses.append(Occurrence(verse: verse, times: 1)) }
+            verses.reserveCapacity(min(item.occurrences.count, 16))
+            for verse in item.occurrences {
+                if let last = verses.last, last.verse == verse {
+                    verses[verses.count - 1] = Occurrence(verse: verse, times: last.times + 1)
+                } else {
+                    verses.append(Occurrence(verse: verse, times: 1))
+                }
             }
-            let words = key.split(separator: " ").map { display[String($0)].flatMap { $0 } ?? String($0) }
-            return Entry(word: words.joined(separator: " "), count: occurrences.count, verses: verses)
+            return Entry(word: item.word, count: item.occurrences.count, verses: verses)
         }
     }
 
@@ -227,12 +340,40 @@ struct Concordance: Sendable {
         forms.max { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }?.key
     }
 
+    private static func isLowercased(_ text: String) -> Bool {
+        for b in text.utf8 {
+            if b >= 0x80 { return text == text.lowercased() }
+            if b >= 0x41 && b <= 0x5A { return false }
+        }
+        return true
+    }
+
     private static let skippedBeforeWord = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "‘“\"'(["))
     private static let sentenceEnders = CharacterSet(charactersIn: ".?!")
 
     /// True when the word begins the verse or follows sentence-ending punctuation (ignoring spaces and
     /// opening quotes), where a capital letter says nothing about whether it's a proper noun.
-    private static func startsSentence(_ range: NSRange, in text: NSString) -> Bool {
+    private static func startsSentence(_ range: NSRange, in rawText: String, nsText: inout NSString?) -> Bool {
+        if range.location == 0 { return true }
+        let asciiDecision: Bool? = rawText.utf8.withContiguousStorageIfAvailable { bytes in
+            for b in bytes where b >= 0x80 { return nil }
+            var i = range.location - 1
+            while i >= 0 {
+                let b = bytes[i]
+                if b == 0x20 || (b >= 0x09 && b <= 0x0D) || b == 0x22 || b == 0x27 || b == 0x28 || b == 0x5B {
+                    i -= 1
+                    continue
+                }
+                return b == 0x2E || b == 0x3F || b == 0x21
+            }
+            return true
+        } ?? nil
+        if let asciiDecision { return asciiDecision }
+        let text = nsText ?? {
+            let bridged = rawText as NSString
+            nsText = bridged
+            return bridged
+        }()
         var i = range.location - 1
         while i >= 0 {
             guard let scalar = UnicodeScalar(text.character(at: i)) else { return false }

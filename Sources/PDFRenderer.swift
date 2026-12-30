@@ -19,11 +19,18 @@ enum SoftnessRings {
 /// Draws styled runs into a PDF: splits and measures words, breaks lines, fits flash-card text, and
 /// moves to new pages as needed. One renderer produces one PDF.
 final class PDFRenderer {
-    /// One word or space: its run (color, links), its text attributes, and its measured width. Lines
-    /// are drawn whole from their parts, so a part needs no CoreText line of its own.
-    struct Part { let run: Run; let attributes: [NSAttributedString.Key: Any]; let width: CGFloat }
+    /// One word or space: its text, its resolved style index, optional link target, and measured width.
+    /// Lines are drawn whole from their parts, so a part needs no CoreText line of its own.
+    struct Part { let text: String; let styleIndex: Int; let target: Int?; let width: CGFloat }
     /// Consecutive word parts (or consecutive spaces), which are kept together when breaking lines.
     struct Group { var parts: [Part]; var space: Bool; var width: CGFloat }
+    /// Pre-bridged CoreFoundation attributes and resolved highlight/color for one distinct run style.
+    private struct ResolvedStyle {
+        let attributes: CFDictionary
+        let highlight: NSColor?
+        let highlightCG: CGColor?
+        let colorIndex: Int
+    }
 
     private let documents: Documents
     private var options: Options { documents.options }
@@ -47,6 +54,9 @@ final class PDFRenderer {
     /// Each side's outline: flash-card backs can have their own (or none); every other page is a front.
     private typealias Outline = (spread: CGFloat, blur: CGFloat, opacity: CGFloat, colors: [CGColor], rings: Int)
     private let frontOutline: Outline?, backOutline: Outline?
+    /// Pre-converted text and highlight CGColors, avoiding repeated NSColor -> CGColor bridging in CoreText.
+    private let textCGColors: [CGColor]
+    private let highlightCGColors: [CGColor?]
     /// The same pages as SVG, when the documents ask for them (SVG export).
     private let svg: SVGPages?
     /// Each side's background as SVG pages embed it (only when recording SVG).
@@ -88,6 +98,8 @@ final class PDFRenderer {
         margin = min(54, size.width * 0.1, size.height * 0.1)
         available = size.width - margin * 2
         self.context = context
+        textCGColors = documents.textColors.map(\.cgColor)
+        highlightCGColors = documents.highlightColors.map { $0?.cgColor }
         svg = documents.recordsSVG ? SVGPages(size: size) : nil
         // SVG pages embed their background in every page file; it's prepared once.
         let front = documents.recordsSVG ? try frontBackground?.svgEmbedding() : nil
@@ -128,50 +140,97 @@ final class PDFRenderer {
             if anchors[destination] == nil { anchors[destination] = PDFAnchor(page: pageCount - 1, point: CGPoint(x: margin, y: blockTop)) }
         }
         var baseline = blockTop - CGFloat(pointSize)
+        let ptSize = CGFloat(pointSize)
+        let highlightOffset = ptSize * 0.28, highlightHeight = ptSize * 1.18
+        let linkOffset = ptSize / 4 + 2
+        let pdfLinks = options.pdfLinks
+        var combined = ""
+        combined.reserveCapacity(128)
+        var spans = [(location: Int, length: Int, styleIndex: Int)]()
+        spans.reserveCapacity(16)
+
+        func buildAttributed(_ slice: ArraySlice<Part>) -> (text: CFMutableAttributedString, width: CGFloat) {
+            combined.removeAll(keepingCapacity: true)
+            spans.removeAll(keepingCapacity: true)
+            var width = CGFloat.zero
+            var utf16Offset = 0
+            for part in slice {
+                let len = part.text.utf16.count
+                combined += part.text
+                if len > 0 {
+                    if let last = spans.last, last.styleIndex == part.styleIndex {
+                        spans[spans.count - 1].length += len
+                    } else {
+                        spans.append((utf16Offset, len, part.styleIndex))
+                    }
+                    utf16Offset += len
+                }
+                width += part.width
+            }
+            let cfText = CFAttributedStringCreateMutable(kCFAllocatorDefault, 0)!
+            CFAttributedStringBeginEditing(cfText)
+            CFAttributedStringReplaceString(cfText, CFRange(location: 0, length: 0), combined as CFString)
+            for span in spans {
+                CFAttributedStringSetAttributes(
+                    cfText,
+                    CFRange(location: span.location, length: span.length),
+                    resolvedStyles[span.styleIndex].attributes,
+                    false
+                )
+            }
+            CFAttributedStringEndEditing(cfText)
+            return (cfText, width)
+        }
+
         for line in lines {
-            if baseline - CGFloat(pointSize) / 4 - 2 < margin { newPage(side); baseline = top - CGFloat(pointSize) }
+            if baseline - ptSize / 4 - 2 < margin { newPage(side); baseline = top - ptSize }
             let start = centered ? (size.width - line.reduce(CGFloat.zero) { $0 + $1.width }) / 2 : margin
             // Highlights and link areas use each part's measured position. CoreText doesn't draw text
             // backgrounds, so highlights are filled in first, as line-high bands under the text.
             var x = start
             for part in line {
-                if let highlight = documents.background(for: part.run) {
-                    context.setFillColor(highlight.cgColor)
-                    let band = CGRect(x: x, y: baseline - CGFloat(pointSize) * 0.28, width: part.width, height: CGFloat(pointSize) * 1.18)
+                let style = resolvedStyles[part.styleIndex]
+                if let cg = style.highlightCG {
+                    context.setFillColor(cg)
+                    let band = CGRect(x: x, y: baseline - highlightOffset, width: part.width, height: highlightHeight)
                     context.fill(band)
-                    svg?.fill(band, color: highlight)
+                    if let svg, let ns = style.highlight { svg.fill(band, color: ns) }
                 }
-                if options.pdfLinks, let target = part.run.target {
-                    context.setDestination(Self.destinationName(target), for: CGRect(x: x, y: baseline - CGFloat(pointSize) / 4 - 2, width: part.width, height: CGFloat(pointSize)))
+                if pdfLinks, let target = part.target {
+                    context.setDestination(Self.destinationName(target), for: CGRect(x: x, y: baseline - linkOffset, width: part.width, height: ptSize))
                 }
                 x += part.width
             }
             // The text goes down a whole line at a time (split only where a contrasting outline changes
             // color), which is far fewer drawing calls than one per word.
-            x = start
-            var index = line.startIndex
-            var pieces = [(text: NSAttributedString, color: Int, origin: CGPoint)]()
-            while index < line.endIndex {
-                let outlineColor = outline?.colors[documents.colorIndex(of: line[index].run)]
-                var end = index + 1
-                while end < line.endIndex, outline?.colors[documents.colorIndex(of: line[end].run)] == outlineColor { end += 1 }
-                let text = NSMutableAttributedString()
-                var width = CGFloat.zero
-                for part in line[index..<end] {
-                    text.append(NSAttributedString(string: part.run.text, attributes: part.attributes))
-                    width += part.width
-                }
-                pieces.append((text, documents.colorIndex(of: line[index].run), CGPoint(x: x, y: baseline)))
-                x += width
-                index = end
-            }
-            // The whole line's outline first, then its text, so no piece's outline covers a neighbor's letters.
             context.textMatrix = .identity
-            if let outline { for piece in pieces { drawOutline(piece.text, outline: outline, color: piece.color, pointSize: CGFloat(pointSize), at: piece.origin) } }
-            for piece in pieces {
-                context.textPosition = piece.origin
-                CTLineDraw(CTLineCreateWithAttributedString(piece.text as CFAttributedString), context)
-                svg?.text(piece.text, at: piece.origin)
+            if let outline {
+                x = start
+                var index = line.startIndex
+                var pieces = [(text: CFMutableAttributedString, color: Int, origin: CGPoint)]()
+                while index < line.endIndex {
+                    let firstColor = resolvedStyles[line[index].styleIndex].colorIndex
+                    let outlineColor = outline.colors[firstColor]
+                    var end = index + 1
+                    while end < line.endIndex, outline.colors[resolvedStyles[line[end].styleIndex].colorIndex] == outlineColor { end += 1 }
+                    let built = buildAttributed(line[index..<end])
+                    pieces.append((built.text, firstColor, CGPoint(x: x, y: baseline)))
+                    x += built.width
+                    index = end
+                }
+                // The whole line's outline first, then its text, so no piece's outline covers a neighbor's letters.
+                for piece in pieces { drawOutline(piece.text as NSAttributedString, outline: outline, color: piece.color, pointSize: ptSize, at: piece.origin) }
+                for piece in pieces {
+                    context.textPosition = piece.origin
+                    CTLineDraw(CTLineCreateWithAttributedString(piece.text), context)
+                    if let svg { svg.text(piece.text as NSAttributedString, at: piece.origin) }
+                }
+            } else if !line.isEmpty {
+                let built = buildAttributed(line[...])
+                let origin = CGPoint(x: start, y: baseline)
+                context.textPosition = origin
+                CTLineDraw(CTLineCreateWithAttributedString(built.text), context)
+                if let svg { svg.text(built.text as NSAttributedString, at: origin) }
             }
             baseline -= lineHeight
         }
@@ -250,56 +309,409 @@ final class PDFRenderer {
     /// has to be re-parsed and re-serialized by PDFKit to add annotations.
     private static func destinationName(_ index: Int) -> CFString { "verse-\(index)" as CFString }
 
-    /// Widths already measured, by text, font and size: words like "the" and the spaces between words
-    /// repeat thousands of times, so most measuring becomes a lookup.
-    private struct WidthKey: Hashable { let text: String, font: Int, size: Double }
-    private var widths = [WidthKey: CGFloat]()
+    /// Widths already measured for one point size, indexed by fontIndex (0..<8) -> text.
+    /// Kept in a reference-type box so lookups/inserts never trigger Copy-on-Write on the outer dictionary.
+    private final class SizeWidths {
+        var byFont = [[String: CGFloat]](repeating: [:], count: 8)
+    }
+    private var widthsBySize = [Double: SizeWidths]()
+    /// Font-only CoreFoundation attribute dictionaries for measuring uncached widths without bridging.
+    private var fontAttrsBySize = [Double: [CFDictionary]]()
 
     /// Text attributes already built, by everything they depend on: a few dozen styles cover a whole
-    /// document, so they're built once each rather than once per run.
-    private struct StyleKey: Hashable { let font: Int, color: Int, background: Int?, below: [Int], underline: Bool, doubleUnderline: Bool, thickUnderline: Bool, dottedUnderline: Bool, subscripted: Bool, superscripted: Bool, list: Int?, size: Double }
-    private var styles = [StyleKey: [NSAttributedString.Key: Any]]()
+    /// document, so they're built and bridged to CFDictionary once each rather than once per run.
+    private struct StyleKey: Hashable { let font: Int, color: Int, background: Int?, below: [RunColor], underline: Bool, doubleUnderline: Bool, thickUnderline: Bool, dottedUnderline: Bool, subscripted: Bool, superscripted: Bool, list: Int?, size: Double }
+    private var styleIndices = [StyleKey: Int]()
+    private var resolvedStyles = [ResolvedStyle]()
     private var fontsBySize = [Double: [NSFont]]()
 
-    /// The run's text split into alternating runs of spaces and non-spaces.
-    private static func fragments(_ text: String) -> [(text: Substring, space: Bool)] {
-        var result = [(text: Substring, space: Bool)]()
+    /// Streams alternating runs of whitespace and non-whitespace without allocating an intermediate array.
+    private static func forEachFragment(_ text: String, _ body: (Substring, Bool) -> Void) {
+        guard let first = text.first else { return }
         var start = text.startIndex
-        var space = text.first?.isWhitespace ?? false
-        for index in text.indices where text[index].isWhitespace != space {
-            result.append((text[start..<index], space))
-            start = index
-            space.toggle()
+        var space = first.isWhitespace
+        var index = text.index(after: start)
+        while index < text.endIndex {
+            let isSpace = text[index].isWhitespace
+            if isSpace != space {
+                body(text[start..<index], space)
+                start = index
+                space = isSpace
+            }
+            index = text.index(after: index)
         }
-        if start < text.endIndex { result.append((text[start...], space)) }
-        return result
+        body(text[start..<text.endIndex], space)
+    }
+
+    /// Builds CoreFoundation text attributes for a run at `pointSize`. When SVG isn't being recorded,
+    /// passes CGColor directly via `kCTForegroundColorAttributeName` and omits backgroundColor (which
+    /// CoreText ignores) so CoreText skips AppKit NSColor bridging on every line.
+    private static func cfAttributes(
+        for run: Run, documents: Documents, pointSize: Double, fonts: [NSFont],
+        textCGColors: [CGColor], forSVG: Bool
+    ) -> CFDictionary {
+        if forSVG {
+            return (documents.attributes(run, size: pointSize, fonts: fonts) as NSDictionary) as CFDictionary
+        }
+        let colorIdx = documents.colorIndex(of: run)
+        let dict = NSMutableDictionary(capacity: 5)
+        dict[kCTFontAttributeName as String] = fonts[run.fontIndex]
+        dict[kCTForegroundColorAttributeName as String] = textCGColors[colorIdx]
+        if run.doubleUnderline { dict[NSAttributedString.Key.underlineStyle.rawValue] = NSUnderlineStyle.double.rawValue }
+        else if run.thickUnderline { dict[NSAttributedString.Key.underlineStyle.rawValue] = NSUnderlineStyle.thick.rawValue }
+        else if run.underline { dict[NSAttributedString.Key.underlineStyle.rawValue] = NSUnderlineStyle.single.rawValue }
+        else if run.dottedUnderline { dict[NSAttributedString.Key.underlineStyle.rawValue] = NSUnderlineStyle.single.union(.patternDot).rawValue }
+        if run.subscripted { dict[NSAttributedString.Key.baselineOffset.rawValue] = -pointSize / 4 }
+        else if run.superscripted { dict[NSAttributedString.Key.baselineOffset.rawValue] = pointSize / 3 }
+        return dict as CFDictionary
+    }
+
+    /// Pre-shaped line ready to draw into the PDF context without further CoreText shaping.
+    private struct PreparedPiece: @unchecked Sendable {
+        let ctLine: CTLine
+        let cfText: CFMutableAttributedString?
+        let color: Int
+        let xOffset: CGFloat
+    }
+    private struct PreparedHighlight: @unchecked Sendable {
+        let xOffset: CGFloat
+        let width: CGFloat
+        let cgColor: CGColor
+        let nsColor: NSColor?
+    }
+    private struct PreparedLine: @unchecked Sendable {
+        let totalWidth: CGFloat
+        let highlights: [PreparedHighlight]
+        let links: [(xOffset: CGFloat, width: CGFloat, target: Int)]
+        let pieces: [PreparedPiece]
+    }
+    private struct PreparedBlock: @unchecked Sendable {
+        let reference: String
+        let destination: Int
+        let lines: [PreparedLine]
+    }
+
+    /// Immutable font/color snapshot shared across concurrent verse-shaping workers.
+    private struct RenderSnapshot: @unchecked Sendable {
+        let fonts: [NSFont]
+        let fontAttrs: [CFDictionary]
+        let textCGColors: [CGColor]
+        let highlightCGColors: [CGColor?]
+    }
+
+    /// Per-worker scratch caches kept across batches so concurrent shaping stays lock-free and warm.
+    private final class WorkerState: @unchecked Sendable {
+        var widths = [[String: CGFloat]](repeating: [:], count: 8)
+        var styleIndices = [StyleKey: Int]()
+        var resolvedStyles = [ResolvedStyle]()
+        var combined = ""
+        var spans = [(location: Int, length: Int, styleIndex: Int)]()
+    }
+
+    /// Marks, measures, line-breaks, and shapes a range of verses in parallel batches across CPU cores,
+    /// then draws the resulting `CTLine`s sequentially into the PDF context in verse order.
+    func drawVerses(_ indices: Range<Int>, forceFirstPage: Bool, pointSize: Double) throws {
+        guard !indices.isEmpty else { return }
+        let outline = frontOutline
+        let needsCFText = outline != nil || svg != nil
+        let pdfLinks = options.pdfLinks
+        let forSVG = svg != nil
+        let fonts: [NSFont]
+        let fontAttrs: [CFDictionary]
+        if let cached = fontsBySize[pointSize], let cachedAttrs = fontAttrsBySize[pointSize] {
+            fonts = cached
+            fontAttrs = cachedAttrs
+        } else {
+            fonts = documents.fonts(size: pointSize, family: options.pdfFont)
+            fontsBySize[pointSize] = fonts
+            fontAttrs = fonts.map { [kCTFontAttributeName as String: $0] as CFDictionary }
+            fontAttrsBySize[pointSize] = fontAttrs
+        }
+
+        // Snapshot immutable state for Sendable worker closures.
+        let docs = documents
+        let avail = available
+        let snapshot = RenderSnapshot(fonts: fonts, fontAttrs: fontAttrs, textCGColors: textCGColors, highlightCGColors: highlightCGColors)
+        let outlineColors = outline?.colors
+        let workerCount = min(max(ProcessInfo.processInfo.activeProcessorCount, 1), 8)
+        let workers = (0..<workerCount).map { _ in WorkerState() }
+        let batchSize = 256
+
+        let ptSize = CGFloat(pointSize)
+        let lineHeight = CGFloat(pointSize * 23 / 12)
+        let highlightOffset = ptSize * 0.28, highlightHeight = ptSize * 1.18
+        let linkOffset = ptSize / 4 + 2
+        let maxHeight = size.height - margin * 2
+        let allowBreaks = options.allowBreaks && !options.flashcards
+        var forcePage = forceFirstPage
+
+        var batchStart = indices.lowerBound
+        while batchStart < indices.upperBound && !Task.isCancelled {
+            let batchOffset = batchStart
+            let batchEnd = min(batchOffset + batchSize, indices.upperBound)
+            let count = batchEnd - batchOffset
+            let slots = Locked([Result<PreparedBlock, Error>?](repeating: nil, count: count))
+            let activeWorkers = min(workerCount, count)
+            let chunk = (count + activeWorkers - 1) / activeWorkers
+
+            DispatchQueue.concurrentPerform(iterations: activeWorkers) { workerID in
+                let localStart = workerID * chunk
+                let localEnd = min(localStart + chunk, count)
+                guard localStart < localEnd else { return }
+                let state = workers[workerID]
+                var localResults = [(offset: Int, result: Result<PreparedBlock, Error>)]()
+                localResults.reserveCapacity(localEnd - localStart)
+
+                for localOffset in localStart..<localEnd {
+                    if Task.isCancelled { break }
+                    let verseIndex = batchOffset + localOffset
+                    let reference = docs.reference(verseIndex)
+                    let runs = docs.full(verseIndex)
+
+                    // Measure runs into word/space groups using this worker's width and style caches.
+                    var groups = [Group]()
+                    groups.reserveCapacity(runs.count * 2)
+                    for run in runs {
+                        let font = run.fontIndex
+                        let style = StyleKey(font: font, color: run.color.rawValue, background: run.background?.rawValue, below: run.backgroundsBelow, underline: run.underline, doubleUnderline: run.doubleUnderline, thickUnderline: run.thickUnderline, dottedUnderline: run.dottedUnderline, subscripted: run.subscripted, superscripted: run.superscripted, list: run.list, size: pointSize)
+                        let styleIndex: Int
+                        if let existing = state.styleIndices[style] {
+                            styleIndex = existing
+                        } else {
+                            let attrs = Self.cfAttributes(for: run, documents: docs, pointSize: pointSize, fonts: snapshot.fonts, textCGColors: snapshot.textCGColors, forSVG: forSVG)
+                            let highlight: NSColor?
+                            let highlightCG: CGColor?
+                            if run.backgroundsBelow.isEmpty && run.list == nil {
+                                if let slot = run.background {
+                                    highlight = docs.highlightColors[slot.rawValue]
+                                    highlightCG = snapshot.highlightCGColors[slot.rawValue]
+                                } else {
+                                    highlight = nil
+                                    highlightCG = nil
+                                }
+                            } else {
+                                highlight = docs.background(for: run)
+                                highlightCG = highlight?.cgColor
+                            }
+                            styleIndex = state.resolvedStyles.count
+                            state.resolvedStyles.append(ResolvedStyle(
+                                attributes: attrs,
+                                highlight: highlight,
+                                highlightCG: highlightCG,
+                                colorIndex: docs.colorIndex(of: run)
+                            ))
+                            state.styleIndices[style] = styleIndex
+                        }
+                        let target = run.target
+                        let measureAttr = snapshot.fontAttrs[font]
+                        Self.forEachFragment(run.text) { piece, space in
+                            let fragmentText = piece == " " ? " " : String(piece)
+                            let width: CGFloat
+                            if let known = state.widths[font][fragmentText] {
+                                width = known
+                            } else {
+                                let cfStr = CFAttributedStringCreate(kCFAllocatorDefault, fragmentText as CFString, measureAttr)!
+                                let line = CTLineCreateWithAttributedString(cfStr)
+                                width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+                                state.widths[font][fragmentText] = width
+                            }
+                            if groups.last?.space != space { groups.append(Group(parts: [], space: space, width: 0)) }
+                            groups[groups.count - 1].parts.append(Part(text: fragmentText, styleIndex: styleIndex, target: target, width: width))
+                            groups[groups.count - 1].width += width
+                        }
+                    }
+
+                    // Break lines and shape each line's CTLine(s) on this worker thread.
+                    do {
+                        let rawLines = try Self.breakLines(groups, available: avail, reference: reference)
+                        var preparedLines = [PreparedLine]()
+                        preparedLines.reserveCapacity(rawLines.count)
+
+                        func shapeSlice(_ slice: ArraySlice<Part>) -> (ctLine: CTLine, cfText: CFMutableAttributedString?, width: CGFloat) {
+                            state.combined.removeAll(keepingCapacity: true)
+                            state.spans.removeAll(keepingCapacity: true)
+                            var width = CGFloat.zero
+                            var utf16Offset = 0
+                            for part in slice {
+                                let len = part.text.utf16.count
+                                state.combined += part.text
+                                if len > 0 {
+                                    if let last = state.spans.last, last.styleIndex == part.styleIndex {
+                                        state.spans[state.spans.count - 1].length += len
+                                    } else {
+                                        state.spans.append((utf16Offset, len, part.styleIndex))
+                                    }
+                                    utf16Offset += len
+                                }
+                                width += part.width
+                            }
+                            let cfText = CFAttributedStringCreateMutable(kCFAllocatorDefault, 0)!
+                            CFAttributedStringBeginEditing(cfText)
+                            CFAttributedStringReplaceString(cfText, CFRange(location: 0, length: 0), state.combined as CFString)
+                            for span in state.spans {
+                                CFAttributedStringSetAttributes(
+                                    cfText,
+                                    CFRange(location: span.location, length: span.length),
+                                    state.resolvedStyles[span.styleIndex].attributes,
+                                    false
+                                )
+                            }
+                            CFAttributedStringEndEditing(cfText)
+                            let ctLine = CTLineCreateWithAttributedString(cfText)
+                            return (ctLine, needsCFText ? cfText : nil, width)
+                        }
+
+                        for line in rawLines {
+                            var highlights = [PreparedHighlight]()
+                            var links = [(xOffset: CGFloat, width: CGFloat, target: Int)]()
+                            var x = CGFloat.zero
+                            for part in line {
+                                let style = state.resolvedStyles[part.styleIndex]
+                                if let cg = style.highlightCG {
+                                    highlights.append(PreparedHighlight(xOffset: x, width: part.width, cgColor: cg, nsColor: forSVG ? style.highlight : nil))
+                                }
+                                if pdfLinks, let target = part.target {
+                                    links.append((x, part.width, target))
+                                }
+                                x += part.width
+                            }
+                            var pieces = [PreparedPiece]()
+                            if let outlineColors {
+                                var pieceX = CGFloat.zero
+                                var idx = line.startIndex
+                                while idx < line.endIndex {
+                                    let firstColor = state.resolvedStyles[line[idx].styleIndex].colorIndex
+                                    let outlineColor = outlineColors[firstColor]
+                                    var end = idx + 1
+                                    while end < line.endIndex, outlineColors[state.resolvedStyles[line[end].styleIndex].colorIndex] == outlineColor { end += 1 }
+                                    let shaped = shapeSlice(line[idx..<end])
+                                    pieces.append(PreparedPiece(ctLine: shaped.ctLine, cfText: shaped.cfText, color: firstColor, xOffset: pieceX))
+                                    pieceX += shaped.width
+                                    idx = end
+                                }
+                            } else if !line.isEmpty {
+                                let shaped = shapeSlice(line[...])
+                                pieces.append(PreparedPiece(ctLine: shaped.ctLine, cfText: shaped.cfText, color: 0, xOffset: 0))
+                            }
+                            preparedLines.append(PreparedLine(totalWidth: x, highlights: highlights, links: links, pieces: pieces))
+                        }
+                        localResults.append((localOffset, .success(PreparedBlock(reference: reference, destination: verseIndex, lines: preparedLines))))
+                    } catch {
+                        localResults.append((localOffset, .failure(error)))
+                    }
+                }
+                slots.withLock { array in
+                    for item in localResults { array[item.offset] = item.result }
+                }
+            }
+
+            if Task.isCancelled { break }
+            let completed = slots.withLock { $0 }
+            for slot in completed {
+                guard let slot else { break }
+                if Task.isCancelled { break }
+                let block = try slot.get()
+                let height = CGFloat(pointSize * 1.25 + 2) + CGFloat(max(0, block.lines.count - 1)) * lineHeight
+                if height > maxHeight {
+                    guard allowBreaks else { throw AppFailure("\(block.reference) does not fit on one page. Increase page size or reduce PDF text size.") }
+                    overflow.append(block.reference)
+                }
+                if forcePage || !pageOpen || top - height < margin { newPage(.front) }
+                forcePage = false
+                let blockTop = top
+                context.addDestination(Self.destinationName(block.destination), at: CGPoint(x: margin, y: blockTop))
+                if anchors[block.destination] == nil { anchors[block.destination] = PDFAnchor(page: pageCount - 1, point: CGPoint(x: margin, y: blockTop)) }
+                var baseline = blockTop - ptSize
+                for line in block.lines {
+                    if baseline - ptSize / 4 - 2 < margin { newPage(.front); baseline = top - ptSize }
+                    for highlight in line.highlights {
+                        context.setFillColor(highlight.cgColor)
+                        let band = CGRect(x: margin + highlight.xOffset, y: baseline - highlightOffset, width: highlight.width, height: highlightHeight)
+                        context.fill(band)
+                        if let svg, let ns = highlight.nsColor { svg.fill(band, color: ns) }
+                    }
+                    for link in line.links {
+                        context.setDestination(Self.destinationName(link.target), for: CGRect(x: margin + link.xOffset, y: baseline - linkOffset, width: link.width, height: ptSize))
+                    }
+                    context.textMatrix = .identity
+                    if let outline {
+                        for piece in line.pieces {
+                            if let cfText = piece.cfText {
+                                drawOutline(cfText as NSAttributedString, outline: outline, color: piece.color, pointSize: ptSize, at: CGPoint(x: margin + piece.xOffset, y: baseline))
+                            }
+                        }
+                    }
+                    for piece in line.pieces {
+                        let origin = CGPoint(x: margin + piece.xOffset, y: baseline)
+                        context.textPosition = origin
+                        CTLineDraw(piece.ctLine, context)
+                        if let svg, let cfText = piece.cfText { svg.text(cfText as NSAttributedString, at: origin) }
+                    }
+                    baseline -= lineHeight
+                }
+                top = baseline + lineHeight - ptSize / 4 - 12
+            }
+            batchStart = batchEnd
+        }
     }
 
     /// Splits runs into word/space fragments and measures each one at `pointSize`.
     private func measure(_ runs: [Run], pointSize: Double) -> [Group] {
-        let fonts = fontsBySize[pointSize] ?? documents.fonts(size: pointSize, family: options.pdfFont)
-        fontsBySize[pointSize] = fonts
+        let fonts: [NSFont]
+        let fontAttrs: [CFDictionary]
+        if let cached = fontsBySize[pointSize], let cachedAttrs = fontAttrsBySize[pointSize] {
+            fonts = cached
+            fontAttrs = cachedAttrs
+        } else {
+            fonts = documents.fonts(size: pointSize, family: options.pdfFont)
+            fontsBySize[pointSize] = fonts
+            fontAttrs = fonts.map { [kCTFontAttributeName as String: $0] as CFDictionary }
+            fontAttrsBySize[pointSize] = fontAttrs
+        }
+        let sizeWidths: SizeWidths
+        if let existing = widthsBySize[pointSize] {
+            sizeWidths = existing
+        } else {
+            sizeWidths = SizeWidths()
+            widthsBySize[pointSize] = sizeWidths
+        }
+
+        let forSVG = svg != nil
         var groups = [Group]()
+        groups.reserveCapacity(runs.count * 2)
         for run in runs {
             let font = run.fontIndex
-            let style = StyleKey(font: font, color: run.color.rawValue, background: run.background?.rawValue, below: run.backgroundsBelow.map(\.rawValue), underline: run.underline, doubleUnderline: run.doubleUnderline, thickUnderline: run.thickUnderline, dottedUnderline: run.dottedUnderline, subscripted: run.subscripted, superscripted: run.superscripted, list: run.list, size: pointSize)
-            let attrs = styles[style] ?? documents.attributes(run, size: pointSize, fonts: fonts)
-            styles[style] = attrs
-            for piece in Self.fragments(run.text) {
-                var fragment = run
-                fragment.text = String(piece.text)
-                let space = piece.space
-                let key = WidthKey(text: fragment.text, font: font, size: pointSize)
+            let style = StyleKey(font: font, color: run.color.rawValue, background: run.background?.rawValue, below: run.backgroundsBelow, underline: run.underline, doubleUnderline: run.doubleUnderline, thickUnderline: run.thickUnderline, dottedUnderline: run.dottedUnderline, subscripted: run.subscripted, superscripted: run.superscripted, list: run.list, size: pointSize)
+            let styleIndex: Int
+            if let existing = styleIndices[style] {
+                styleIndex = existing
+            } else {
+                let attrs = Self.cfAttributes(for: run, documents: documents, pointSize: pointSize, fonts: fonts, textCGColors: textCGColors, forSVG: forSVG)
+                let highlight = documents.background(for: run)
+                styleIndex = resolvedStyles.count
+                resolvedStyles.append(ResolvedStyle(
+                    attributes: attrs,
+                    highlight: highlight,
+                    highlightCG: highlight?.cgColor,
+                    colorIndex: documents.colorIndex(of: run)
+                ))
+                styleIndices[style] = styleIndex
+            }
+            let target = run.target
+            let measureAttr = fontAttrs[font]
+            Self.forEachFragment(run.text) { piece, space in
+                let fragmentText = piece == " " ? " " : String(piece)
                 let width: CGFloat
-                if let known = widths[key] {
+                if let known = sizeWidths.byFont[font][fragmentText] {
                     width = known
                 } else {
-                    let line = CTLineCreateWithAttributedString(NSAttributedString(string: fragment.text, attributes: attrs) as CFAttributedString)
+                    let cfStr = CFAttributedStringCreate(kCFAllocatorDefault, fragmentText as CFString, measureAttr)!
+                    let line = CTLineCreateWithAttributedString(cfStr)
                     width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-                    widths[key] = width
+                    sizeWidths.byFont[font][fragmentText] = width
                 }
                 if groups.last?.space != space { groups.append(Group(parts: [], space: space, width: 0)) }
-                groups[groups.count - 1].parts.append(Part(run: fragment, attributes: attrs, width: width))
+                groups[groups.count - 1].parts.append(Part(text: fragmentText, styleIndex: styleIndex, target: target, width: width))
                 groups[groups.count - 1].width += width
             }
         }
@@ -309,11 +721,19 @@ final class PDFRenderer {
     /// Breaks measured groups into lines. `scale` multiplies every measured width, so a layout measured
     /// once can be line-broken at other sizes (width is proportional to point size) without re-measuring.
     private func breakLines(_ groups: [Group], reference: String, scale: CGFloat = 1) throws -> [[Part]] {
+        try Self.breakLines(groups, available: available, reference: reference, scale: scale)
+    }
+
+    private static func breakLines(_ groups: [Group], available: CGFloat, reference: String, scale: CGFloat = 1) throws -> [[Part]] {
         var lines = [[Part]](), current = [Part](), width: CGFloat = 0, pending: Group?
         for group in groups {
             if group.space {
                 // A line break ends the line; each further one leaves a blank line (verses on a card's back, the key's lines).
-                let breaks = group.parts.reduce(0) { $0 + $1.run.text.reduce(0) { $1.isNewline ? $0 + 1 : $0 } }
+                var breaks = 0
+                for part in group.parts {
+                    if part.text == " " { continue }
+                    for ch in part.text where ch.isNewline { breaks += 1 }
+                }
                 if breaks > 0 {
                     lines.append(current)
                     lines += Array(repeating: [], count: breaks - 1)

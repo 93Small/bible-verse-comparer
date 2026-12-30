@@ -385,26 +385,45 @@ enum PerformanceTrace {
         let problem: Bool
     }
 
-    /// Each line's note: how many verses it adds (or that they're all listed earlier), or why it can't be read.
-    nonisolated static func lineNotes(_ input: String, in bible: Bible) -> [Int: LineNote] {
-        var notes = [Int: LineNote](), seen = Set<String>()
+    /// Parses the verse list once, producing both the combined selection and each line's note.
+    nonisolated static func checkList(_ input: String, in bible: Bible) -> (selection: Bible.Selection, notes: [Int: LineNote]) {
+        var chosen = [Verse](), errors = [String](), duplicates = 0, references = 0
+        var globalSeen = Set<String>(), notesSeen = Set<String>()
+        var notes = [Int: LineNote]()
         for (number, line) in input.components(separatedBy: .newlines).enumerated() {
             guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-            let selection = bible.select(line)
-            if !selection.errors.isEmpty {
+            let lineSelection = bible.select(line)
+            references += lineSelection.references
+            duplicates += lineSelection.duplicates
+            for error in lineSelection.errors {
+                if error.hasPrefix("Line 1: ") {
+                    errors.append("Line \(number + 1): " + error.dropFirst("Line 1: ".count))
+                } else {
+                    errors.append(error)
+                }
+            }
+            for verse in lineSelection.verses {
+                if globalSeen.insert(verse.reference).inserted { chosen.append(verse) } else { duplicates += 1 }
+            }
+            if let firstError = lineSelection.errors.first {
                 // The message without its "Line 1:" (it's about this line).
-                let message = selection.errors[0].replacingOccurrences(of: #"^Line \d+: "#, with: "", options: .regularExpression)
+                let message = firstError.hasPrefix("Line 1: ") ? String(firstError.dropFirst("Line 1: ".count)) : firstError
                 notes[number] = LineNote(text: "⚠︎ " + message, problem: true)
                 continue
             }
-            let added = selection.verses.filter { seen.insert($0.reference).inserted }.count
-            let total = selection.verses.count
+            let added = lineSelection.verses.filter { notesSeen.insert($0.reference).inserted }.count
+            let total = lineSelection.verses.count
             let text = added == 0 ? "already listed"
                 : added < total ? "\(added) new of \(total)"
                 : added == 1 ? "1 verse" : "\(added) verses"
             notes[number] = LineNote(text: text, problem: false)
         }
-        return notes
+        return (Bible.Selection(verses: chosen, errors: errors, duplicates: duplicates, references: references), notes)
+    }
+
+    /// Each line's note: how many verses it adds (or that they're all listed earlier), or why it can't be read.
+    nonisolated static func lineNotes(_ input: String, in bible: Bible) -> [Int: LineNote] {
+        checkList(input, in: bible).notes
     }
     private(set) var listCheck: ListCheck?
     @ObservationIgnored private var listCheckTask: Task<Void, Never>?
@@ -417,7 +436,7 @@ enum PerformanceTrace {
         listCheckTask = Task { @MainActor in
             await Self.pause(300)
             guard !Task.isCancelled else { return }
-            let (selection, notes) = await Task.detached(priority: .utility) { (bible.select(source), Self.lineNotes(source, in: bible)) }.value
+            let (selection, notes) = await Task.detached(priority: .utility) { Self.checkList(source, in: bible) }.value
             guard !Task.isCancelled, input == source else { return }
             let check = ListCheck(references: selection.references, verses: selection.verses.count, duplicates: selection.duplicates, errors: selection.errors,
                                   source: source, lines: notes)

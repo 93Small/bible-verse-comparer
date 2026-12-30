@@ -112,30 +112,42 @@ extension Documents {
     /// text and close in reverse, rather than wrapping (and copying) the text once per tag.
     func appendHTML(_ runs: [Run], to result: inout String, links: Bool, verseData: Bool = false) {
         var closing = [String]()
+        closing.reserveCapacity(8)
         for run in runs {
             closing.removeAll(keepingCapacity: true)
-            func open(_ tag: String, _ close: String) {
-                result += tag
-                closing.append(close)
-            }
             // Outermost first, the reverse of the order each wraps the text in.
-            if run.superscripted { open("<sup>", "</sup>") }
-            if run.subscripted { open("<sub>", "</sub>") }
-            if links, let target = run.target { open("<a href=\"#verse-\(target)\">", "</a>") }
-            else if verseData, let target = run.target { open("<span data-verse=\"\(target)\">", "</span>") }
+            if run.superscripted { result += "<sup>"; closing.append("</sup>") }
+            if run.subscripted { result += "<sub>"; closing.append("</sub>") }
+            if links, let target = run.target {
+                result += "<a href=\"#verse-"
+                result += String(target)
+                result += "\">"
+                closing.append("</a>")
+            } else if verseData, let target = run.target {
+                result += "<span data-verse=\""
+                result += String(target)
+                result += "\">"
+                closing.append("</span>")
+            }
             let css = run.backgroundsBelow.isEmpty && run.list == nil ? run.background.flatMap { htmlHighlightColors[$0.rawValue] } : background(for: run).map(Self.cssColor)
             let color = colorIndex(of: run)
             // The page's text is black already, so plain text needs no styling of its own.
             if color != RunColor.black.rawValue || css != nil {
-                let background = css.map { ";background-color:\($0)" } ?? ""
-                open("<span style=\"color:\(htmlTextColors[color])\(background)\">", "</span>")
+                result += "<span style=\"color:"
+                result += htmlTextColors[color]
+                if let css {
+                    result += ";background-color:"
+                    result += css
+                }
+                result += "\">"
+                closing.append("</span>")
             }
-            if run.dottedUnderline { open("<span style=\"text-decoration:underline dotted\">", "</span>") }
-            if run.underline { open("<u>", "</u>") }
-            if run.thickUnderline { open("<span style=\"text-decoration:underline;text-decoration-thickness:0.14em\">", "</span>") }
-            if run.doubleUnderline { open("<span style=\"text-decoration:underline double\">", "</span>") }
-            if run.italic { open("<em>", "</em>") }
-            if run.bold { open("<strong>", "</strong>") }
+            if run.dottedUnderline { result += "<span style=\"text-decoration:underline dotted\">"; closing.append("</span>") }
+            if run.underline { result += "<u>"; closing.append("</u>") }
+            if run.thickUnderline { result += "<span style=\"text-decoration:underline;text-decoration-thickness:0.14em\">"; closing.append("</span>") }
+            if run.doubleUnderline { result += "<span style=\"text-decoration:underline double\">"; closing.append("</span>") }
+            if run.italic { result += "<em>"; closing.append("</em>") }
+            if run.bold { result += "<strong>"; closing.append("</strong>") }
             if run.note {
                 var escaped = ""
                 appendEscapedHTML(run.text, to: &escaped)
@@ -149,11 +161,21 @@ extension Documents {
     func html() -> Data {
         // Rendering stops early once its preview is superseded (the cancelled result is thrown away).
         // The title page has the whole key, so the count-number key isn't repeated under it.
-        var body = options.titlePage ? titlePageHTML() + "\n"
-            : showsLegend ? "<p class=\"legend\">\(htmlRuns(legend(), links: false))</p>\n" : ""
+        var body = ""
+        body.reserveCapacity(outputVerses.count * 380 + 1024)
+        if options.titlePage {
+            body += titlePageHTML()
+            body += "\n"
+        } else if showsLegend {
+            body += "<p class=\"legend\">"
+            appendHTML(legend(), to: &body, links: false)
+            body += "</p>\n"
+        }
         var first = true
         for index in outputVerses where !Task.isCancelled {
-            body += first ? "<p id=\"verse-\(index)\">" : "\n<p id=\"verse-\(index)\">"
+            body += first ? "<p id=\"verse-" : "\n<p id=\"verse-"
+            body += String(index)
+            body += "\">"
             first = false
             appendHTML(full(index), to: &body, links: options.htmlLinks)
             body += "</p>"
@@ -165,9 +187,14 @@ extension Documents {
         """.utf8)
     }
     func rtf() -> Data {
-        func escape(_ text: String) -> String {
-            var out = ""
-            out.reserveCapacity(text.utf16.count)
+        func appendEscaped(_ text: String, to out: inout String) {
+            let plainASCII = text.utf8.allSatisfy { b in
+                b < 128 && b != 92 && b != 123 && b != 125 && b != 10
+            }
+            if plainASCII {
+                out += text
+                return
+            }
             for unit in text.utf16 {
                 switch unit {
                 case 92: out += "\\\\"
@@ -178,7 +205,6 @@ extension Documents {
                 default: out += "\\u\(Int16(bitPattern: unit))?"
                 }
             }
-            return out
         }
         // The color table holds the text colors, then each highlight color as it's first used (numbered
         // from 1, after the table's leading "auto" entry); overlapping highlights are one layered color.
@@ -194,29 +220,70 @@ extension Documents {
         }
         var table = textColors.map(entry)
         var shadeIndex = [String: Int]()
-        func shade(_ color: NSColor) -> Int {
+        func shadeTag(for color: NSColor) -> String {
             let key = entry(onWhite(color))
-            if let index = shadeIndex[key] { return index }
-            table.append(key)
-            shadeIndex[key] = table.count
-            return table.count
+            let index: Int
+            if let existing = shadeIndex[key] {
+                index = existing
+            } else {
+                table.append(key)
+                index = table.count
+                shadeIndex[key] = index
+            }
+            return "\\cb\(index)\\chcbpat\(index)"
         }
+        // Cache shading tags for single RunColor highlights so color-space conversion happens at most once per color.
+        var slotShading = [String?](repeating: nil, count: RunColor.allCases.count)
+        let normalPrefix = "{\\f0\\fs\(Int((options.rtfSize * 2).rounded()))\\cf"
+        let smallPrefix = "{\\f0\\fs\(Int((options.rtfSize * 0.58 * 2).rounded()))\\cf"
+        let colorStrings = (1...textColors.count).map(String.init)
         var result = ""
+        result.reserveCapacity(outputVerses.count * 500 + 1024)
         func append(_ runs: [Run]) {
             for run in runs {
-                let color = colorIndex(of: run) + 1
-                var value = escape(run.text)
-                if options.rtfLinks, let target = run.target { value = "{\\field{\\*\\fldinst HYPERLINK \\\\l \"verse\(target)\"}{\\fldrslt \(value)}}" }
-                let script = run.subscripted ? "\\sub" : run.superscripted ? "\\super" : ""
+                let color = colorIndex(of: run)
+                result += run.small ? smallPrefix : normalPrefix
+                result += colorStrings[color]
                 // \cb is the background TextEdit and Cocoa read; \chcbpat is the shading Word reads.
-                let shading = background(for: run).map(shade).map { "\\cb\($0)\\chcbpat\($0)" } ?? ""
-                result += "{\\f0\\fs\(Int((options.rtfSize * (run.small ? 0.58 : 1) * 2).rounded()))\\cf\(color)\(shading)\(run.bold ? "\\b" : "")\(run.italic ? "\\i" : "")\(run.doubleUnderline ? "\\uldb" : run.thickUnderline ? "\\ulth" : run.underline ? "\\ul" : run.dottedUnderline ? "\\uld" : "")\(script) \(value)}"
+                if run.backgroundsBelow.isEmpty && run.list == nil {
+                    if let slot = run.background {
+                        if let cached = slotShading[slot.rawValue] {
+                            result += cached
+                        } else if let highlight = highlightColors[slot.rawValue] {
+                            let tag = shadeTag(for: highlight)
+                            slotShading[slot.rawValue] = tag
+                            result += tag
+                        }
+                    }
+                } else if let highlight = background(for: run) {
+                    result += shadeTag(for: highlight)
+                }
+                if run.bold { result += "\\b" }
+                if run.italic { result += "\\i" }
+                if run.doubleUnderline { result += "\\uldb" }
+                else if run.thickUnderline { result += "\\ulth" }
+                else if run.underline { result += "\\ul" }
+                else if run.dottedUnderline { result += "\\uld" }
+                if run.subscripted { result += "\\sub" }
+                else if run.superscripted { result += "\\super" }
+                result += " "
+                if options.rtfLinks, let target = run.target {
+                    result += "{\\field{\\*\\fldinst HYPERLINK \\\\l \"verse"
+                    result += String(target)
+                    result += "\"}{\\fldrslt "
+                    appendEscaped(run.text, to: &result)
+                    result += "}}"
+                } else {
+                    appendEscaped(run.text, to: &result)
+                }
+                result += "}"
             }
         }
         if options.titlePage {
             // The title, larger; what's covered, in gray; the key; then a page break before the verses.
-            result += "\\pard\\sa240 {\\f0\\fs\(Int((options.rtfSize * 3.6).rounded()))\\b \(escape(title))}\\par\n"
-            result += "\\pard\\sa360 "
+            result += "\\pard\\sa240 {\\f0\\fs\(Int((options.rtfSize * 3.6).rounded()))\\b "
+            appendEscaped(title, to: &result)
+            result += "}\\par\n\\pard\\sa360 "
             append([Run(text: titleSummary(), color: .darkGray)])
             result += "\\par\n\\pard\\sa120 "
             append([Run(text: "Key", bold: true)])
@@ -233,12 +300,21 @@ extension Documents {
             result += "\\par\n"
         }
         for index in outputVerses where !Task.isCancelled {
-            result += "\\pard\\sa180 {\\*\\bkmkstart verse\(index)}{\\*\\bkmkend verse\(index)}"
+            result += "\\pard\\sa180 {\\*\\bkmkstart verse"
+            result += String(index)
+            result += "}{\\*\\bkmkend verse"
+            result += String(index)
+            result += "}"
             append(full(index))
             result += "\\par\n"
         }
         let header = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Georgia;}}{\\colortbl;\(table.joined())}\\uc1\n"
-        return Data((header + result + "}").utf8)
+        var fullRTF = ""
+        fullRTF.reserveCapacity(header.utf8.count + result.utf8.count + 1)
+        fullRTF += header
+        fullRTF += result
+        fullRTF += "}"
+        return Data(fullRTF.utf8)
     }
     /// The eight fonts a render can need (regular, bold, italic, bold italic; each full size and small),
     /// indexed by `Run.fontIndex`, so name lookups happen once per render rather than per run.
@@ -268,17 +344,76 @@ extension Documents {
         if run.superscripted { attrs[.baselineOffset] = size / 3 }
         return attrs
     }
+
+    /// Cache key for attributed-string style dictionaries when building rich-text previews.
+    struct AttributedStyleKey: Hashable {
+        let font: Int
+        let color: Int
+        let background: Int
+        let flags: UInt8
+        let list: Int
+        let belowHash: Int
+
+        init(_ run: Run) {
+            font = run.fontIndex
+            color = run.color.rawValue
+            background = run.background?.rawValue ?? -1
+            flags = (run.underline ? 1 : 0) | (run.doubleUnderline ? 2 : 0) | (run.thickUnderline ? 4 : 0)
+                | (run.dottedUnderline ? 8 : 0) | (run.subscripted ? 16 : 0) | (run.superscripted ? 32 : 0)
+            list = run.list ?? -1
+            if run.backgroundsBelow.isEmpty {
+                belowHash = 0
+            } else {
+                var h = 1
+                for slot in run.backgroundsBelow { h = h &* 31 &+ (slot.rawValue + 1) }
+                belowHash = h
+            }
+        }
+    }
+
+    /// Appends `runs` directly into `output`, reusing cached attribute dictionaries per style.
+    func appendAttributed(
+        _ runs: [Run], to output: NSMutableAttributedString, size: Double, fonts: [NSFont],
+        cache: inout [AttributedStyleKey: [NSAttributedString.Key: Any]],
+        links: Bool = false, paragraphStyle: NSParagraphStyle? = nil
+    ) {
+        for run in runs {
+            let base: [NSAttributedString.Key: Any]
+            if run.backgroundsBelow.isEmpty {
+                let key = AttributedStyleKey(run)
+                if let cached = cache[key] {
+                    base = cached
+                } else {
+                    var attrs = attributes(run, size: size, fonts: fonts)
+                    if let paragraphStyle { attrs[.paragraphStyle] = paragraphStyle }
+                    cache[key] = attrs
+                    base = attrs
+                }
+            } else {
+                var attrs = attributes(run, size: size, fonts: fonts)
+                if let paragraphStyle { attrs[.paragraphStyle] = paragraphStyle }
+                base = attrs
+            }
+            if links, let target = run.target, let url = URL(string: "verse:\(target)") {
+                var linked = base
+                linked[.link] = url
+                output.append(NSAttributedString(string: run.text, attributes: linked))
+            } else {
+                output.append(NSAttributedString(string: run.text, attributes: base))
+            }
+        }
+    }
+
     func attributed(_ runs: [Run], size: Double, links: Bool = false) -> NSAttributedString {
         attributed(runs, size: size, fonts: fonts(size: size), links: links)
     }
     /// With `links`, a run listing another verse links to it ("verse:N"), for the on-screen previews.
     private func attributed(_ runs: [Run], size: Double, fonts: [NSFont], links: Bool = false) -> NSAttributedString {
         let result = NSMutableAttributedString(string: "")
-        for run in runs {
-            var attributes = attributes(run, size: size, fonts: fonts)
-            if links, let target = run.target, let url = URL(string: "verse:\(target)") { attributes[.link] = url }
-            result.append(NSAttributedString(string: run.text, attributes: attributes))
-        }
+        var cache = [AttributedStyleKey: [NSAttributedString.Key: Any]]()
+        result.beginEditing()
+        appendAttributed(runs, to: result, size: size, fonts: fonts, cache: &cache, links: links)
+        result.endEditing()
         return result
     }
     /// The verses as styled text: the RTF preview, and the HTML preview's styled-text mode (at the HTML size).
@@ -286,30 +421,35 @@ extension Documents {
         let size = size ?? options.rtfSize
         let output = NSMutableAttributedString(string: "")
         let fonts = fonts(size: size)
+        var styleCache = [AttributedStyleKey: [NSAttributedString.Key: Any]]()
+        let newline = NSAttributedString(string: "\n")
+        let doubleNewline = NSAttributedString(string: "\n\n")
+        output.beginEditing()
         if options.titlePage {
             output.append(attributed([Run(text: title, bold: true)], size: size * 1.8, fonts: self.fonts(size: size * 1.8)))
-            output.append(NSAttributedString(string: "\n"))
-            output.append(attributed([Run(text: titleSummary(), color: .darkGray)], size: size, fonts: fonts))
-            output.append(NSAttributedString(string: "\n\n"))
-            output.append(attributed([Run(text: "Key", bold: true)], size: size, fonts: fonts))
+            output.append(newline)
+            appendAttributed([Run(text: titleSummary(), color: .darkGray)], to: output, size: size, fonts: fonts, cache: &styleCache)
+            output.append(doubleNewline)
+            appendAttributed([Run(text: "Key", bold: true)], to: output, size: size, fonts: fonts, cache: &styleCache)
             for line in keyLines() {
-                output.append(NSAttributedString(string: "\n"))
-                output.append(attributed(line, size: size, fonts: fonts))
+                output.append(newline)
+                appendAttributed(line, to: output, size: size, fonts: fonts, cache: &styleCache)
             }
             // On screen the verses follow after a rule, where printing would start a new page.
             output.append(NSAttributedString(string: "\n\n\u{2014}\u{2014}\u{2014}\n\n", attributes: [.font: fonts[0], .foregroundColor: NSColor.gray]))
         } else if showsLegend {
-            output.append(attributed(legend(), size: size, fonts: fonts))
-            output.append(NSAttributedString(string: "\n\n"))
+            appendAttributed(legend(), to: output, size: size, fonts: fonts, cache: &styleCache)
+            output.append(doubleNewline)
         }
         for i in outputVerses where !Task.isCancelled {
             // Each verse's heading is marked, so Go to Verse and the links can find it.
             let start = output.length
-            output.append(attributed(full(i), size: size, fonts: fonts, links: true))
+            appendAttributed(full(i), to: output, size: size, fonts: fonts, cache: &styleCache, links: true)
             let headingLength = heading(i).reduce(0) { $0 + $1.text.utf16.count }
             output.addAttribute(.verseAnchor, value: i, range: NSRange(location: start, length: min(max(headingLength, 1), output.length - start)))
-            output.append(NSAttributedString(string: "\n\n"))
+            output.append(doubleNewline)
         }
+        output.endEditing()
         return output
     }
     struct PDFResult { let data: Data; let overflowing: [String]; var anchors = [Int: PDFAnchor](); var svgPages = [String]() }
@@ -345,6 +485,8 @@ extension Documents {
                 try renderer.draw(card(options.cardFrontContent, flashcard: flashcard, numbered: true), reference: reference, destination: nil, forcePage: true, pointSize: options.pdfFrontSize, scaleToFit: options.flashcardScaling.scalesFront)
                 try renderer.draw(cardBack(flashcard), reference: reference, destination: flashcard.destination, forcePage: true, pointSize: options.pdfBackSize, scaleToFit: options.flashcardScaling.scalesBack, side: .back)
             }
+        } else if outputVerses.count >= 32 {
+            try renderer.drawVerses(outputVerses, forceFirstPage: newPageForVerses, pointSize: options.pdfSize)
         } else {
             for index in outputVerses where !Task.isCancelled {
                 let reference = reference(index)

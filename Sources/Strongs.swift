@@ -24,9 +24,25 @@ final class StrongsIndex: Sendable {
     /// Each of the verse's `wordCount` words' number (nil for none); nil when the verse isn't one the
     /// numbers were made for (another Bible's text, or an edited verse).
     func numbers(for verse: Verse, wordCount: Int) -> [String?]? {
-        guard let line = tags[verse.reference] else { return nil }
-        let numbers = line.split(separator: " ").map { $0 == "-" ? nil : String($0) }
-        return numbers.count == wordCount ? numbers : nil
+        guard var line = tags[verse.reference] else { return nil }
+        var result = [String?]()
+        result.reserveCapacity(wordCount)
+        line.withUTF8 { bytes in
+            let count = bytes.count
+            var i = 0
+            while i < count {
+                while i < count && bytes[i] == 0x20 { i += 1 }
+                if i >= count { break }
+                let start = i
+                while i < count && bytes[i] != 0x20 { i += 1 }
+                if i - start == 1 && bytes[start] == 0x2D {
+                    result.append(nil)
+                } else {
+                    result.append(String(decoding: UnsafeBufferPointer(rebasing: bytes[start..<i]), as: UTF8.self))
+                }
+            }
+        }
+        return result.count == wordCount ? result : nil
     }
 
     /// Whether a comparison key is a Strong's number ("G25", "H430", "G3588+G2316") rather than a spelling,

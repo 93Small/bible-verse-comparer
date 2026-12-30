@@ -267,20 +267,41 @@ struct Documents {
     mutating func useMarkingCache(_ cache: MarkingCache) {
         markingCache = (cache, cache.generation(for: comparison.id, options: options))
     }
-    /// Each priority row's rank (lower wins), worked out once rather than for every word.
-    private let rankTable: [PriorityItem: Int]
-    private func rank(_ item: PriorityItem) -> Int { rankTable[item] ?? PriorityItem.allCases.count }
-    private func ranks(_ item: PriorityItem, above other: PriorityItem) -> Bool { rank(item) < rank(other) }
+    /// Each priority row's rank (lower wins), worked out once into a dense array rather than hashed per word.
+    private let rankArray: [Int]
+    private func rank(_ item: PriorityItem) -> Int { rankArray[item.denseIndex] }
+    private func ranks(_ item: PriorityItem, above other: PriorityItem) -> Bool { rankArray[item.denseIndex] < rankArray[other.denseIndex] }
+    /// Precomputed displayed styles, enabled-count flags, color slots, and unique-part markers.
+    private let wordStyles: [CountStyle]
+    private let phraseStyles: [CountStyle]
+    private let marksWord: [Bool]
+    private let marksPhrase: [Bool]
+    private let wordSlots: [RunColor?]
+    private let phraseSlots: [RunColor?]
+    private let effectiveUniqueEnding: UniqueMarking
+    private let beginningMarkerRun: Run?
+    private let endingMarkerRun: Run?
+    private let cachedConcordance = Locked<Concordance?>(nil)
 
     init(comparison: Comparison, options: Options) {
         self.comparison = comparison
         self.options = options
-        rankTable = Dictionary(uniqueKeysWithValues: PriorityItem.allCases.map { ($0, options.rank($0)) })
+        var ranks = [Int](repeating: PriorityItem.allCases.count, count: PriorityItem.allCases.count)
+        for item in PriorityItem.allCases { ranks[item.denseIndex] = options.rank(item) }
+        rankArray = ranks
+        let phrase = options.phraseMarking
+        wordStyles = [.plain, options.styleOnce.displayed, options.styleTwice.displayed, options.styleThreeTimes.displayed]
+        phraseStyles = [.plain, .plain, phrase.styleTwice.displayed, phrase.styleThreeTimes.displayed, phrase.styleFourTimes.displayed]
+        marksWord = [false, options.marksWordCount(1), options.marksWordCount(2), options.marksWordCount(3)]
+        marksPhrase = [false, false, phrase.marksCount(2), phrase.marksCount(3), phrase.marksCount(4)]
+        wordSlots = [nil, options.colorOnce ? .blue : nil, options.colorTwice ? .green : nil, options.colorThreeTimes ? .red : nil]
+        phraseSlots = [nil, nil, phrase.colorTwice ? .phraseTwice : nil, phrase.colorThreeTimes ? .phraseThreeTimes : nil, phrase.colorFourTimes ? .phraseFourTimes : nil]
+        let ending = options.effectiveUniqueEnding
+        effectiveUniqueEnding = ending
         // Opacities are clamped, since saved settings could hold out-of-range values.
         func faded(_ color: NSColor, _ opacity: Double) -> NSColor {
             color.withAlphaComponent(CGFloat(min(max(opacity, Options.highlightOpacityRange.lowerBound), Options.highlightOpacityRange.upperBound)))
         }
-        let phrase = options.phraseMarking
         var text = [NSColor](repeating: .black, count: RunColor.allCases.count)
         var highlight = [NSColor?](repeating: nil, count: RunColor.allCases.count)
         func set(_ slot: RunColor, _ color: NSColor, _ behind: NSColor?) { text[slot.rawValue] = color; highlight[slot.rawValue] = behind }
@@ -292,7 +313,7 @@ struct Documents {
         set(.phraseThreeTimes, phrase.threeTimes, faded(phrase.highlightThreeTimes, phrase.opacity(separate: phrase.threeTimesOpacity)))
         set(.phraseFourTimes, phrase.fourTimes, faded(phrase.highlightFourTimes, phrase.opacity(separate: phrase.fourTimesOpacity)))
         set(.uniqueBeginning, options.uniqueBeginning.color, options.uniqueBeginning.color)
-        set(.uniqueEnding, options.effectiveUniqueEnding.color, options.effectiveUniqueEnding.color)
+        set(.uniqueEnding, ending.color, ending.color)
         listColorsText = options.wordLists.indices.map { options.colorsText(ofList: $0) }
         // A slot for every list (unused by highlighting ones) keeps a list's slot at count + its index.
         let listText = listColorsText.contains(true) ? options.wordLists.indices.map { options.textColor(ofList: $0) } : []
@@ -312,34 +333,58 @@ struct Documents {
             let keys = options.wordLists[index].matchKeys
             return (index, keys.words, keys.phrases, options.wordLists[index].matchesForms)
         }
+        // Precompute the unique beginning/ending divider runs once (their shownMarker trims whitespace).
+        func uniqueRun(_ unique: UniqueMarking, slot: RunColor) -> Run? {
+            guard let text = unique.shownMarker else { return nil }
+            var run = Run(text: text)
+            run.bold = unique.bold
+            run.italic = unique.italic
+            run.underline = unique.underline
+            if unique.colored && options.useColors {
+                if unique.colorStyle == .text { run.color = slot } else { run.background = slot }
+            }
+            return run
+        }
+        beginningMarkerRun = uniqueRun(options.uniqueBeginning, slot: .uniqueBeginning)
+        endingMarkerRun = uniqueRun(ending, slot: .uniqueEnding)
     }
 
     enum UniqueSide { case beginning, ending }
-    private func marking(_ side: UniqueSide) -> UniqueMarking { side == .beginning ? options.uniqueBeginning : options.effectiveUniqueEnding }
+    private func marking(_ side: UniqueSide) -> UniqueMarking { side == .beginning ? options.uniqueBeginning : effectiveUniqueEnding }
 
     /// Adds a word's count marking and its shared phrase's marking to `run`: `word` and `phrase` are the
     /// counts that apply (nil for none). Bold and italics combine; when both want a text color or an
     /// underline (double for words, thick for phrases), the higher in the priority order shows, and both
     /// highlights are kept, layered with the higher on top.
     func countMarked(_ run: Run, word: Int?, phrase: Int?) -> Run {
+        if word == nil && phrase == nil { return run }
         let wordSlot = word.flatMap(self.wordSlot), phraseSlot = phrase.flatMap(self.phraseSlot)
         let wordStyle = word.map(countStyle) ?? .plain, phraseStyle = phrase.map(self.phraseStyle) ?? .plain
         let phraseMarking = options.phraseMarking
         // Which wins where both want the same style: by each count's place when counts are ranked separately.
         let wordItem = word.flatMap(PriorityItem.word), phraseItem = phrase.flatMap(PriorityItem.phrase)
         let wordsWin = wordItem.flatMap { w in phraseItem.map { ranks(w, above: $0) } } ?? ranks(.wordsTwice, above: .phrasesTwice)
-        func pick(_ forWord: RunColor?, _ forPhrase: RunColor?) -> RunColor? {
-            guard let forWord, let forPhrase else { return forWord ?? forPhrase }
-            return wordsWin ? forWord : forPhrase
-        }
         var result = run
         // With the master Colors switch off, only the styles below apply.
-        if options.useColors, let color = pick(options.colorStyle == .text ? wordSlot : nil, phraseMarking.colorStyle == .text ? phraseSlot : nil) {
-            result.color = color
-        }
         if options.useColors {
-            let behind = [options.colorStyle == .highlight ? wordSlot : nil, phraseMarking.colorStyle == .highlight ? phraseSlot : nil].compactMap { $0 }
-            result = layered(result, adding: behind)
+            let wordText = options.colorStyle == .text ? wordSlot : nil
+            let phraseText = phraseMarking.colorStyle == .text ? phraseSlot : nil
+            if let wordText, let phraseText {
+                result.color = wordsWin ? wordText : phraseText
+            } else if let color = wordText ?? phraseText {
+                result.color = color
+            }
+            let wordHighlight = options.colorStyle == .highlight ? wordSlot : nil
+            let phraseHighlight = phraseMarking.colorStyle == .highlight ? phraseSlot : nil
+            if let wordHighlight, let phraseHighlight {
+                result = layered(result, adding: [wordHighlight, phraseHighlight])
+            } else if let single = wordHighlight ?? phraseHighlight {
+                if result.background == nil {
+                    result.background = single
+                } else {
+                    result = layered(result, adding: [single])
+                }
+            }
         }
         result.bold = run.bold || wordStyle.bold || phraseStyle.bold
         result.italic = run.italic || wordStyle.italic || phraseStyle.italic
@@ -361,10 +406,12 @@ struct Documents {
         var result = run
         // The common case: one highlight, nothing to order.
         if run.background == nil && slots.count == 1 { result.background = slots[0]; return result }
-        let all = run.backgroundsBelow + (run.background.map { [$0] } ?? []) + slots
-        let ordered = all.sorted { rank($0.priorityItem ?? .lists) > rank($1.priorityItem ?? .lists) }
-        result.background = ordered.last
-        result.backgroundsBelow = Array(ordered.dropLast())
+        var all = run.backgroundsBelow
+        if let current = run.background { all.append(current) }
+        all.append(contentsOf: slots)
+        all.sort { rank($0.priorityItem ?? .lists) > rank($1.priorityItem ?? .lists) }
+        result.background = all.removeLast()
+        result.backgroundsBelow = all
         return result
     }
 
@@ -372,8 +419,9 @@ struct Documents {
     /// italics combine; when both want an underline (single for unique, double or thick for counts) or a
     /// text color, the higher in the priority order shows; highlights are layered by it.
     func marked(_ run: Run, unique side: UniqueSide?) -> Run {
-        guard let side, marking(side).enabled else { return run }
+        guard let side else { return run }
         let unique = marking(side)
+        guard unique.enabled else { return run }
         let source: PriorityItem = side == .beginning ? .opening : .closing
         var result = run
         result.bold = run.bold || unique.bold
@@ -388,6 +436,8 @@ struct Documents {
             let slot: RunColor = side == .beginning ? .uniqueBeginning : .uniqueEnding
             if unique.colorStyle == .text {
                 if run.color.priorityItem.map({ ranks(source, above: $0) }) ?? true { result.color = slot }
+            } else if result.background == nil {
+                result.background = slot
             } else {
                 result = layered(result, adding: [slot])
             }
@@ -397,8 +447,7 @@ struct Documents {
 
     /// A unique beginning's (or ending's) marker in its side's style, or nil when it's off.
     func marker(_ side: UniqueSide) -> Run? {
-        guard let text = marking(side).shownMarker else { return nil }
-        return marked(Run(text: text), unique: side)
+        side == .beginning ? beginningMarkerRun : endingMarkerRun
     }
 
     /// A CSS color: hex when solid, rgba() when partly transparent.
@@ -734,47 +783,23 @@ struct Documents {
 
     /// The bold/italic/underline for a word used `count` times (once to three times); independent of colors.
     func countStyle(_ count: Int) -> CountStyle {
-        let style: CountStyle = switch count {
-        case 1: options.styleOnce
-        case 2: options.styleTwice
-        case 3: options.styleThreeTimes
-        default: .plain
-        }
-        return style.displayed
+        (1...3).contains(count) ? wordStyles[count] : .plain
     }
     /// The style for a shared phrase used `count` times (two to four times).
     func phraseStyle(_ count: Int) -> CountStyle {
-        let phrase = options.phraseMarking
-        let style: CountStyle = switch count {
-        case 2: phrase.styleTwice
-        case 3: phrase.styleThreeTimes
-        case 4: phrase.styleFourTimes
-        default: .plain
-        }
-        return style.displayed
+        (2...4).contains(count) ? phraseStyles[count] : .plain
     }
 
     /// The color slot for a word used `count` times, or nil when it isn't colored (colors off, that
     /// count's color off, or four or more times).
     func wordSlot(_ count: Int) -> RunColor? {
-        switch count {
-        case 1: return options.colorOnce ? .blue : nil
-        case 2: return options.colorTwice ? .green : nil
-        case 3: return options.colorThreeTimes ? .red : nil
-        default: return nil
-        }
+        (1...3).contains(count) ? wordSlots[count] : nil
     }
     /// Shared phrases are colored when used two to four times; unshared phrases and those used five or
     /// more times are left unmarked.
     static let coloredPhraseCounts = 2...PhraseMark.mostListed
     func phraseSlot(_ count: Int) -> RunColor? {
-        let phrase = options.phraseMarking
-        switch count {
-        case 2: return phrase.colorTwice ? .phraseTwice : nil
-        case 3: return phrase.colorThreeTimes ? .phraseThreeTimes : nil
-        case 4: return phrase.colorFourTimes ? .phraseFourTimes : nil
-        default: return nil
-        }
+        (2...4).contains(count) ? phraseSlots[count] : nil
     }
     /// A word count's color slot, or black (used as a text color or a highlight, per `colorStyle`).
     func countColor(_ count: Int) -> RunColor { wordSlot(count) ?? .black }
@@ -868,25 +893,53 @@ struct Documents {
     /// it's in (when the comparison has phrases, unless `countingWords`), combined by the priorities,
     /// then its unique beginning and ending, markers and cross-references.
     func verse(_ index: Int, countingWords: Bool = false) -> [Run] {
-        let row = comparison.verses[index], text = row.verse.text as NSString
+        let row = comparison.verses[index]
+        var contiguous = row.verse.text
+        contiguous.makeContiguousUTF8()
+        let rawText = contiguous
+        // For pure-ASCII verses (~94% of the KJV), UTF-8 byte offsets equal UTF-16 offsets, avoiding
+        // Objective-C NSString bridging and substring allocations for single-space gaps.
+        let isASCII = rawText.utf8.withContiguousStorageIfAvailable { bytes in
+            for b in bytes where b >= 0x80 { return false }
+            return true
+        } ?? false
+        let nsText: NSString? = isASCII ? nil : (rawText as NSString)
+        func sliceText(location: Int, length: Int) -> String {
+            if length == 0 { return "" }
+            if let nsText { return nsText.substring(with: NSRange(location: location, length: length)) }
+            return rawText.utf8.withContiguousStorageIfAvailable { bytes in
+                if length == 1 && bytes[location] == 0x20 { return " " }
+                return String(decoding: UnsafeBufferPointer(rebasing: bytes[location..<(location + length)]), as: UTF8.self)
+            } ?? ""
+        }
+        func tailText(from location: Int) -> String {
+            if let nsText { return nsText.substring(from: location) }
+            return rawText.utf8.withContiguousStorageIfAvailable { bytes in
+                if location >= bytes.count { return "" }
+                return String(decoding: UnsafeBufferPointer(rebasing: bytes[location..<bytes.count]), as: UTF8.self)
+            } ?? ""
+        }
+
         // Words before `beginning` are the unique beginning, from `ending` on the unique ending (when each
         // is on). Markers go after the beginning and before the ending.
         let beginning = options.uniqueBeginning.enabled ? row.prefix : 0
         let ending = options.uniqueEnding.enabled ? row.words.count - row.suffix : row.words.count
-        func side(_ i: Int) -> UniqueSide? { i < beginning ? .beginning : i >= ending ? .ending : nil }
-        var markers = [Int: [Run]]()
-        if options.uniqueBeginning.enabled, let mark = marker(.beginning) { markers[row.prefix, default: []].append(mark) }
-        if options.uniqueEnding.enabled, let mark = marker(.ending) { markers[row.words.count - row.suffix, default: []].append(mark) }
-        var result = [Run](), previous = 0
+        @inline(__always) func side(_ i: Int) -> UniqueSide? { i < beginning ? .beginning : i >= ending ? .ending : nil }
+        let beginMarkPos = options.uniqueBeginning.enabled && beginningMarkerRun != nil ? row.prefix : -1
+        let endMarkPos = options.uniqueEnding.enabled && endingMarkerRun != nil ? row.words.count - row.suffix : -1
+        var result = [Run]()
+        result.reserveCapacity(row.words.count * 2 + 4)
+        var previous = 0
         // Inside a shared phrase, the spaces take the phrase's highlight and underline, so it reads as one band.
         var continuingPhrase: Int? = nil
-        let listed = listMarks(row)
+        let hasLists = !listKeys.isEmpty
+        let listed: (lists: [Int?], continues: [Bool]) = hasLists ? listMarks(row) : ([], [])
         let phrase = options.phraseMarking
         // Each word's shared phrase: its most preferred one whose color is on, so switching a color off
         // falls back to another shared phrase rather than leaving the word unmarked.
         let phraseMarks: [PhraseMark]? = !options.markPhrases || comparison.phraseCandidates.isEmpty || countingWords ? nil : comparison.phraseCandidates[index].map { candidates in
-            candidates.first { options.phraseMarking.marksCount($0.count) && phraseSlot($0.count) != nil }
-                ?? candidates.first { options.phraseMarking.marksCount($0.count) } ?? candidates.first ?? .unshared
+            candidates.first { (2...4).contains($0.count) && marksPhrase[$0.count] && phraseSlots[$0.count] != nil }
+                ?? candidates.first { (2...4).contains($0.count) && marksPhrase[$0.count] } ?? candidates.first ?? .unshared
         }
         // With references at the end of the verse: each word or phrase's other verses, gathered in order.
         var gathered = [(label: String, targets: [Int])]()
@@ -896,42 +949,53 @@ struct Documents {
         // occurrence number: not when it's the leftover of a phrase that overlaps a longer one (which took the
         // shared words), so a lone word isn't bookended or numbered. A leftover keeps its color.
         var phraseWhole = true
-        let whole = comparison.wholePhrases.indices.contains(index) ? comparison.wholePhrases[index] : []
+        let whole = phraseMarks != nil && comparison.wholePhrases.indices.contains(index) ? comparison.wholePhrases[index] : []
         // With overlapping phrases shown, every marked phrase a word belongs to gets its own bookends, custom
         // marks and occurrence number, opened longest first and closed innermost first so nested ones read
         // nested. The colors (and references) still follow each word's longest phrase.
         let overlapping: [(words: Range<Int>, mark: PhraseMark)]? = phraseMarks != nil && phrase.showsOverlaps && comparison.allPhrases.indices.contains(index)
-            ? comparison.allPhrases[index].filter { phrase.marksCount($0.mark.count) } : nil
+            ? comparison.allPhrases[index].filter { (2...4).contains($0.mark.count) && marksPhrase[$0.mark.count] } : nil
+
+        let markWords = options.markWords
+        let showWordRefs = markWords && options.showWordReferences
+        let wordAutoMarkers = options.usesAutomaticMarkers
+        let phraseAutoMarkers = phrase.usesAutomaticMarkers
+
         for (i, word) in row.words.enumerated() {
             if let marks = phraseMarks, i > 0, marks[i - 1] != marks[i] { phraseStart = i }
-            var gap = text.substring(with: NSRange(location: previous, length: word.range.location - previous))
-            if let marks = markers[i] {
+            let gapLength = word.range.location - previous
+            var gap = sliceText(location: previous, length: gapLength)
+            if i == beginMarkPos || i == endMarkPos {
                 while gap.last?.isWhitespace == true { gap.removeLast() }
                 result.append(Run(text: gap))
-                for mark in marks { result.append(mark); result.append(Run(text: " ")) }
+                if i == beginMarkPos, let mark = beginningMarkerRun { result.append(mark); result.append(Run(text: " ")) }
+                if i == endMarkPos, let mark = endingMarkerRun { result.append(mark); result.append(Run(text: " ")) }
             } else {
                 // A space inside a unique beginning or ending is marked with it, so underlines and highlights run on.
-                let within = i > 0 && side(i - 1) != nil && side(i - 1) == side(i) ? side(i) : nil
-                var gapRun = countMarked(Run(text: gap, list: listed.continues[i] ? listColor(listed.lists[i]) : nil), word: nil, phrase: continuingPhrase)
+                let prevSide = i > 0 ? side(i - 1) : nil
+                let currSide = side(i)
+                let within = prevSide != nil && prevSide == currSide ? currSide : nil
+                let gapList = hasLists && listed.continues[i] ? listed.lists[i] : nil
+                var gapRun = countMarked(Run(text: gap, list: listColor(gapList)), word: nil, phrase: continuingPhrase)
                 gapRun.color = .black
                 // A listed phrase's underline runs on under its spaces.
-                if listed.continues[i], let list = listed.lists[i], options.wordLists[list].style.underline { gapRun.dottedUnderline = true }
+                if let gapList, options.wordLists[gapList].style.underline { gapRun.dottedUnderline = true }
                 result.append(marked(gapRun, unique: within))
             }
             let wordCount = comparison.counts[word.key, default: 0]
-            let wordCounted = options.markWords && options.marksWordCount(wordCount)
+            let wordCounted = markWords && (1...3).contains(wordCount) && marksWord[wordCount]
             let mark = phraseMarks?[i]
-            let phraseCounted = mark.map { options.phraseMarking.marksCount($0.count) } ?? false
+            let phraseCounted = mark.map { (2...4).contains($0.count) && marksPhrase[$0.count] } ?? false
             // A phrase's marker and references come once, after the last word of each run sharing its mark.
             let endsRun = phraseMarks.map { i + 1 == $0.count || $0[i + 1] != $0[i] } ?? true
             // Open the phrase once, outside any annotations on its individual words; with both ends numbered,
             // its number goes first, if its closing one shows.
             if let overlapping {
                 for p in overlapping where p.words.lowerBound == i {
-                    if phrase.markersOnBothEnds && phrase.usesAutomaticMarkers {
+                    if phrase.markersOnBothEnds && phraseAutoMarkers {
                         result.append(phraseMarker(p.mark.count))
                     }
-                    phraseStyle(p.mark.count).savedMarkers?.appendOpening(to: &result)
+                    phraseStyles[p.mark.count].savedMarkers?.appendOpening(to: &result)
                 }
             } else if phraseCounted, i == phraseStart, let mark, let marks = phraseMarks {
                 var end = i
@@ -939,20 +1003,21 @@ struct Documents {
                 let run = i..<end + 1
                 phraseWhole = !whole.contains { $0.mark == mark && $0.words != run && $0.words.contains(run.lowerBound) && $0.words.contains(end) }
                 if phraseWhole {
-                    if phrase.markersOnBothEnds && phrase.usesAutomaticMarkers {
+                    if phrase.markersOnBothEnds && phraseAutoMarkers {
                         result.append(phraseMarker(mark.count))
                     }
-                    phraseStyle(mark.count).savedMarkers?.appendOpening(to: &result)
+                    phraseStyles[mark.count].savedMarkers?.appendOpening(to: &result)
                 }
             }
-            if let list = listed.lists[i], let opening = openingMarker(list),
+            let wordList = hasLists ? listed.lists[i] : nil
+            if let list = wordList, let opening = openingMarker(list),
                i == 0 || !listed.continues[i] || listed.lists[i - 1] != list {
                 result.append(opening)
             }
-            let customWord = wordCounted ? countStyle(wordCount).savedMarkers : nil
+            let customWord = wordCounted ? wordStyles[wordCount].savedMarkers : nil
             customWord?.appendOpening(to: &result)
-            var listedWord = Run(text: word.text, list: listColor(listed.lists[i]))
-            if let list = listed.lists[i] { listedWord = listedWord.styled(options.wordLists[list].style) }
+            var listedWord = Run(text: word.text, list: listColor(wordList))
+            if let list = wordList { listedWord = listedWord.styled(options.wordLists[list].style) }
             let counted = countMarked(listedWord, word: wordCounted ? wordCount : nil, phrase: phraseCounted ? mark?.count : nil)
             result.append(marked(counted, unique: side(i)))
             customWord?.appendEnding(to: &result)
@@ -962,25 +1027,60 @@ struct Documents {
             // printing. A word's follows the word (and its bookends); a phrase's follows the phrase's closing
             // bookend, further down, so it sits just outside it. Where a word and a phrase ending on it both
             // have one, both show; with nothing between them, the priority sets their order.
-            let wordMarker = wordCounted && options.usesAutomaticMarkers ? self.wordMarker(wordCount) : nil
-            // The phrases closing after this word, innermost (latest started) first.
-            let closing = overlapping?.filter { $0.words.upperBound == i + 1 }.sorted { $0.words.lowerBound > $1.words.lowerBound } ?? []
+            let wordMarker = wordCounted && wordAutoMarkers ? self.wordMarker(wordCount) : nil
             let wordItem = PriorityItem.word(wordCount), phraseItem = mark.flatMap { PriorityItem.phrase($0.count) }
-            let endingCounts: [Int] = overlapping != nil ? closing.map(\.mark.count)
-                : (phraseCounted && endsRun && phraseWhole ? mark.map { [$0.count] } ?? [] : [])
-            /// Whether a phrase ending here puts its number before the word's: when it outranks the word and
-            /// has no closing bookend or custom mark to stand behind, so the two numbers sit together.
-            func numberFirst(_ count: Int) -> Bool {
-                phrase.usesAutomaticMarkers && wordMarker != nil && !(phraseStyle(count).savedMarkers?.isActive ?? false)
-                    && (choose(false, true, wordItem, PriorityItem.phrase(count)) ?? true)
+            if phraseMarks != nil {
+                // The phrases closing after this word, innermost (latest started) first.
+                let endingCounts: [Int]
+                if let overlapping {
+                    let closing = overlapping.filter { $0.words.upperBound == i + 1 }.sorted { $0.words.lowerBound > $1.words.lowerBound }
+                    endingCounts = closing.map(\.mark.count)
+                } else if phraseCounted && endsRun && phraseWhole, let mark {
+                    endingCounts = [mark.count]
+                } else {
+                    endingCounts = []
+                }
+                if !endingCounts.isEmpty {
+                    /// Whether a phrase ending here puts its number before the word's: when it outranks the word and
+                    /// has no closing bookend or custom mark to stand behind, so the two numbers sit together.
+                    func numberFirst(_ count: Int) -> Bool {
+                        phraseAutoMarkers && wordMarker != nil && !(phraseStyle(count).savedMarkers?.isActive ?? false)
+                            && (choose(false, true, wordItem, PriorityItem.phrase(count)) ?? true)
+                    }
+                    for count in endingCounts where numberFirst(count) { result.append(phraseMarker(count)) }
+                    if let wordMarker { result.append(wordMarker) }
+                    // Note: list ending markers go before phrase closing bookends (below).
+                    var listEnd: (list: Int, key: String, start: Int)? = nil
+                    if let list = wordList, !(i + 1 < listed.lists.count && listed.continues[i + 1] && listed.lists[i + 1] == list) {
+                        result.append(contentsOf: listMarkers(list))
+                        var start = i
+                        while start > 0, listed.continues[start], listed.lists[start - 1] == list { start -= 1 }
+                        let key = listKey(row, start..<i + 1, list: list)
+                        listEnd = (list, key, start)
+                        if options.wordLists[list].style.occurrences, let count = listOccurrences[key]?.count {
+                            result.append(listOccurrenceMarker(list, count: count))
+                        }
+                    }
+                    for count in endingCounts {
+                        phraseStyle(count).savedMarkers?.appendEnding(to: &result)
+                        if phraseAutoMarkers && !numberFirst(count) { result.append(phraseMarker(count)) }
+                    }
+                    appendReferences(
+                        row: row, i: i, word: word, wordCount: wordCount, wordCounted: wordCounted,
+                        mark: mark, phraseCounted: phraseCounted, endsRun: endsRun, phraseStart: phraseStart,
+                        wordItem: wordItem, phraseItem: phraseItem, listEnd: listEnd, showWordRefs: showWordRefs,
+                        index: index, sliceText: sliceText, result: &result, gathered: &gathered
+                    )
+                    previous = NSMaxRange(word.range)
+                    continue
+                }
             }
-            for count in endingCounts where numberFirst(count) { result.append(phraseMarker(count)) }
             if let wordMarker { result.append(wordMarker) }
 
             // Adjacent single-word matches each get a marker. A listed phrase gets just one, after its last
             // word, followed by its occurrence number (and, further down, its references).
             var listEnd: (list: Int, key: String, start: Int)? = nil
-            if let list = listed.lists[i], !(i + 1 < listed.lists.count && listed.continues[i + 1] && listed.lists[i + 1] == list) {
+            if let list = wordList, !(i + 1 < listed.lists.count && listed.continues[i + 1] && listed.lists[i + 1] == list) {
                 result.append(contentsOf: listMarkers(list))
                 var start = i
                 while start > 0, listed.continues[start], listed.lists[start - 1] == list { start -= 1 }
@@ -991,52 +1091,17 @@ struct Documents {
                 }
             }
 
-            for count in endingCounts {
-                phraseStyle(count).savedMarkers?.appendEnding(to: &result)
-                if phrase.usesAutomaticMarkers && !numberFirst(count) { result.append(phraseMarker(count)) }
-            }
-
-            // Counts that would be colored only lack a color here when it's switched off.
-            let wordReferences = wordCounted && options.showWordReferences && (2...3).contains(wordCount)
-                && !(options.referencesOnlyForColoredWords && wordSlot(wordCount) == nil)
-                ? comparison.references[word.key, default: []].filter { $0 != index } : nil
-            let phraseReferences = phraseCounted && endsRun && phrase.showReferences
-                && !(phrase.referencesOnlyForColored && mark.flatMap { phraseSlot($0.count) } == nil)
-                ? mark?.others : nil
-            let phraseText = text.substring(with: NSRange(location: row.words[phraseStart].range.location,
-                                                          length: NSMaxRange(word.range) - row.words[phraseStart].range.location))
-            // What the count's references were for, if any, so a list doesn't repeat them.
-            var countReferences: String? = nil
-            if let other = choose(wordReferences.flatMap { $0.isEmpty ? nil : (word.text, $0) },
-                                  phraseReferences.flatMap { $0.isEmpty ? nil : (phraseText, $0) }, wordItem, phraseItem) {
-                countReferences = other.0
-                if options.referencePlacement == .endOfVerse {
-                    gathered.append((other.0, other.1))
-                } else {
-                    result.append(Run(text: "[", subscripted: true))
-                    result.append(contentsOf: referenceRuns(other.1, from: index))
-                    result.append(Run(text: "]", subscripted: true))
-                }
-            }
-            // A list word's or phrase's other verses, unless the count's references just named them.
-            if let end = listEnd, options.wordLists[end.list].style.references,
-               let others = listOccurrences[end.key]?.verses.filter({ $0 != index }), !others.isEmpty {
-                let label = text.substring(with: NSRange(location: row.words[end.start].range.location,
-                                                         length: NSMaxRange(word.range) - row.words[end.start].range.location))
-                if label != countReferences {
-                    if options.referencePlacement == .endOfVerse {
-                        gathered.append((label, others))
-                    } else {
-                        result.append(Run(text: "[", subscripted: true))
-                        result.append(contentsOf: referenceRuns(others, from: index))
-                        result.append(Run(text: "]", subscripted: true))
-                    }
-                }
-            }
+            appendReferences(
+                row: row, i: i, word: word, wordCount: wordCount, wordCounted: wordCounted,
+                mark: mark, phraseCounted: phraseCounted, endsRun: endsRun, phraseStart: phraseStart,
+                wordItem: wordItem, phraseItem: phraseItem, listEnd: listEnd, showWordRefs: showWordRefs,
+                index: index, sliceText: sliceText, result: &result, gathered: &gathered
+            )
             previous = NSMaxRange(word.range)
         }
-        result.append(Run(text: text.substring(from: previous)))
-        for mark in markers[row.words.count] ?? [] { result.append(mark) }
+        result.append(Run(text: tailText(from: previous)))
+        if beginMarkPos == row.words.count, let mark = beginningMarkerRun { result.append(mark) }
+        if endMarkPos == row.words.count, let mark = endingMarkerRun { result.append(mark) }
         if !gathered.isEmpty {
             // "[Lord: Psalm 8:1, Psalm 8:9; are they: Psalm 19:10]", after the verse.
             result.append(Run(text: " [", subscripted: true))
@@ -1050,9 +1115,77 @@ struct Documents {
         return result
     }
 
+    /// Appends inline or gathered cross-references for word `i` (word count, shared phrase, and word list).
+    /// Only extracts the phrase's text slice when a phrase reference is actually present.
+    private func appendReferences(
+        row: ComparedVerse, i: Int, word: Word, wordCount: Int, wordCounted: Bool,
+        mark: PhraseMark?, phraseCounted: Bool, endsRun: Bool, phraseStart: Int,
+        wordItem: PriorityItem?, phraseItem: PriorityItem?,
+        listEnd: (list: Int, key: String, start: Int)?, showWordRefs: Bool,
+        index: Int, sliceText: (Int, Int) -> String,
+        result: inout [Run], gathered: inout [(label: String, targets: [Int])]
+    ) {
+        let phrase = options.phraseMarking
+        let wordRefs: [Int]?
+        if wordCounted && showWordRefs && (2...3).contains(wordCount)
+            && !(options.referencesOnlyForColoredWords && wordSlots[wordCount] == nil),
+           let refs = comparison.references[word.key] {
+            let filtered = refs.filter { $0 != index }
+            wordRefs = filtered.isEmpty ? nil : filtered
+        } else {
+            wordRefs = nil
+        }
+        let phraseRefs: [Int]?
+        if phraseCounted && endsRun && phrase.showReferences,
+           let mark, !mark.others.isEmpty,
+           !(phrase.referencesOnlyForColored && phraseSlot(mark.count) == nil) {
+            phraseRefs = mark.others
+        } else {
+            phraseRefs = nil
+        }
+        // What the count's references were for, if any, so a list doesn't repeat them.
+        var countReferences: String? = nil
+        if wordRefs != nil || phraseRefs != nil {
+            let phrasePair: (String, [Int])?
+            if let phraseRefs {
+                let startLoc = row.words[phraseStart].range.location
+                let phraseText = sliceText(startLoc, NSMaxRange(word.range) - startLoc)
+                phrasePair = (phraseText, phraseRefs)
+            } else {
+                phrasePair = nil
+            }
+            if let other = choose(wordRefs.map { (word.text, $0) }, phrasePair, wordItem, phraseItem) {
+                countReferences = other.0
+                if options.referencePlacement == .endOfVerse {
+                    gathered.append((other.0, other.1))
+                } else {
+                    result.append(Run(text: "[", subscripted: true))
+                    result.append(contentsOf: referenceRuns(other.1, from: index))
+                    result.append(Run(text: "]", subscripted: true))
+                }
+            }
+        }
+        // A list word's or phrase's other verses, unless the count's references just named them.
+        if let end = listEnd, options.wordLists[end.list].style.references,
+           let others = listOccurrences[end.key]?.verses.filter({ $0 != index }), !others.isEmpty {
+            let startLoc = row.words[end.start].range.location
+            let label = sliceText(startLoc, NSMaxRange(word.range) - startLoc)
+            if label != countReferences {
+                if options.referencePlacement == .endOfVerse {
+                    gathered.append((label, others))
+                } else {
+                    result.append(Run(text: "[", subscripted: true))
+                    result.append(contentsOf: referenceRuns(others, from: index))
+                    result.append(Run(text: "]", subscripted: true))
+                }
+            }
+        }
+    }
+
     /// The other verses `targets` as gray references, seen from verse `index`, separated by commas.
     private func referenceRuns(_ targets: [Int], from index: Int) -> [Run] {
         var result = [Run]()
+        result.reserveCapacity(targets.count * 2)
         for (j, target) in targets.enumerated() {
             if j > 0 { result.append(Run(text: ", ", subscripted: true)) }
             let direction = options.directions ? (target < index ? "< " : "> ") : ""
@@ -1071,7 +1204,13 @@ struct Documents {
     }
     /// A verse as written in the Verses output: its heading and marked text, with look-alike runs joined.
     func full(_ index: Int) -> [Run] {
-        let make = { Run.merged(heading(index) + [Run(text: " ")] + verse(index) + noteRuns(index)) }
+        let make = {
+            var runs = heading(index)
+            runs.append(Run(text: " "))
+            runs.append(contentsOf: verse(index))
+            if options.includeNotes { runs.append(contentsOf: noteRuns(index)) }
+            return Run.merged(runs)
+        }
         guard let markingCache else { return make() }
         return markingCache.cache.runs(index, generation: markingCache.generation, make: make)
     }
@@ -1086,15 +1225,19 @@ struct Documents {
     /// The phrases are found for the index when it lists them, whether or not phrases are marked in the verses.
     var concordanceListsPhrases: Bool { comparison.unit != .words && options.concordanceOfPhrases && !options.concordanceOfWordLists }
     func concordance() -> Concordance {
-        var concordance: Concordance
-        if options.concordanceOfWordLists {
-            // The chosen lists (the same as Word lists cards use), whether or not they mark the verses.
-            concordance = Concordance(comparison, lists: options.usedLists, excluding: options.listExclusions, adding: options.listAdditions)
-        } else {
-            concordance = Concordance(comparison, phrases: concordanceListsPhrases)
+        cachedConcordance.withLock { cached in
+            if let cached { return cached }
+            var concordance: Concordance
+            if options.concordanceOfWordLists {
+                // The chosen lists (the same as Word lists cards use), whether or not they mark the verses.
+                concordance = Concordance(comparison, lists: options.usedLists, excluding: options.listExclusions, adding: options.listAdditions)
+            } else {
+                concordance = Concordance(comparison, phrases: concordanceListsPhrases)
+            }
+            concordance.filter(options.concordanceFilter)
+            cached = concordance
+            return concordance
         }
-        concordance.filter(options.concordanceFilter)
-        return concordance
     }
 
     /// Whether exports start with the key: when word or phrase count markers are on (for what's marked).
