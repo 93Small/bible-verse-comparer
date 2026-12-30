@@ -57,11 +57,40 @@ final class Bible: Sendable {
         for item in parsed { result.append(contentsOf: try item.result.get()) }
         guard !result.isEmpty else { throw AppFailure("No Bible verses found in this folder.") }
         verses = result
-        self.books = Dictionary(grouping: result, by: { bookKey($0.book) }).mapValues { $0.sorted { ($0.chapter, $0.number) < ($1.chapter, $1.number) } }
-        // Sorted rows make duplicates adjacent, so no per-verse key strings are needed.
-        for rows in self.books.values {
-            for (a, b) in zip(rows, rows.dropFirst()) where a.chapter == b.chapter && a.number == b.number { throw AppFailure("Duplicate verse: \(b.reference)") }
+        // Group by book caching the previous book's key (all verses of a book arrive contiguously),
+        // and only sort a book if it isn't already strictly ordered by (chapter, number).
+        var grouped = [String: [Verse]](minimumCapacity: 66)
+        var lastBook = "", lastKey = ""
+        for verse in result {
+            if verse.book != lastBook {
+                lastBook = verse.book
+                lastKey = bookKey(verse.book)
+            }
+            grouped[lastKey, default: []].append(verse)
         }
+        for key in grouped.keys {
+            guard var rows = grouped[key] else { continue }
+            var sorted = true
+            for i in 1..<rows.count {
+                let a = rows[i - 1], b = rows[i]
+                if a.chapter > b.chapter || (a.chapter == b.chapter && a.number > b.number) {
+                    sorted = false
+                    break
+                }
+            }
+            if !sorted {
+                rows.sort { ($0.chapter, $0.number) < ($1.chapter, $1.number) }
+                grouped[key] = rows
+            }
+            // Sorted rows make duplicates adjacent, so no per-verse key strings are needed.
+            for i in 1..<rows.count {
+                let a = rows[i - 1], b = rows[i]
+                if a.chapter == b.chapter && a.number == b.number {
+                    throw AppFailure("Duplicate verse: \(b.reference)")
+                }
+            }
+        }
+        self.books = grouped
     }
     static let maxBookFileSize = 32 * 1_048_576
     static let maxBookFileCount = 256
@@ -180,6 +209,7 @@ final class Bible: Sendable {
         return result
     }
     private static let referenceRegex = try! NSRegularExpression(pattern: #"^(.+?)\s+(\d+)(?:\s*:\s*(\d+))?(?:\s*-\s*(?:(\d+)\s*:\s*)?(\d+))?$"#)
+    private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^(?:[-•*]\s+|\d+[.)]\s+)"#)
     /// Binary search over rows sorted by (chapter, verse): first index at or after the given position.
     private static func lowerBound(_ rows: [Verse], _ chapter: Int, _ number: Int) -> Int {
         var low = 0, high = rows.count
@@ -301,7 +331,15 @@ final class Bible: Sendable {
         var chosen = [Verse](), errors = [String](), seen = Set<String>(), duplicates = 0, references = 0
         for (line, raw) in input.components(separatedBy: .newlines).enumerated() {
             for part in raw.components(separatedBy: ";") {
-                let ref = part.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^(?:[-•*]\s+|\d+[.)]\s+)"#, with: "", options: .regularExpression).replacingOccurrences(of: "–", with: "-").replacingOccurrences(of: "—", with: "-")
+                var ref = part.trimmingCharacters(in: .whitespaces)
+                if let first = ref.first, first == "-" || first == "•" || first == "*" || first.isASCII && first.isNumber {
+                    let nsRef = ref as NSString
+                    if let prefix = Bible.bulletPrefixRegex.firstMatch(in: ref, range: NSRange(location: 0, length: nsRef.length)) {
+                        ref = nsRef.substring(from: prefix.range.length)
+                    }
+                }
+                if ref.contains("–") { ref = ref.replacingOccurrences(of: "–", with: "-") }
+                if ref.contains("—") { ref = ref.replacingOccurrences(of: "—", with: "-") }
                 if ref.isEmpty { continue }
                 references += 1
                 let ns = ref as NSString

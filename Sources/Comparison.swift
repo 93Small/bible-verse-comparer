@@ -105,13 +105,89 @@ struct Comparison: Sendable {
     var phraseMarks: [[PhraseMark]] { phraseCandidates.map { $0.map { $0.first ?? .unshared } } }
     private static let wordRegex = try! NSRegularExpression(pattern: #"[\p{L}\p{M}]+(?:[’'][\p{L}\p{M}]+)*|\p{N}+(?:[.,]\p{N}+)?"#)
 
+    @inline(__always) private static func isASCIILetter(_ byte: UInt8) -> Bool {
+        (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A)
+    }
+
+    @inline(__always) private static func isASCIIDigit(_ byte: UInt8) -> Bool {
+        byte >= 0x30 && byte <= 0x39
+    }
+
+    @inline(__always) private static func asciiLowercased(_ slice: UnsafeBufferPointer<UInt8>) -> String {
+        withUnsafeTemporaryAllocation(of: UInt8.self, capacity: slice.count) { buffer in
+            for i in 0..<slice.count {
+                let c = slice[i]
+                buffer[i] = (c >= 0x41 && c <= 0x5A) ? (c | 0x20) : c
+            }
+            return String(decoding: buffer, as: UTF8.self)
+        }
+    }
+
+    /// Scans pure-ASCII UTF-8 bytes using the exact same token rules as `wordRegex`. Returns false if
+    /// any non-ASCII byte is present so the caller can fall back to `wordRegex`.
+    @inline(__always) private static func scanASCII(_ text: String, _ body: (UnsafeBufferPointer<UInt8>, Int, Int, Bool) -> Void) -> Bool {
+        var copy = text
+        return copy.withUTF8 { bytes in
+            let count = bytes.count
+            for i in 0..<count where bytes[i] >= 0x80 { return false }
+            var i = 0
+            while i < count {
+                let b = bytes[i]
+                if isASCIILetter(b) {
+                    let start = i
+                    var hasUpper = b <= 0x5A
+                    i += 1
+                    while i < count {
+                        let c = bytes[i]
+                        if isASCIILetter(c) {
+                            if c <= 0x5A { hasUpper = true }
+                            i += 1
+                        } else if c == 0x27 && i + 1 < count && isASCIILetter(bytes[i + 1]) {
+                            if bytes[i + 1] <= 0x5A { hasUpper = true }
+                            i += 2
+                        } else {
+                            break
+                        }
+                    }
+                    body(bytes, start, i, hasUpper)
+                } else if isASCIIDigit(b) {
+                    let start = i
+                    i += 1
+                    while i < count && isASCIIDigit(bytes[i]) { i += 1 }
+                    if i + 1 < count && (bytes[i] == 0x2E || bytes[i] == 0x2C) && isASCIIDigit(bytes[i + 1]) {
+                        i += 2
+                        while i < count && isASCIIDigit(bytes[i]) { i += 1 }
+                    }
+                    body(bytes, start, i, false)
+                } else {
+                    i += 1
+                }
+            }
+            return true
+        }
+    }
+
+    /// Streams each word's lowercased spelling (`form`) and UTF-16 range without allocating a `[Word]` array.
+    static func forEachWord(in text: String, _ body: (String, NSRange) -> Void) {
+        let handled = scanASCII(text) { bytes, start, end, hasUpper in
+            let slice = UnsafeBufferPointer(rebasing: bytes[start..<end])
+            let form = hasUpper ? asciiLowercased(slice) : String(decoding: slice, as: UTF8.self)
+            body(form, NSRange(location: start, length: end - start))
+        }
+        if handled { return }
+        let ns = text as NSString
+        for match in wordRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            let value = ns.substring(with: match.range)
+            body(value.lowercased().replacingOccurrences(of: "’", with: "'"), match.range)
+        }
+    }
+
     /// The comparison keys of the words in `text`, by the same rules used for verses (so a word list's
     /// "God’s" or "LORD," matches the verse's words).
     static func keys(in text: String) -> [String] {
-        let ns = text as NSString
-        return wordRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map {
-            ns.substring(with: $0.range).lowercased().replacingOccurrences(of: "’", with: "'")
-        }
+        var result = [String]()
+        forEachWord(in: text) { form, _ in result.append(form) }
+        return result
     }
     /// Each verse's words, keyed for `matching`.
     static func keyedWords(_ verses: [Verse], matching: WordMatching, strongs: StrongsIndex? = nil) -> [[Word]] {
@@ -127,6 +203,7 @@ struct Comparison: Sendable {
         case .forms:
             // A verse list repeats its words a lot, so each spelling is stemmed once.
             var stems = [String: String]()
+            stems.reserveCapacity(min(verses.count * 4, 16_000))
             return verses.map { verse in
                 words(in: verse.text).map { word in
                     if let stem = stems[word.form] { return word.keyed(stem) }
@@ -149,6 +226,15 @@ struct Comparison: Sendable {
 
     /// The words of a verse's text, each with its comparison key and where it is in the text.
     static func words(in text: String) -> [Word] {
+        var result = [Word]()
+        result.reserveCapacity(max(8, text.utf8.count / 5))
+        let handled = scanASCII(text) { bytes, start, end, hasUpper in
+            let slice = UnsafeBufferPointer(rebasing: bytes[start..<end])
+            let value = String(decoding: slice, as: UTF8.self)
+            let key = hasUpper ? asciiLowercased(slice) : value
+            result.append(Word(text: value, key: key, range: NSRange(location: start, length: end - start)))
+        }
+        if handled { return result }
         let ns = text as NSString
         return wordRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map {
             let value = ns.substring(with: $0.range)
@@ -162,65 +248,42 @@ struct Comparison: Sendable {
         self.unit = unit
         self.matching = matching
         let words = Comparison.keyedWords(verses, matching: matching, strongs: strongs)
-        var counts = [String: Int](), refs = [String: [Int]]()
+        // Assign each distinct key an integer ID once: counts, per-verse references, unique edges,
+        // and repeated-phrase discovery all operate on compact Int32 IDs instead of re-hashing Strings.
+        var keyToID = [String: Int32]()
+        keyToID.reserveCapacity(min(verses.count * 8, 20_000))
+        var idCounts = [Int](), idRefs = [[Int]]()
+        var numbered = [[Int32]]()
+        numbered.reserveCapacity(words.count)
         for (i, row) in words.enumerated() {
-            var uniqueKeys = Set<String>()
-            uniqueKeys.reserveCapacity(row.count)
+            var idRow = [Int32]()
+            idRow.reserveCapacity(row.count)
             for word in row {
-                counts[word.key, default: 0] += 1
-                uniqueKeys.insert(word.key)
-            }
-            for key in uniqueKeys { refs[key, default: []].append(i) }
-        }
-        let keys = words.map { $0.map(\.key) }
-        /// A trie of word sequences; `count` is how many verses pass through each node.
-        final class Node {
-            var count = 0
-            var children = [String: Node]()
-        }
-        /// For each verse, how many leading words (trailing, when `reverse`) it takes to tell it apart from
-        /// every other verse: the depth at which its path through the trie is used by that verse alone.
-        func edges(reverse: Bool) -> [Int] {
-            let root = Node()
-            // Insert every verse, counting how many verses share each prefix.
-            for row in keys {
-                var node = root
-                if reverse {
-                    for key in row.reversed() {
-                        let child = node.children[key] ?? Node()
-                        node.children[key] = child
-                        child.count += 1
-                        node = child
-                    }
+                let id: Int32
+                if let known = keyToID[word.key] {
+                    id = known
+                    let idx = Int(id)
+                    idCounts[idx] += 1
+                    if idRefs[idx].last != i { idRefs[idx].append(i) }
                 } else {
-                    for key in row {
-                        let child = node.children[key] ?? Node()
-                        node.children[key] = child
-                        child.count += 1
-                        node = child
-                    }
+                    id = Int32(idCounts.count)
+                    keyToID[word.key] = id
+                    idCounts.append(1)
+                    idRefs.append([i])
                 }
+                idRow.append(id)
             }
-            // Walk each verse until its prefix is unique; a verse that never becomes unique needs all its words.
-            return keys.map { row in
-                var node = root
-                if reverse {
-                    for (i, key) in row.reversed().enumerated() {
-                        guard let child = node.children[key] else { break }
-                        if child.count == 1 { return i + 1 }
-                        node = child
-                    }
-                } else {
-                    for (i, key) in row.enumerated() {
-                        guard let child = node.children[key] else { break }
-                        if child.count == 1 { return i + 1 }
-                        node = child
-                    }
-                }
-                return row.count
-            }
+            numbered.append(idRow)
         }
-        let prefixes = edges(reverse: false), suffixes = edges(reverse: true)
+        var counts = [String: Int](minimumCapacity: keyToID.count)
+        var refs = [String: [Int]](minimumCapacity: keyToID.count)
+        for (key, id) in keyToID {
+            let idx = Int(id)
+            counts[key] = idCounts[idx]
+            refs[key] = idRefs[idx]
+        }
+        let prefixes = Self.uniqueEdgeLengths(numbered, reverse: false)
+        let suffixes = Self.uniqueEdgeLengths(numbered, reverse: true)
         self.verses = verses.indices.map { ComparedVerse(verse: verses[$0], words: words[$0], prefix: prefixes[$0], suffix: suffixes[$0]) }
         self.counts = counts; self.references = refs
         switch unit {
@@ -229,8 +292,62 @@ struct Comparison: Sendable {
             wholePhrases = []
             allPhrases = []
         case .longestPhrases(let minimum):
-            (phraseCandidates, wholePhrases, allPhrases) = Self.longestPhrases(keys, minimum: Self.clampedLength(minimum))
+            let keys = words.map { $0.map(\.key) }
+            (phraseCandidates, wholePhrases, allPhrases) = Self.longestPhrases(keys, numbered: numbered, minimum: Self.clampedLength(minimum))
         }
+    }
+
+    /// For each verse, how many leading words (trailing, when `reverse`) it takes to tell it apart from
+    /// every other verse: sorting lexicographically puts each verse's closest prefix neighbors right beside
+    /// it, so the longest shared prefix with any other verse is the max LCP with its two sorted neighbors.
+    private static func uniqueEdgeLengths(_ numbered: [[Int32]], reverse: Bool) -> [Int] {
+        let n = numbered.count
+        guard n > 0 else { return [] }
+        if n == 1 { return [min(1, numbered[0].count)] }
+        var order = Array(0..<n)
+        if reverse {
+            order.sort { a, b in
+                let ra = numbered[a], rb = numbered[b]
+                let ca = ra.count, cb = rb.count, limit = min(ca, cb)
+                for k in 0..<limit {
+                    let va = ra[ca - 1 - k], vb = rb[cb - 1 - k]
+                    if va != vb { return va < vb }
+                }
+                return ca < cb
+            }
+        } else {
+            order.sort { a, b in
+                let ra = numbered[a], rb = numbered[b]
+                let limit = min(ra.count, rb.count)
+                for k in 0..<limit {
+                    let va = ra[k], vb = rb[k]
+                    if va != vb { return va < vb }
+                }
+                return ra.count < rb.count
+            }
+        }
+        var lengths = [Int](repeating: 0, count: n)
+        var previousLCP = 0
+        for p in 0..<n {
+            let current = order[p]
+            let nextLCP: Int
+            if p + 1 < n {
+                let ra = numbered[current], rb = numbered[order[p + 1]]
+                let ca = ra.count, cb = rb.count, limit = min(ca, cb)
+                var k = 0
+                if reverse {
+                    while k < limit && ra[ca - 1 - k] == rb[cb - 1 - k] { k += 1 }
+                } else {
+                    while k < limit && ra[k] == rb[k] { k += 1 }
+                }
+                nextLCP = k
+            } else {
+                nextLCP = 0
+            }
+            lengths[current] = min(max(previousLCP, nextLCP) + 1, numbered[current].count)
+            previousLCP = nextLCP
+        }
+        return lengths
     }
 
     /// The shared phrases of a verse in phrase mode, as displayed: runs of consecutive words with the same
@@ -254,8 +371,12 @@ struct Comparison: Sendable {
 
     /// The other verses in `occurrences` (verse indices, one per occurrence), each once, in list order.
     static func others(_ occurrences: [Int], excluding verse: Int) -> [Int] {
-        var seen = Set<Int>()
-        return occurrences.filter { $0 != verse && seen.insert($0).inserted }
+        var result = [Int]()
+        result.reserveCapacity(occurrences.count)
+        for item in occurrences where item != verse {
+            if result.last != item && !result.contains(item) { result.append(item) }
+        }
+        return result
     }
 
     /// The shared phrases a word could be marked with, most preferred first, without repeats.
@@ -286,62 +407,116 @@ struct Comparison: Sendable {
     /// the verse of every occurrence (in list order, a verse repeated per occurrence).
     struct RepeatedRun { let start: Int, length: Int, verses: [Int] }
 
-    /// For each verse, the runs of 2+ words that also occur elsewhere in `keys`: one per length at each
-    /// start, since a run can match one verse for longer than another.
-    static func repeatedRuns(_ keys: [[String]], pairs: [PairKey: [PairPosition]]) -> [[RepeatedRun]] {
-        // Words are numbered once, so following a match compares integers rather than strings.
-        var ids = [String: Int]()
-        let numbered = keys.map { row in row.map { key in
-            if let id = ids[key] { return id }
-            ids[key] = ids.count
-            return ids.count - 1
-        } }
-        // Keyed by start * 4096 + length (verses are far shorter than 4096 words).
-        var runs = keys.map { _ in [Int: [Int]]() }
-        for seeds in pairs.values where seeds.count > 1 {
-            // A tree of what follows each occurrence of the pair, counting how many occurrences pass
-            // through each point. Comparing two occurrences word by word gives a match length where
-            // their paths part (or one ends); walking one occurrence's path finds every such point at
-            // once, so a common pair ("of the", thousands of times) costs linear rather than quadratic
-            // time, with exactly the same lengths.
-            // Each point also lists the verses of the occurrences through it: exactly the occurrences of
-            // the phrase that point stands for, so counts and cross-references need no further search.
-            var verses = [seeds.map(\.verse)], children = [[Int: Int]()]
-            for seed in seeds {
-                let row = numbered[seed.verse]
-                var node = 0
-                for position in (seed.start + 2)..<max(seed.start + 2, row.count) {
-                    if let next = children[node][row[position]] {
-                        node = next
-                    } else {
-                        children[node][row[position]] = verses.count
-                        node = verses.count
-                        verses.append([])
-                        children.append([:])
+    /// Core repeated-run finder over integer-encoded verses and pre-grouped repeated pair seeds.
+    /// Recursively splits groups only where occurrences diverge, avoiding trie nodes for unique tails.
+    private static func repeatedRunsFromGroups(_ numbered: [[Int32]], groups: [[PairPosition]]) -> [[RepeatedRun]] {
+        var runs = [[RepeatedRun]](repeating: [], count: numbered.count)
+        func collect(_ group: [PairPosition], depth: Int) {
+            if group.count == 2 {
+                let a = group[0], b = group[1]
+                let rowA = numbered[a.verse], rowB = numbered[b.verse]
+                let maxLen = min(rowA.count - a.start, rowB.count - b.start)
+                var len = depth
+                while len < maxLen && rowA[a.start + len] == rowB[b.start + len] { len += 1 }
+                let groupVerses = [a.verse, b.verse]
+                runs[a.verse].append(RepeatedRun(start: a.start, length: len, verses: groupVerses))
+                runs[b.verse].append(RepeatedRun(start: b.start, length: len, verses: groupVerses))
+                return
+            }
+            // Advance as long as every occurrence in the group shares the same next word.
+            var len = depth
+            let first = group[0]
+            let firstRow = numbered[first.verse]
+            advance: while first.start + len < firstRow.count {
+                let expected = firstRow[first.start + len]
+                for i in 1..<group.count {
+                    let seed = group[i]
+                    let row = numbered[seed.verse]
+                    if seed.start + len >= row.count || row[seed.start + len] != expected {
+                        break advance
                     }
-                    verses[node].append(seed.verse)
+                }
+                len += 1
+            }
+            // At least one occurrence ends or diverges here, so every occurrence records a run of `len`.
+            let groupVerses = group.map(\.verse)
+            for seed in group {
+                runs[seed.verse].append(RepeatedRun(start: seed.start, length: len, verses: groupVerses))
+            }
+            // Partition by the next word, allocating subgroup arrays only for words seen 2+ times.
+            var firstOrBucket = [Int32: Int]()
+            firstOrBucket.reserveCapacity(min(group.count, 64))
+            var subgroups = [[PairPosition]]()
+            for i in 0..<group.count {
+                let seed = group[i]
+                let row = numbered[seed.verse]
+                let pos = seed.start + len
+                guard pos < row.count else { continue }
+                let word = row[pos]
+                if let existing = firstOrBucket[word] {
+                    if existing >= 0 {
+                        let bucketIndex = subgroups.count
+                        subgroups.append([group[existing], seed])
+                        firstOrBucket[word] = -(bucketIndex + 1)
+                    } else {
+                        subgroups[-existing - 1].append(seed)
+                    }
+                } else {
+                    firstOrBucket[word] = i
                 }
             }
-            for seed in seeds {
-                let row = numbered[seed.verse]
-                var node = 0, depth = 0
-                while true {
-                    let position = seed.start + 2 + depth
-                    guard position < row.count, let next = children[node][row[position]] else {
-                        // This occurrence ends here; any other that got this far matches it this long.
-                        if verses[node].count > 1 { runs[seed.verse][seed.start * 4096 + depth + 2] = verses[node] }
-                        break
+            for subgroup in subgroups {
+                collect(subgroup, depth: len + 1)
+            }
+        }
+        for seeds in groups where seeds.count > 1 {
+            collect(seeds, depth: 2)
+        }
+        return runs
+    }
+
+    /// Finds repeated runs directly from integer-encoded verses, packing adjacent pairs into UInt64 keys
+    /// so pair grouping allocates arrays only for pairs that actually occur more than once.
+    private static func repeatedRunsNumbered(_ numbered: [[Int32]]) -> [[RepeatedRun]] {
+        var firstOrBucket = [UInt64: Int]()
+        firstOrBucket.reserveCapacity(min(numbered.count * 16, 100_000))
+        var firstPositions = [PairPosition]()
+        var groups = [[PairPosition]]()
+        for (verse, row) in numbered.enumerated() where row.count >= 2 {
+            for start in 0..<(row.count - 1) {
+                let key = (UInt64(UInt32(bitPattern: row[start])) << 32) | UInt64(UInt32(bitPattern: row[start + 1]))
+                let pos = PairPosition(verse: verse, start: start)
+                if let existing = firstOrBucket[key] {
+                    if existing >= 0 {
+                        let bucketIndex = groups.count
+                        groups.append([firstPositions[existing], pos])
+                        firstOrBucket[key] = -(bucketIndex + 1)
+                    } else {
+                        groups[-existing - 1].append(pos)
                     }
-                    // Some other occurrence stops matching here: a match of this length.
-                    if verses[node].count > verses[next].count { runs[seed.verse][seed.start * 4096 + depth + 2] = verses[node] }
-                    // Past this point no other occurrence follows, so there are no longer matches.
-                    if verses[next].count == 1 { break }
-                    node = next
-                    depth += 1
+                } else {
+                    firstOrBucket[key] = firstPositions.count
+                    firstPositions.append(pos)
                 }
             }
         }
-        return runs.map { $0.map { RepeatedRun(start: $0.key / 4096, length: $0.key % 4096, verses: $0.value) } }
+        return repeatedRunsFromGroups(numbered, groups: groups)
+    }
+
+    /// For each verse, the runs of 2+ words that also occur elsewhere in `keys`: one per length at each
+    /// start, since a run can match one verse for longer than another.
+    static func repeatedRuns(_ keys: [[String]], pairs: [PairKey: [PairPosition]]) -> [[RepeatedRun]] {
+        var ids = [String: Int32]()
+        ids.reserveCapacity(min(keys.count * 8, 20_000))
+        let numbered: [[Int32]] = keys.map { row in
+            row.map { key in
+                if let id = ids[key] { return id }
+                let id = Int32(ids.count)
+                ids[key] = id
+                return id
+            }
+        }
+        return repeatedRunsFromGroups(numbered, groups: Array(pairs.values))
     }
 
     static func longestPhraseCandidates(_ keys: [[String]], minimum: Int = 2) -> [[[PhraseMark]]] {
@@ -360,51 +535,86 @@ struct Comparison: Sendable {
     /// (a part of a list), the last list's are kept rather than replaced.
     static func repeatedRuns(_ keys: [[String]], remember: Bool = true) -> [[RepeatedRun]] {
         if let saved = lastRuns.withLock({ $0?.keys == keys ? $0?.runs : nil }) { return saved }
-        let runs = repeatedRuns(keys, pairs: pairPositions(keys))
+        var ids = [String: Int32]()
+        ids.reserveCapacity(min(keys.count * 8, 20_000))
+        let numbered: [[Int32]] = keys.map { row in
+            row.map { key in
+                if let id = ids[key] { return id }
+                let id = Int32(ids.count)
+                ids[key] = id
+                return id
+            }
+        }
+        let runs = repeatedRunsNumbered(numbered)
+        if remember { lastRuns.withLock { $0 = (keys, runs) } }
+        return runs
+    }
+
+    private static func repeatedRuns(_ keys: [[String]], numbered: [[Int32]], remember: Bool = true) -> [[RepeatedRun]] {
+        if let saved = lastRuns.withLock({ $0?.keys == keys ? $0?.runs : nil }) { return saved }
+        let runs = repeatedRunsNumbered(numbered)
         if remember { lastRuns.withLock { $0 = (keys, runs) } }
         return runs
     }
 
     static func longestPhrases(_ keys: [[String]], minimum: Int = 2) -> (candidates: [[[PhraseMark]]], whole: [[(words: Range<Int>, mark: PhraseMark)]], all: [[(words: Range<Int>, mark: PhraseMark)]]) {
-        let all = repeatedRuns(keys)
-        let runs = minimum <= 2 ? all : all.map { $0.filter { $0.length >= minimum } }
+        buildLongestPhrases(keys, all: repeatedRuns(keys), minimum: minimum)
+    }
+
+    private static func longestPhrases(_ keys: [[String]], numbered: [[Int32]], minimum: Int = 2) -> (candidates: [[[PhraseMark]]], whole: [[(words: Range<Int>, mark: PhraseMark)]], all: [[(words: Range<Int>, mark: PhraseMark)]]) {
+        buildLongestPhrases(keys, all: repeatedRuns(keys, numbered: numbered), minimum: minimum)
+    }
+
+    private static func buildLongestPhrases(_ keys: [[String]], all: [[RepeatedRun]], minimum: Int) -> (candidates: [[[PhraseMark]]], whole: [[(words: Range<Int>, mark: PhraseMark)]], all: [[(words: Range<Int>, mark: PhraseMark)]]) {
         var allCandidates = [[[PhraseMark]]](), allWhole = [[(words: Range<Int>, mark: PhraseMark)]]()
         var allMaximal = [[(words: Range<Int>, mark: PhraseMark)]]()
+        allCandidates.reserveCapacity(keys.count)
+        allWhole.reserveCapacity(keys.count)
+        allMaximal.reserveCapacity(keys.count)
         for (verse, row) in keys.enumerated() {
+            let verseRuns = minimum <= 2 ? all[verse] : all[verse].filter { $0.length >= minimum }
+            guard !verseRuns.isEmpty else {
+                allCandidates.append([[PhraseMark]](repeating: [], count: row.count))
+                allWhole.append([])
+                allMaximal.append([])
+                continue
+            }
             // Each run's mark is worked out once, then handed to every word it covers, longest runs first.
             var candidates = [[PhraseMark]](repeating: [], count: row.count)
-            // The run each word got first (its preferred phrase), so those runs can be listed whole.
-            var preferred = [Int?](repeating: nil, count: row.count)
-            let sorted = runs[verse].sorted(by: { $0.length != $1.length ? $0.length > $1.length : $0.start < $1.start })
+            // Whether a run was some word's preferred (first) phrase, so those runs can be listed whole.
+            var isPreferred = [Bool](repeating: false, count: verseRuns.count)
+            let sorted = verseRuns.sorted(by: { $0.length != $1.length ? $0.length > $1.length : $0.start < $1.start })
             let marks = sorted.map { PhraseMark(occurrences: $0.verses, from: verse) }
             for (number, run) in sorted.enumerated() {
                 let mark = marks[number]
                 for position in run.start..<run.start + run.length where !candidates[position].contains(mark) {
-                    if candidates[position].isEmpty { preferred[position] = number }
+                    if candidates[position].isEmpty { isPreferred[number] = true }
                     candidates[position].append(mark)
                 }
             }
-            let inStartOrder: (Int, Int) -> Bool = { a, b in
+            let startOrder = sorted.indices.sorted { a, b in
                 sorted[a].start != sorted[b].start ? sorted[a].start < sorted[b].start : sorted[a].length > sorted[b].length
             }
-            let whole: [(words: Range<Int>, mark: PhraseMark)] = Set(preferred.compactMap { $0 }).sorted(by: inStartOrder).map { number in
-                (words: sorted[number].start..<sorted[number].start + sorted[number].length, mark: marks[number])
-            }
-            allCandidates.append(candidates)
-            allWhole.append(whole)
-            // The runs found include every shorter piece of each phrase; a phrase is a run no longer run in
-            // the same verses contains. In start order (longest first at each start), a run is contained in
-            // one of the same verses exactly when an earlier one reached as far: one pass, not every pair.
-            // An earlier run reaching as far contains this one, so each of its occurrences holds one of this
-            // run's (in the same verse): the two are in the same verses exactly when they occur equally
-            // often. Comparing counts, not verse lists thousands long ("of the"), keeps this quick.
-            var maximal = [(words: Range<Int>, mark: PhraseMark)](), furthest = [Int: Int]()
-            for number in sorted.indices.sorted(by: inStartOrder) {
+            var whole = [(words: Range<Int>, mark: PhraseMark)]()
+            var maximal = [(words: Range<Int>, mark: PhraseMark)]()
+            var furthest = [Int: Int]()
+            for number in startOrder {
                 let run = sorted[number], end = run.start + run.length
+                if isPreferred[number] {
+                    whole.append((words: run.start..<end, mark: marks[number]))
+                }
+                // The runs found include every shorter piece of each phrase; a phrase is a run no longer run in
+                // the same verses contains. In start order (longest first at each start), a run is contained in
+                // one of the same verses exactly when an earlier one reached as far: one pass, not every pair.
+                // An earlier run reaching as far contains this one, so each of its occurrences holds one of this
+                // run's (in the same verse): the two are in the same verses exactly when they occur equally
+                // often. Comparing counts, not verse lists thousands long ("of the"), keeps this quick.
                 if let reach = furthest[run.verses.count], reach >= end { continue }
                 furthest[run.verses.count] = end
                 maximal.append((words: run.start..<end, mark: marks[number]))
             }
+            allCandidates.append(candidates)
+            allWhole.append(whole)
             allMaximal.append(maximal)
         }
         return (allCandidates, allWhole, allMaximal)

@@ -96,9 +96,38 @@ enum PriorityItem: String, CaseIterable, Codable, Identifiable {
         case .phrasesFourTimes: "Shared phrases · 4 times"
         }
     }
+    /// Dense index (0..<allCases.count) for O(1) array-backed rank lookups.
+    var denseIndex: Int {
+        switch self {
+        case .lists: 0
+        case .opening: 1
+        case .closing: 2
+        case .wordsOnce: 3
+        case .wordsTwice: 4
+        case .wordsThreeTimes: 5
+        case .phrasesTwice: 6
+        case .phrasesThreeTimes: 7
+        case .phrasesFourTimes: 8
+        }
+    }
+
     /// The row for a word used `count` times (once to three times), or a phrase shared `count` times (two to four).
-    static func word(_ count: Int) -> PriorityItem? { [1: .wordsOnce, 2: .wordsTwice, 3: .wordsThreeTimes][count] }
-    static func phrase(_ count: Int) -> PriorityItem? { [2: .phrasesTwice, 3: .phrasesThreeTimes, 4: .phrasesFourTimes][count] }
+    static func word(_ count: Int) -> PriorityItem? {
+        switch count {
+        case 1: .wordsOnce
+        case 2: .wordsTwice
+        case 3: .wordsThreeTimes
+        default: nil
+        }
+    }
+    static func phrase(_ count: Int) -> PriorityItem? {
+        switch count {
+        case 2: .phrasesTwice
+        case 3: .phrasesThreeTimes
+        case 4: .phrasesFourTimes
+        default: nil
+        }
+    }
 }
 
 /// How a verse's unique beginning (or ending) is marked: the words that set it apart from the others.
