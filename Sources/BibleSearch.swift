@@ -309,7 +309,8 @@ final class BibleSearch: Sendable {
         guard !range.isEmpty else { return .empty }
         let termSpellings = terms.map(matchingSpellings)
 
-        switch match {
+        // A single term needs no adjacency check. The posting list already gives the exact total.
+        switch terms.count == 1 ? Match.anyWord : match {
         case .anyWord:
             // Union all terms' matched spellings into one deduplicated candidate verse list.
             var allSpellings = [Int32]()
@@ -353,7 +354,7 @@ final class BibleSearch: Sendable {
             var total = 0
             for v32 in candidates {
                 let verse = Int(v32)
-                guard let matched = phraseMatches(termMatchers, inVerse: verse) else { continue }
+                guard let matched = phraseMatches(termMatchers, inVerse: verse, collectRanges: hits.count < limit) else { continue }
                 total += 1
                 if hits.count < limit { hits.append(Hit(verse: verses[verse], matched: matched)) }
             }
@@ -560,7 +561,7 @@ final class BibleSearch: Sendable {
         return ranges
     }
 
-    private func phraseMatches(_ matchers: [SpellingMatcher], inVerse verse: Int) -> [NSRange]? {
+    private func phraseMatches(_ matchers: [SpellingMatcher], inVerse verse: Int, collectRanges: Bool) -> [NSRange]? {
         let begin = Int(wordStarts[verse]), end = Int(wordStarts[verse + 1])
         let count = matchers.count
         guard end - begin >= count else { return nil }
@@ -578,6 +579,8 @@ final class BibleSearch: Sendable {
                     }
                 }
                 if ok {
+                    // Beyond the display limit, the first match is enough to count this verse.
+                    if !collectRanges { return [] }
                     for offset in 0..<count {
                         let w = start + offset
                         ranges.append(NSRange(location: Int(wordLocations[w]), length: Int(wordLengths[w])))
