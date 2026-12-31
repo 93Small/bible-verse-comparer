@@ -371,35 +371,88 @@ extension Documents {
         }
     }
 
+    /// Collects text with the attributes of each piece, then adds it all to an attributed string at once.
+    /// Appending one small NSAttributedString per run was most of the time spent building a long preview.
+    struct StyledTextBuilder {
+        // An empty NSDictionary never changes, so sharing it is safe.
+        nonisolated(unsafe) private static let noAttributes = NSDictionary()
+        private var text = ""
+        private var spans = [(range: NSRange, attributes: NSDictionary)]()
+        /// Length so far in UTF-16 units, as NSAttributedString counts.
+        private(set) var length = 0
+
+        /// `attributes` is an NSDictionary so a style made once is handed over as is, not converted
+        /// from a Swift dictionary again for every piece.
+        mutating func append(_ string: String, _ attributes: NSDictionary = Self.noAttributes) {
+            let count = string.utf16.count
+            guard count > 0 else { return }
+            text += string
+            spans.append((NSRange(location: length, length: count), attributes))
+            length += count
+        }
+
+        /// Adds the text to the end of `output`, each piece with exactly its own attributes (pieces
+        /// without any get none, as an appended plain NSAttributedString would).
+        func write(to output: NSMutableAttributedString) {
+            let start = output.length
+            output.beginEditing()
+            output.replaceCharacters(in: NSRange(location: start, length: 0), with: text)
+            let cfOutput = output as CFMutableAttributedString
+            for span in spans {
+                CFAttributedStringSetAttributes(cfOutput, CFRange(location: start + span.range.location, length: span.range.length), span.attributes as CFDictionary, true)
+            }
+            output.endEditing()
+        }
+    }
+
+    /// Attribute dictionaries already made for one size and paragraph style, plain and with a verse link.
+    final class AttributeCache {
+        fileprivate var styles = [AttributedStyleKey: NSDictionary]()
+        fileprivate var linked = [LinkedStyle: NSDictionary]()
+        fileprivate struct LinkedStyle: Hashable { let style: AttributedStyleKey; let target: Int }
+    }
+
     /// Appends `runs` directly into `output`, reusing cached attribute dictionaries per style.
     func appendAttributed(
-        _ runs: [Run], to output: NSMutableAttributedString, size: Double, fonts: [NSFont],
-        cache: inout [AttributedStyleKey: [NSAttributedString.Key: Any]],
-        links: Bool = false, paragraphStyle: NSParagraphStyle? = nil
+        _ runs: [Run], to output: inout StyledTextBuilder, size: Double, fonts: [NSFont],
+        cache: AttributeCache, links: Bool = false, paragraphStyle: NSParagraphStyle? = nil
     ) {
+        func make(_ run: Run) -> NSDictionary {
+            var attrs = attributes(run, size: size, fonts: fonts)
+            if let paragraphStyle { attrs[.paragraphStyle] = paragraphStyle }
+            return attrs as NSDictionary
+        }
+        func withLink(_ base: NSDictionary, _ target: Int) -> NSDictionary {
+            guard let url = URL(string: "verse:\(target)") else { return base }
+            let linked = base.mutableCopy() as! NSMutableDictionary
+            linked[NSAttributedString.Key.link] = url as NSURL
+            return linked
+        }
         for run in runs {
-            let base: [NSAttributedString.Key: Any]
-            if run.backgroundsBelow.isEmpty {
-                let key = AttributedStyleKey(run)
-                if let cached = cache[key] {
-                    base = cached
+            // Runs with backgrounds below aren't cached: their key only hashes those backgrounds.
+            let key = run.backgroundsBelow.isEmpty ? AttributedStyleKey(run) : nil
+            let base: NSDictionary
+            if let key, let cached = cache.styles[key] {
+                base = cached
+            } else {
+                base = make(run)
+                if let key { cache.styles[key] = base }
+            }
+            if links, let target = run.target {
+                if let key {
+                    let linkedKey = AttributeCache.LinkedStyle(style: key, target: target)
+                    if let cached = cache.linked[linkedKey] {
+                        output.append(run.text, cached)
+                    } else {
+                        let linked = withLink(base, target)
+                        cache.linked[linkedKey] = linked
+                        output.append(run.text, linked)
+                    }
                 } else {
-                    var attrs = attributes(run, size: size, fonts: fonts)
-                    if let paragraphStyle { attrs[.paragraphStyle] = paragraphStyle }
-                    cache[key] = attrs
-                    base = attrs
+                    output.append(run.text, withLink(base, target))
                 }
             } else {
-                var attrs = attributes(run, size: size, fonts: fonts)
-                if let paragraphStyle { attrs[.paragraphStyle] = paragraphStyle }
-                base = attrs
-            }
-            if links, let target = run.target, let url = URL(string: "verse:\(target)") {
-                var linked = base
-                linked[.link] = url
-                output.append(NSAttributedString(string: run.text, attributes: linked))
-            } else {
-                output.append(NSAttributedString(string: run.text, attributes: base))
+                output.append(run.text, base)
             }
         }
     }
@@ -409,48 +462,51 @@ extension Documents {
     }
     /// With `links`, a run listing another verse links to it ("verse:N"), for the on-screen previews.
     private func attributed(_ runs: [Run], size: Double, fonts: [NSFont], links: Bool = false) -> NSAttributedString {
+        var builder = StyledTextBuilder()
+        appendAttributed(runs, to: &builder, size: size, fonts: fonts, cache: AttributeCache(), links: links)
         let result = NSMutableAttributedString(string: "")
-        var cache = [AttributedStyleKey: [NSAttributedString.Key: Any]]()
-        result.beginEditing()
-        appendAttributed(runs, to: result, size: size, fonts: fonts, cache: &cache, links: links)
-        result.endEditing()
+        builder.write(to: result)
         return result
     }
     /// The verses as styled text: the RTF preview, and the HTML preview's styled-text mode (at the HTML size).
     func preview(size: Double? = nil) -> NSAttributedString {
         let size = size ?? options.rtfSize
-        let output = NSMutableAttributedString(string: "")
+        var output = StyledTextBuilder()
         let fonts = fonts(size: size)
-        var styleCache = [AttributedStyleKey: [NSAttributedString.Key: Any]]()
-        let newline = NSAttributedString(string: "\n")
-        let doubleNewline = NSAttributedString(string: "\n\n")
-        output.beginEditing()
+        let styleCache = AttributeCache()
         if options.titlePage {
-            output.append(attributed([Run(text: title, bold: true)], size: size * 1.8, fonts: self.fonts(size: size * 1.8)))
-            output.append(newline)
-            appendAttributed([Run(text: titleSummary(), color: .darkGray)], to: output, size: size, fonts: fonts, cache: &styleCache)
-            output.append(doubleNewline)
-            appendAttributed([Run(text: "Key", bold: true)], to: output, size: size, fonts: fonts, cache: &styleCache)
+            appendAttributed([Run(text: title, bold: true)], to: &output, size: size * 1.8, fonts: self.fonts(size: size * 1.8), cache: AttributeCache())
+            output.append("\n")
+            appendAttributed([Run(text: titleSummary(), color: .darkGray)], to: &output, size: size, fonts: fonts, cache: styleCache)
+            output.append("\n\n")
+            appendAttributed([Run(text: "Key", bold: true)], to: &output, size: size, fonts: fonts, cache: styleCache)
             for line in keyLines() {
-                output.append(newline)
-                appendAttributed(line, to: output, size: size, fonts: fonts, cache: &styleCache)
+                output.append("\n")
+                appendAttributed(line, to: &output, size: size, fonts: fonts, cache: styleCache)
             }
             // On screen the verses follow after a rule, where printing would start a new page.
-            output.append(NSAttributedString(string: "\n\n\u{2014}\u{2014}\u{2014}\n\n", attributes: [.font: fonts[0], .foregroundColor: NSColor.gray]))
+            output.append("\n\n\u{2014}\u{2014}\u{2014}\n\n", [NSAttributedString.Key.font: fonts[0], .foregroundColor: NSColor.gray] as NSDictionary)
         } else if showsLegend {
-            appendAttributed(legend(), to: output, size: size, fonts: fonts, cache: &styleCache)
-            output.append(doubleNewline)
+            appendAttributed(legend(), to: &output, size: size, fonts: fonts, cache: styleCache)
+            output.append("\n\n")
         }
+        // Each verse's heading is marked, so Go to Verse and the links can find it.
+        var anchors = [(verse: Int, range: NSRange)]()
         for i in outputVerses where !Task.isCancelled {
-            // Each verse's heading is marked, so Go to Verse and the links can find it.
             let start = output.length
-            appendAttributed(full(i), to: output, size: size, fonts: fonts, cache: &styleCache, links: true)
+            appendAttributed(full(i), to: &output, size: size, fonts: fonts, cache: styleCache, links: true)
             let headingLength = heading(i).reduce(0) { $0 + $1.text.utf16.count }
-            output.addAttribute(.verseAnchor, value: i, range: NSRange(location: start, length: min(max(headingLength, 1), output.length - start)))
-            output.append(doubleNewline)
+            anchors.append((i, NSRange(location: start, length: min(max(headingLength, 1), output.length - start))))
+            output.append("\n\n")
         }
-        output.endEditing()
-        return output
+        let result = NSMutableAttributedString(string: "")
+        output.write(to: result)
+        result.beginEditing()
+        for anchor in anchors where anchor.range.length > 0 {
+            result.addAttribute(.verseAnchor, value: anchor.verse, range: anchor.range)
+        }
+        result.endEditing()
+        return result
     }
     struct PDFResult { let data: Data; let overflowing: [String]; var anchors = [Int: PDFAnchor](); var svgPages = [String]() }
     /// What goes on which page; PDFRenderer does the measuring, line breaking, fitting and drawing.

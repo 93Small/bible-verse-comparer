@@ -449,17 +449,45 @@ extension Documents {
     func concordanceAttributed(size: Double? = nil, links: Bool = false) -> NSAttributedString {
         let concordance = concordance()
         let size = size ?? options.rtfSize
-        let output = NSMutableAttributedString()
+        var builder = StyledTextBuilder()
+        var sectionAnchors = [(section: Int, range: NSRange)]()
+        // Fonts, paragraph styles and attribute dictionaries are made once per kind of paragraph, not per entry.
+        var fontsBySize = [Double: [NSFont]]()
+        var paragraphs = [String: (style: NSParagraphStyle, newline: NSDictionary)]()
+        var styleCaches = [String: AttributeCache]()
         func append(_ runs: [Run], size: Double, spacingBefore: Double = 0, spacingAfter: Double, hangingIndent: Bool = false, section: Int? = nil) {
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.paragraphSpacingBefore = spacingBefore
-            paragraph.paragraphSpacing = spacingAfter
-            if hangingIndent { paragraph.headIndent = size * 1.5 }
-            let text = NSMutableAttributedString(attributedString: attributed(runs, size: size, links: links))
-            if let section, links { text.addAttribute(.sectionAnchor, value: section, range: NSRange(location: 0, length: text.length)) }
-            text.append(NSAttributedString(string: "\n"))
-            text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
-            output.append(text)
+            let kind = "\(size) \(spacingBefore) \(spacingAfter) \(hangingIndent)"
+            let paragraph: (style: NSParagraphStyle, newline: NSDictionary)
+            if let known = paragraphs[kind] {
+                paragraph = known
+            } else {
+                let style = NSMutableParagraphStyle()
+                style.paragraphSpacingBefore = spacingBefore
+                style.paragraphSpacing = spacingAfter
+                if hangingIndent { style.headIndent = size * 1.5 }
+                paragraph = (style, [NSAttributedString.Key.paragraphStyle: style] as NSDictionary)
+                paragraphs[kind] = paragraph
+            }
+            let cache: AttributeCache
+            if let known = styleCaches[kind] {
+                cache = known
+            } else {
+                cache = AttributeCache()
+                styleCaches[kind] = cache
+            }
+            let fonts: [NSFont]
+            if let known = fontsBySize[size] {
+                fonts = known
+            } else {
+                fonts = self.fonts(size: size)
+                fontsBySize[size] = fonts
+            }
+            let start = builder.length
+            appendAttributed(runs, to: &builder, size: size, fonts: fonts, cache: cache, links: links, paragraphStyle: paragraph.style)
+            if let section, links, builder.length > start {
+                sectionAnchors.append((section, NSRange(location: start, length: builder.length - start)))
+            }
+            builder.append("\n", paragraph.newline)
         }
         append([Run(text: concordance.title, bold: true)], size: size * 1.8, spacingAfter: size * 0.2)
         append([Run(text: concordance.summary, color: .darkGray)], size: size, spacingAfter: size * 0.6)
@@ -469,6 +497,13 @@ extension Documents {
                 append(concordanceRuns(entry), size: size, spacingAfter: size * 0.25, hangingIndent: true)
             }
         }
+        let output = NSMutableAttributedString()
+        builder.write(to: output)
+        output.beginEditing()
+        for anchor in sectionAnchors {
+            output.addAttribute(.sectionAnchor, value: anchor.section, range: anchor.range)
+        }
+        output.endEditing()
         return output
     }
 
