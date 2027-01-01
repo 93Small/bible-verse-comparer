@@ -99,7 +99,6 @@ struct StudyGuidance: View {
                      : "Enter references and press ⌘↩ to compare. Click a word in the verse preview to see where it occurs.")
                     .fixedSize(horizontal: false, vertical: true)
                 FlowLayout {
-                    ExampleMenu(model: model)
                     Button("Show Me How") { model.startTour() }
                     Button("Got It") { model.showWelcome = false }
                 }
@@ -120,20 +119,30 @@ struct StartComparison: View {
         ContentUnavailableView {
             Label("Start a comparison", systemImage: "book.pages")
         } description: {
-            Text(model.autoCompare
-                 ? "Enter references such as John 3:16, Psalm 23 or Genesis–Revelation, one per line. The preview updates automatically."
-                 : "Enter one reference per line (John 3:16, Psalm 23, Genesis–Revelation), then press ⌘↩ to compare.")
+            VStack(spacing: 12) {
+                Text(model.autoCompare
+                     ? "Enter one reference per line. The preview updates automatically."
+                     : "Enter one reference per line, then press ⌘↩ to compare.")
+                if model.input.isEmpty {
+                    Text("Example comparison").font(.caption).foregroundStyle(.secondary)
+                    MarkingExample(options: model.options)
+                }
+            }
         } actions: {
-            VStack {
-                if !versesShown { Button("Show Verse List") { versesShown = true } }
-                if !model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            VStack(spacing: 10) {
+                Button("Enter Bible References") {
+                    versesShown = true
+                    model.editorRequest = .init()
+                }
+                .buttonStyle(.borderedProminent)
+                if !versesShown && !model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button("Compare Verses", action: model.compare).disabled(model.bibleFolder == nil)
                 }
-                Button("Search Bible") { model.showingBibleSearch = true }
+                Button("Search the Bible…") { model.showingBibleSearch = true }
                     .disabled(model.bibleFolder == nil)
+                Button("Open Saved Study…", action: model.openList)
                 ExampleMenu(model: model)
                 WholeTextMenu(model: model)
-                Button("Open Study…", action: model.openList)
             }
         }
     }

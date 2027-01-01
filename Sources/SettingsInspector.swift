@@ -50,15 +50,14 @@ struct SettingsInspector: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            SettingsTabPicker(selection: $tab)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             SettingsSearchField(text: $searchText) {
                 if let first = SettingsIndex.search(searchText).first { reveal(first) }
             }
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-            // The settings are split by task, so each tab is short enough to take in at a glance.
-            SettingsTabPicker(selection: $tab)
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.bottom, 8)
             Divider()
             // The settings take the panel's width rather than asking for their own: otherwise the panel
             // widened toward the settings' unwrapped width each time a change redrew them.

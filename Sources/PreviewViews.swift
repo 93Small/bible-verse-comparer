@@ -22,27 +22,26 @@ struct PreviewColumn: View {
                                  customize: { model.requestedSetting = $0 })
             if model.showsComparison && key.isShown {
                 DisclosureGroup(isExpanded: model.tourStep == .key ? .constant(true) : $markingKeyExpanded) {
-                    key.padding(.top, 2)
+                    key.padding(.vertical, 6)
                 } label: {
                     HStack {
                         Label("Marking key", systemImage: "list.bullet.below.rectangle")
                             .font(.callout.weight(.medium))
                             .layoutPriority(1)
-                        if markingKeyExpanded {
-                            // Dropped, rather than cut off, when the switches need the room.
-                            ViewThatFits(in: .horizontal) {
-                                Text("Click a sample to customize").font(.caption).foregroundStyle(.secondary).fixedSize()
-                                Color.clear.frame(width: 0, height: 0)
-                            }
-                        }
                         Spacer(minLength: 8)
                         // What's marked, switched on and off while watching the preview.
-                        if model.content.showsVerses { MarkingSwitches(model: model) }
+                        if model.content.showsVerses {
+                            ViewThatFits(in: .horizontal) {
+                                MarkingSwitches(model: model)
+                                Menu("Markings") { MarkingSwitches(model: model) }
+                                    .fixedSize()
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color.accentColor.opacity(0.055))
+                .background(.bar)
                 .tourHighlight(model.tourStep == .key)
                 Divider()
             }
@@ -482,18 +481,21 @@ struct MessagesView: View {
 /// comparing off): the preview still shows the last comparison until the list is compared again.
 struct ListChangedBar: View {
     @Bindable var model: AppModel
+    @AppStorage(AppModel.Key.versesShown) private var versesShown = AppDefaults.versesShown
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.arrow.circlepath").foregroundStyle(.orange)
-            Text("The verse list has changed. The preview shows the last comparison.")
-                .lineLimit(2)
-            Spacer(minLength: 8)
-            Button("Restore Compared List", action: model.restoreComparedList)
-                .disabled(!model.canRestoreComparedList)
-                .help("Put back the verse list as it was last compared, discarding your edits since.")
-            Button("Compare Now", action: model.compare)
-                .disabled(model.busy)
+            Text("Preview shows the last comparison.")
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if !versesShown {
+                Button("Restore", action: model.restoreComparedList)
+                    .disabled(!model.canRestoreComparedList)
+                    .help("Discard edits and restore the last compared list")
+                Button("Compare Now", action: model.compare)
+                    .disabled(model.busy)
+            }
         }
         .font(.callout)
         .padding(.horizontal, 12)

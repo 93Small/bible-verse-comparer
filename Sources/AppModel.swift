@@ -282,6 +282,12 @@ enum PerformanceTrace {
     var showingBibleSearch = false
     var bibleSearchQuery = ""
     var requestedSetting: SettingsDestination?
+    var editorRequest: EditorRequest?
+
+    struct EditorRequest: Identifiable {
+        let id = UUID()
+        var line: Int? = nil
+    }
 
     var needsPhraseGuidance: Bool {
         guard ready, let comparison, comparison.unit != .words else { return false }

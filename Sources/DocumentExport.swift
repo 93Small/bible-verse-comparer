@@ -502,8 +502,13 @@ extension Documents {
         let result = NSMutableAttributedString(string: "")
         output.write(to: result)
         result.beginEditing()
+        // Keep reading space in the on-screen text without changing the exported document.
+        let readingStyle = NSMutableParagraphStyle()
+        readingStyle.lineSpacing = size * 0.18
+        result.addAttribute(.paragraphStyle, value: readingStyle, range: NSRange(location: 0, length: result.length))
         for anchor in anchors where anchor.range.length > 0 {
             result.addAttribute(.verseAnchor, value: anchor.verse, range: anchor.range)
+            result.addAttribute(.kern, value: size * 0.025, range: anchor.range)
         }
         result.endEditing()
         return result

@@ -8,22 +8,43 @@ struct VerseListPane: View {
     @AppStorage(AppModel.Key.section("verseOptions")) private var optionsOpen = false
 
     var body: some View {
-        // The verse box takes the pane's free height, so a long list shows without scrolling. A window
-        // too short for a six-line box and everything below it scrolls the pane instead, so the controls
-        // can't be pushed out of view. (Nothing is measured, so the layout can't chase its own size.)
-        ViewThatFits(in: .vertical) {
-            content(fillsHeight: true)
-            ScrollView(.vertical) { content(fillsHeight: false) }
-                .scrollBounceBehavior(.basedOnSize)
+        VStack(spacing: 0) {
+            ViewThatFits(in: .vertical) {
+                content(fillsHeight: true)
+                ScrollView { content(fillsHeight: false) }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Compare automatically", isOn: $model.autoCompare)
+                    .help("Update the preview after you stop typing.")
+                if comparisonIsCurrent, !model.busy, model.error.isEmpty, let check = model.listCheck, check.errors.isEmpty {
+                    // Nothing to do: one quiet status in place of the counts and a greyed-out Compare button.
+                    // What the comparison found ("longest shared phrases of 3+ words") lines up under it.
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(check.references > 0 ? "Up to date · \(ListCheckView.summary(check))" : "Up to date")
+                            if !model.comparedNotes.isEmpty { Text(model.comparedNotes) }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help("The preview shows this list. Edit it to compare again (⌘↩).")
+                    .accessibilityElement(children: .combine)
+                } else {
+                    ListCheckView(model: model)
+                    compareButtons
+                }
+            }
+            .padding(12)
+            .background(.bar)
         }
     }
 
-    /// What the folded Options hold when they're not the defaults: "First 10 verses · Automatic".
     private var optionsSummary: String? {
-        var parts = [String]()
-        if model.limitVerses { parts.append("First \(model.verseLimit) \(model.verseLimit == 1 ? "verse" : "verses")") }
-        if model.autoCompare { parts.append("Compares automatically") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        model.limitVerses ? String(localized: "First \(model.verseLimit)") : nil
     }
 
     /// The height of a line in the verse box's font.
@@ -32,12 +53,6 @@ struct VerseListPane: View {
     }()
     /// Six lines: the verse box's smallest height.
     private static let minimumEditorHeight = 6 * lineHeight + 10
-    /// The list's lines and a few more to type into, so a short list doesn't leave an empty box with the
-    /// controls pushed to the bottom; a long one gets all the room there is.
-    private var fittedEditorHeight: CGFloat {
-        let lines = model.input.reduce(1) { $1.isNewline ? $0 + 1 : $0 }
-        return max(Self.minimumEditorHeight, CGFloat(lines + 3) * Self.lineHeight + 10)
-    }
 
     private var comparisonIsCurrent: Bool {
         model.comparison != nil && model.input == model.comparedInput
@@ -59,7 +74,7 @@ struct VerseListPane: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .help("Compare the verse list (⌘↩)")
-            .disabled(model.busy || comparisonIsCurrent)
+            .disabled(model.busy || comparisonIsCurrent || model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if model.comparison != nil && model.input != model.comparedInput {
                 Button(action: model.restoreComparedList) {
                     Label("Restore Compared List", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
@@ -75,15 +90,6 @@ struct VerseListPane: View {
             HStack {
                 Text("Verses").font(.title2.bold())
                 Spacer()
-                Button { model.showingBibleSearch = true } label: { Image(systemName: "text.magnifyingglass") }
-                    .buttonStyle(.borderless)
-                    .help("Search the Bible for verses to add to the list (⇧⌘F)")
-                    .accessibilityLabel("Search the Bible")
-                Button { model.showingRelatedVerses = true } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
-                    .buttonStyle(.borderless)
-                    .help("Related verses: cross-references for the verses in the list, from the Treasury of Scripture Knowledge (⇧⌘R)")
-                    .accessibilityLabel("Related verses")
-                    .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button { model.showingNotes = true } label: { Image(systemName: "note.text") }
                     .buttonStyle(.borderless)
                     .help("Notes for the verses in the list, shown under them in exports (⌥⌘N)")
@@ -95,10 +101,35 @@ struct VerseListPane: View {
                     .accessibilityLabel("How to write references")
                     .popover(isPresented: $showingHelp, arrowEdge: .trailing) { ReferenceHelp() }
             }
-            Text("One reference or range per line. Your order is kept.").font(.caption).foregroundStyle(.secondary)
-            VerseListEditor(text: $model.input, bookCompletions: model.bookCompletions,
+            Menu {
+                TranslationMenuItems(model: model)
+            } label: {
+                Label("Bible: \(model.bibleFolderLabel)", systemImage: "book.closed")
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .menuStyle(.borderlessButton)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .disabled(model.busy)
+            .help(model.translation.map { "\($0.name). Click to choose another translation or a Bible folder." }
+                  ?? model.bibleFolder.map { "Click to choose a translation or a different Bible folder. Current: \($0.path)" }
+                  ?? "Choose a translation or a folder of Bible-book JSON files.")
+            .accessibilityLabel("Bible translation")
+            .accessibilityValue(model.bibleFolderLabel)
+            Menu {
+                Button("Search the Bible…", systemImage: "text.magnifyingglass") { model.showingBibleSearch = true }
+                Button("Related Verses…", systemImage: "point.3.connected.trianglepath.dotted") { model.showingRelatedVerses = true }
+                    .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } label: {
+                Label("Add Verses", systemImage: "plus")
+                    .frame(maxWidth: .infinity)
+            }
+            Text("One reference or range per line.").font(.caption).foregroundStyle(.secondary)
+            VerseListEditor(text: $model.input, request: $model.editorRequest, bookCompletions: model.bookCompletions,
                                 lineNotes: model.listCheck.flatMap { $0.source == model.input ? $0.lines : nil } ?? [:])
-                .frame(minHeight: Self.minimumEditorHeight, maxHeight: fillsHeight ? fittedEditorHeight : Self.minimumEditorHeight)
+                .frame(minHeight: Self.minimumEditorHeight, maxHeight: fillsHeight ? .infinity : Self.minimumEditorHeight)
                 .help("Type references, or drop text files of references here.")
                 .overlay(alignment: .topLeading) {
                     // An example in place of the empty list, as a text field's placeholder would show.
@@ -110,65 +141,21 @@ struct VerseListPane: View {
                             .allowsHitTesting(false)
                     }
                 }
-            if comparisonIsCurrent, !model.busy, model.error.isEmpty, let check = model.listCheck, check.errors.isEmpty {
-                // Nothing to do: one quiet status in place of the counts and a greyed-out Compare button.
-                // What the comparison found ("longest shared phrases of 3+ words") lines up under it.
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(check.references > 0 ? "Up to date · \(ListCheckView.summary(check))" : "Up to date")
-                        if !model.comparedNotes.isEmpty { Text(model.comparedNotes) }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .help("The preview shows this list. Edit it to compare again (⌘↩).")
-                .accessibilityElement(children: .combine)
-            } else {
-                ListCheckView(model: model)
-                compareButtons
-            }
-            // The less used choices, folded under one heading that says what's in effect.
             DisclosureGroup(isExpanded: $optionsOpen) {
                 VStack(alignment: .leading, spacing: 6) {
                     VerseLimitControls(model: model)
-                    Toggle("Compare automatically", isOn: $model.autoCompare)
-                        .help("Compare by itself a moment after you stop editing the list, instead of clicking Compare.")
                 }
                 .padding(.top, 4)
             } label: {
                 HStack(spacing: 6) {
-                    Label("Options", systemImage: "slider.horizontal.3")
+                    Label("Verse limit", systemImage: "slider.horizontal.3")
                     if !optionsOpen, let summary = optionsSummary {
                         Text(summary).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }
-            // Rarely changed, so a small menu rather than a button; also File → Translation and
-            // File → Choose Bible Folder… (⇧⌘O).
-            Menu {
-                TranslationMenuItems(model: model)
-            } label: {
-                Label("Bible: \(model.bibleFolderLabel)", systemImage: "book.closed")
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .disabled(model.busy)
-            .help(model.translation.map { "\($0.name). Click to choose another translation or a Bible folder." }
-                  ?? model.bibleFolder.map { "Click to choose a translation or a different Bible folder. Current: \($0.path)" }
-                  ?? "Choose a translation or a folder of Bible-book JSON files.")
-            .accessibilityLabel("Bible translation")
-            .accessibilityValue(model.bibleFolderLabel)
         }
         .padding()
-        // The controls follow the list; any room left is below them.
         .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
     }
 }
@@ -273,18 +260,23 @@ struct ListCheckView: View {
     private let shownErrors = 4
 
     var body: some View {
-        if let check = model.listCheck, !check.errors.isEmpty {
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(check.errors.prefix(shownErrors), id: \.self) { message in
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
+        if let check = model.listCheck, check.source == model.input, !check.errors.isEmpty {
+            let problems = check.lines.keys.filter { check.lines[$0]?.problem == true }.sorted()
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Verses: \(check.verses) · Errors: \(check.errors.count)").font(.caption.bold())
+                ForEach(problems.prefix(shownErrors), id: \.self) { line in
+                    Button {
+                        model.editorRequest = .init(line: line)
+                    } label: {
+                        Text("Line \(line + 1)  \(check.lines[line]?.text ?? "")").lineLimit(2)
+                    }
+                    .buttonStyle(.link)
+                    .help("Select this line in the verse list")
                 }
-                if check.errors.count > shownErrors {
-                    Text("…and \(check.errors.count - shownErrors) more").padding(.leading, 22)
-                }
+                if problems.isEmpty { Text(check.errors.joined(separator: "\n")).lineLimit(3) }
             }
             .font(.callout)
             .foregroundStyle(.red)
-            .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
         } else if !model.error.isEmpty {
             Label(model.error, systemImage: "exclamationmark.triangle.fill")
@@ -292,7 +284,7 @@ struct ListCheckView: View {
                 .foregroundStyle(.red)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-        } else if let check = model.listCheck, check.references > 0 {
+        } else if let check = model.listCheck, check.source == model.input, check.references > 0 {
             Label(Self.summary(check), systemImage: "checkmark.circle")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -312,6 +304,7 @@ struct ListCheckView: View {
 /// their references where they're dropped (undoable, like typing). Other drops (selected text) work as usual.
 struct VerseListEditor: NSViewRepresentable {
     @Binding var text: String
+    @Binding var request: AppModel.EditorRequest?
     /// The book names a partly typed name could become, for Tab completion (none until the Bible loads).
     var bookCompletions: (String) -> [String] = { _ in [] }
     /// Each line's result, drawn at the line's end (empty while the check is out of date).
@@ -356,6 +349,12 @@ struct VerseListEditor: NSViewRepresentable {
     }
 
     final class TextView: NSTextView {
+        var pendingFocus: (() -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { pendingFocus?() }
+        }
         var lineNotes = [Int: AppModel.LineNote]() {
             didSet { if lineNotes != oldValue { needsDisplay = true } }
         }
@@ -460,7 +459,26 @@ struct VerseListEditor: NSViewRepresentable {
         context.coordinator.bookCompletions = bookCompletions
         (scroll.documentView as? TextView)?.lineNotes = lineNotes
         // Only outside changes (Restore Compared List, a saved list) are written back, so typing keeps its place.
-        guard let view = scroll.documentView as? NSTextView, view.string != text else { return }
-        view.string = text
+        guard let view = scroll.documentView as? TextView else { return }
+        if view.string != text { view.string = text }
+        guard let target = request else { return }
+        view.pendingFocus = { [weak view] in
+            Task { @MainActor [weak view] in
+                guard let view, let window = view.window, request?.id == target.id else { return }
+                view.pendingFocus = nil
+                window.makeFirstResponder(view)
+                if let line = target.line {
+                    let parts = view.string.components(separatedBy: .newlines)
+                    if parts.indices.contains(line) {
+                        let offset = parts.prefix(line).reduce(0) { $0 + $1.utf16.count + 1 }
+                        let range = NSRange(location: offset, length: parts[line].utf16.count)
+                        view.setSelectedRange(range)
+                        view.scrollRangeToVisible(range)
+                    }
+                }
+                request = nil
+            }
+        }
+        if view.window != nil { view.pendingFocus?() }
     }
 }

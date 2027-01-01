@@ -31,6 +31,9 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: columnVisibility) {
             VerseListPane(model: model)
+                // The split view measures at very narrow widths. Wrapped status text must
+                // not force all three columns taller than the window after comparison.
+                .frame(minHeight: 0, maxHeight: .infinity)
                 .tourHighlight(model.tourStep == .references)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
         } detail: {
@@ -186,6 +189,8 @@ struct MainToolbar: ToolbarContent {
                 .disabled(!model.ready)
                 .help(model.ready ? "Export \(model.format.summary) (⌘E). Save Study (⌘S) keeps an editable copy." : "Compare the verse list first")
             Button { settingsShown.toggle() } label: { Label("Settings", systemImage: "sidebar.right") }
+                .labelStyle(.iconOnly)
+                .tint(settingsShown ? Color.accentColor : Color.secondary)
                 .help(settingsShown ? "Hide settings" : "Show settings")
         }
     }

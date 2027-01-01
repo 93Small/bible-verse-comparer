@@ -52,7 +52,7 @@ extension SettingsInspector {
             .settingsAnchor(.uniqueWords, highlighted: highlighted)
         }
         Divider()
-        SettingsSection("Word lists", symbol: "list.bullet.rectangle", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
+        SettingsSection("Word lists", summary: String(localized: "\(model.options.wordLists.filter(\.enabled).count) enabled"), symbol: "list.bullet.rectangle", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
             .settingsAnchor(.wordLists, highlighted: highlighted)
     }
 
@@ -98,6 +98,17 @@ extension SettingsInspector {
                 .settingsAnchor(.markingStyles, highlighted: highlighted)
             Divider()
             useColorsSection
+            let key = MarkingKey(options: model.options, content: model.content, unit: model.activeUnit,
+                                 format: model.format, sampleReference: model.sampleReference,
+                                 customize: { model.requestedSetting = $0 })
+            if key.isShown {
+                Divider()
+                key.font(.caption)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 6))
+                    .environment(\.colorScheme, .light)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .settingsCard()
@@ -177,6 +188,11 @@ extension SettingsInspector {
                 wordMatchingPicker.frame(maxWidth: 180)
             }
             wordMatchingCaption.padding(.leading, 24)
+            if model.options.wordMatching != Options().wordMatching {
+                Button("Reset Word Matching") { model.options.wordMatching = Options().wordMatching }
+                    .controlSize(.small)
+                    .padding(.leading, 24)
+            }
         }
     }
 

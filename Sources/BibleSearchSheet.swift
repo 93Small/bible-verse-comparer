@@ -13,6 +13,9 @@ struct BibleSearchSheet: View {
     @State private var result = BibleSearch.Result.empty
     @State private var selection = Set<String>()
     @State private var searching = false
+    @State private var listed = Set<String>()
+    @FocusState private var searchFocused: Bool
+    @FocusState private var resultsFocused: Bool
     /// Set once the index has been asked for, so a missing Bible isn't shown as still preparing.
     @State private var prepared = false
 
@@ -24,6 +27,13 @@ struct BibleSearchSheet: View {
             Text("Search the Bible").font(.headline)
             TextField("Words or a phrase — e.g. living water", text: $query)
                 .textFieldStyle(.roundedBorder)
+                .focused($searchFocused)
+                .onKeyPress(.downArrow) {
+                    guard let first = result.hits.first else { return .ignored }
+                    resultsFocused = true
+                    selection = [first.id]
+                    return .handled
+                }
                 .help("Case and punctuation are ignored. End a word with * to match every word starting that way: lov* finds love, loved, loveth….")
             HStack {
                 Picker("Match", selection: $match) {
@@ -46,14 +56,25 @@ struct BibleSearchSheet: View {
                 }
                 .fixedSize()
             }
-            Text(summary).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text(summary)
+                Spacer()
+                Text("\(selection.count) selected").monospacedDigit()
+            }
+            .font(.caption).foregroundStyle(.secondary)
             List(result.hits, selection: $selection) { hit in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(hit.verse.reference).bold()
+                    HStack {
+                        Text(hit.verse.reference).bold()
+                        if listed.contains(hit.id) {
+                            Label("In study", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     Text(Self.highlighted(hit)).lineLimit(3)
                 }
                 .padding(.vertical, 2)
             }
+            .focused($resultsFocused)
             .contextMenu(forSelectionType: String.self, menu: { _ in }, primaryAction: { add($0) })
             .overlay {
                 if search == nil {
@@ -62,18 +83,23 @@ struct BibleSearchSheet: View {
             }
             HStack {
                 Button("Select All") { selection = Set(result.hits.map(\.id)) }
-                    .disabled(result.hits.isEmpty)
+                    .disabled(result.hits.isEmpty || searching)
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(addTitle) { add(selection) }
+                Button("Add All Shown (\(result.hits.count))") {
+                    add(Set(result.hits.map(\.id)))
+                }
+                .disabled(searching || result.hits.allSatisfy { listed.contains($0.id) })
+                Button("Add Selected") { add(selection) }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(result.hits.isEmpty)
-                    .help("Add the selected verses, or all the verses listed when none are selected, to the end of the verse list. Verses already in the list are skipped. Edit → Undo takes them off again.")
+                    .disabled(searching || selection.isSubset(of: listed))
             }
         }
         .padding()
-        .frame(width: 600, height: 580)
+        .frame(minWidth: 600, idealWidth: 700, maxWidth: .infinity, minHeight: 400, idealHeight: 580, maxHeight: .infinity)
         .onAppear {
+            searchFocused = true
+            listed = Set(model.bible?.select(model.input).verses.map(\.reference) ?? [])
             query = model.bibleSearchQuery
             model.bibleSearchQuery = ""
         }
@@ -93,19 +119,13 @@ struct BibleSearchSheet: View {
         }
     }
 
-    private var addTitle: String {
-        let count = selection.isEmpty ? result.hits.count : selection.count
-        let verses = count == 1 ? "Verse" : "Verses"
-        return selection.isEmpty && count > 1 ? "Add All \(count.formatted()) \(verses)" : "Add \(count.formatted()) \(verses)"
-    }
-
     /// Searches a moment after typing stops, off the main thread.
     private func run() async {
         guard let search else { return }
         let query = query, match = match, scope = scope, wordForms = wordForms
+        searching = true
         try? await Task.sleep(for: .milliseconds(200))
         guard !Task.isCancelled else { return }
-        searching = true
         let found = await Task.detached(priority: .userInitiated) { search.search(query, match: match, scope: scope, wordForms: wordForms) }.value
         guard !Task.isCancelled else { return }
         searching = false
@@ -114,7 +134,8 @@ struct BibleSearchSheet: View {
     }
 
     private func add(_ ids: Set<String>) {
-        let verses = ids.isEmpty ? result.hits.map(\.verse) : result.hits.filter { ids.contains($0.id) }.map(\.verse)
+        guard !searching, !ids.isEmpty else { return }
+        let verses = result.hits.filter { ids.contains($0.id) }.map(\.verse)
         guard !verses.isEmpty else { return }
         model.addToList(verses)
         dismiss()

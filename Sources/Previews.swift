@@ -312,6 +312,7 @@ struct RichPreview: NSViewRepresentable {
         view.backgroundColor = .white
         view.isEditable = false
         view.isRichText = true
+        view.textContainerInset = NSSize(width: 16, height: 18)
         view.isVerticallyResizable = true
         view.autoresizingMask = [.width]
         view.textContainer?.widthTracksTextView = true

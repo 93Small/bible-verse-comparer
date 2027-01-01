@@ -19,11 +19,11 @@ extension SettingsInspector {
         SettingsSection(formatTitle, summary: formatSummary, isExpanded: $formatOpen) { formatSection }
             .settingsAnchor(.format, highlighted: highlighted)
         Divider()
-        SettingsSection("References & Numbering", isExpanded: $verseLabelsOpen) { verseLabelsSection }
+        SettingsSection("References & Numbering", summary: referenceSummary, isExpanded: $verseLabelsOpen) { verseLabelsSection }
             .settingsAnchor(.verseLabels, highlighted: highlighted)
         if model.format.isPaged {
             Divider()
-            SettingsSection("Page design", isExpanded: $pageDesignOpen) {
+            SettingsSection("Page design", summary: pageDesignSummary, isExpanded: $pageDesignOpen) {
                 VStack(alignment: .leading, spacing: 7) {
                     if model.format == .pdf {
                         backgroundControls
@@ -61,6 +61,19 @@ extension SettingsInspector {
         case .flashcards: "\(model.format.rawValue) flash card format"
         case .concordance: "\(model.format.rawValue) word index format"
         }
+    }
+
+    private var pageDesignSummary: String {
+        let usesImage = model.format == .pdf || model.options.pageImagesHaveBackground(model.format)
+        if usesImage && model.options.backgroundImage != nil { return String(localized: "Background image") }
+        return model.format == .pdf ? String(localized: "Plain page") : String(localized: "Transparent")
+    }
+
+    private var referenceSummary: String {
+        var labels = [String(localized: model.options.bookNameDisplay.displayName)]
+        if verses && model.options.numberVerses { labels.append(String(localized: "Numbered")) }
+        if model.options.includeNotes { labels.append(String(localized: "Notes")) }
+        return labels.joined(separator: " · ")
     }
 
     var formatSummary: String {
@@ -131,9 +144,15 @@ extension SettingsInspector {
                 // What counts as one entry: a spelling, every form of a word, or a Strong's number. The same
                 // setting as the Compare tab → Compare:.
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text("Compare:")
-                        wordMatchingPicker.fixedSize()
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            Text("Compare:").fixedSize()
+                            wordMatchingPicker.fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Compare:")
+                            wordMatchingPicker
+                        }
                     }
                     wordMatchingCaption
                 }
@@ -164,6 +183,16 @@ extension SettingsInspector {
             }
             if model.format.isPaged {
                 PDFFontPicker(font: $model.options.pdfFont, loaded: Array(Set(model.loadedFonts.flatMap(\.families))).sorted())
+                Text(model.sampleReference ?? "John 3:16")
+                    .font(.custom(model.options.pdfFont, fixedSize: min(32, max(10, makingCards ? model.options.pdfFrontSize : model.options.pdfSize))))
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                if model.options.pdfFont != Options.defaultPDFFont {
+                    Button("Reset Font") { model.options.pdfFont = Options.defaultPDFFont }
+                        .controlSize(.small)
+                }
                 // On a row of their own, so the sidebar's width never cuts them short.
                 HStack {
                     Button("Load Font…") { model.chooseFonts() }
@@ -242,6 +271,20 @@ extension SettingsInspector {
                 .help("Limits letters in the book name. A leading number, as in “1 Corinthians,” is preserved.")
             }
             }
+            Button("Reset References & Numbering") {
+                let defaults = Options()
+                var options = model.options
+                if verses {
+                    options.numberVerses = defaults.numberVerses
+                    options.boldNumbers = defaults.boldNumbers
+                }
+                options.includeNotes = defaults.includeNotes
+                options.singularPsalm = defaults.singularPsalm
+                options.bookNameDisplay = defaults.bookNameDisplay
+                options.bookNameMaxLetters = defaults.bookNameMaxLetters
+                model.options = options
+            }
+            .controlSize(.small)
         }
     }
 
