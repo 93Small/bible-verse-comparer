@@ -6,10 +6,9 @@ extension SettingsInspector {
     /// The file: its format, page and font, and the flash cards' sides.
     @ViewBuilder var outputTab: some View {
         // What's being made, with one-click starting points for common jobs.
-        ExportConfigurationSummary(model: model)
+        QuickSetupView(model: model)
         // Making cards, their sides come first: they're what you came to this tab for.
         if makingCards {
-            Divider()
             SettingsSection("Flash cards", summary: flashcardSummary, isExpanded: $flashcardsOpen) {
                 FlashcardSettingsView(model: model, phrases: phrases)
             }
@@ -22,7 +21,6 @@ extension SettingsInspector {
         SettingsSection("References & Numbering", summary: referenceSummary, isExpanded: $verseLabelsOpen) { verseLabelsSection }
             .settingsAnchor(.verseLabels, highlighted: highlighted)
         if model.format.isPaged {
-            Divider()
             SettingsSection("Page design", summary: pageDesignSummary, isExpanded: $pageDesignOpen) {
                 VStack(alignment: .leading, spacing: 7) {
                     if model.format == .pdf {
@@ -38,10 +36,6 @@ extension SettingsInspector {
                         .help("Transparent leaves nothing behind the text, to place it over your own picture. Image puts a background image behind it, the same one the PDF and the other page format use\(model.format == .svg ? " (a PDF image is embedded as a 300 pixels per inch picture; SVG images stay sharp)" : "").")
                         if hasBackground.wrappedValue {
                             backgroundControls
-                        } else {
-                            Label("Nothing behind the text.", systemImage: "checkerboard.rectangle")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .help("Place the text over whatever you like. A text outline (an advanced setting) keeps it readable on busy pictures.")
                         }
                     }
                     // Advanced, but kept in view while an outline is on.
@@ -104,12 +98,12 @@ extension SettingsInspector {
                 .font(.caption).foregroundStyle(.secondary)
             case .pdf, .png, .svg:
                 if model.format == .png {
-                    Text("A folder of 300 ppi PNG images, one per \(makingCards ? "card side" : "page"), laid out like the PDF.")
+                    Text("One 300 ppi PNG per \(makingCards ? "card side" : "page").")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .help("For GIMP, Photoshop, Canva and other image tools. Transparent, or with a background image (Page design → Background).")
                 } else if model.format == .svg {
-                    Text("A folder of SVG drawings, one per \(makingCards ? "card side" : "page"), laid out like the PDF.")
+                    Text("One SVG per \(makingCards ? "card side" : "page").")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .help("For GIMP, Photoshop, Canva, Illustrator and browsers. The letters are drawn as shapes, so they stay sharp at any size and need no fonts, but can't be edited as text. Transparent, or with a background image (Page design → Background).")
@@ -142,15 +136,15 @@ extension SettingsInspector {
                     }
                 }
                 // What counts as one entry: a spelling, every form of a word, or a Strong's number. The same
-                // setting as the Compare tab → Compare:.
+                // setting as the Compare tab → Match words.
                 VStack(alignment: .leading, spacing: 2) {
                     ViewThatFits(in: .horizontal) {
                         HStack {
-                            Text("Compare:").fixedSize()
+                            Text("Match words").fixedSize()
                             wordMatchingPicker.fixedSize()
                         }
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Compare:")
+                            Text("Match words")
                             wordMatchingPicker
                         }
                     }
@@ -440,83 +434,24 @@ extension SettingsInspector {
     }
 }
 
-/// One-click starting points for common jobs, inside the summary card at the top of the Output tab. The one the settings
-/// currently match is shown selected; changing any setting afterwards is fine.
+/// Each choice applies a complete setup and leaves individual settings editable.
 struct QuickSetupView: View {
-    @Bindable var model: AppModel
+    let model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Start from").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-                ForEach(0..<2, id: \.self) { row in
-                    GridRow {
-                        ForEach(QuickSetup.all[(row * 2)..<(row * 2 + 2)]) { setup in button(setup) }
-                    }
+        Menu {
+            ForEach(QuickSetup.all) { setup in
+                Button {
+                    model.applyQuickSetup(setup)
+                } label: {
+                    Label(setup.name, systemImage: model.matches(setup) ? "checkmark" : setup.symbol)
                 }
+                .help(setup.detail)
             }
+        } label: {
+            Label("Quick Setup", systemImage: "wand.and.stars")
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func button(_ setup: QuickSetup) -> some View {
-        let selected = model.matches(setup)
-        return Button { model.applyQuickSetup(setup) } label: {
-            Label(setup.name, systemImage: setup.symbol)
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered)
-        .tint(selected ? .accentColor : nil)
-        .controlSize(.regular)
-        .help("\(setup.detail) Uses the “\(setup.style.name)” preset.")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-struct ExportConfigurationSummary: View {
-    @Bindable var model: AppModel
-
-    private var detail: String {
-        switch model.content {
-        case .verses:
-            return "Marked verses as \(model.format.rawValue)"
-        case .flashcards:
-            return "Front: \(model.options.cardFrontContent.rawValue) · Back: \(model.options.cardBackContent.rawValue)"
-        case .concordance:
-            switch model.options.indexEntries {
-            case .words: return "Word index as \(model.format.rawValue)"
-            case .phrases: return "Shared-phrase index as \(model.format.rawValue)"
-            case .wordLists: return "\(model.options.usedListsName ?? "Word list") index as \(model.format.rawValue)"
-            }
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "doc.text")
-                    .foregroundStyle(.tint)
-                    .font(.title3)
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Making \(model.content.shortName)").font(.headline)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text(model.format.rawValue)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(.quaternary, in: Capsule())
-            }
-            .accessibilityElement(children: .combine)
-            // The Quick setup buttons, inside the card: each sets up a whole job, contents and format included.
-            QuickSetupView(model: model)
-        }
-        .padding(12)
-        .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(Color.accentColor.opacity(0.16), lineWidth: 1)
-        }
+        .help("Choose a starting format and marking preset for flash cards, Anki or printing.")
     }
 }

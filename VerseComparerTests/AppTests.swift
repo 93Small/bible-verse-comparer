@@ -163,6 +163,39 @@ struct AppModelTests {
         return model
     }
 
+    @Test func keyboardWordStudyMatchesPreviewAndValidatesContext() async throws {
+        let model = try await comparedModel("John 3:16\nRomans 5:8")
+        model.study("God", inVerse: 1)
+        let clicked = try #require(model.studiedWord)
+        model.studiedWord = nil
+        #expect(model.studyEnteredWord(" God, ", reference: "Rom 5:8") == nil)
+        let typed = try #require(model.studiedWord)
+        #expect(typed.clickedIn == 1 && typed.key == clicked.key)
+        #expect(typed.count == clicked.count)
+        #expect(typed.verses.map(\.index) == clicked.verses.map(\.index))
+        #expect(model.studyEnteredWord("begotten", reference: "Rom 5:8") != nil)
+        #expect(model.studyEnteredWord("God", reference: "Ps 23:1") != nil)
+        #expect(model.studyEnteredWord("two words", reference: "") != nil)
+        #expect(model.studyEnteredWord("xyzzy", reference: "") != nil)
+        #expect(model.studiedWord?.id == typed.id)
+        #expect(model.studyEnteredWord("God", reference: "") == nil)
+        #expect(model.studiedWord?.clickedIn == nil)
+    }
+
+    @Test func readingModeKeepsTheStudyAndExitsForTour() async throws {
+        let model = try await comparedModel("Ps 23")
+        let original = model.options
+        let preview = model.html
+        #expect(model.canEnterReadingMode)
+        model.readingMode = true
+        #expect(model.options == original)
+        #expect(model.html == preview)
+        #expect(model.input == "Ps 23")
+        model.startTour()
+        #expect(!model.readingMode)
+        #expect(!model.canEnterReadingMode)
+    }
+
     /// The whole Bible compares and previews from one reference, as Verses → Whole Books → Whole Bible
     /// writes it, and undoing puts back the list that was there.
     @Test func wholeBibleComparesAndPreviews() async throws {
@@ -334,6 +367,7 @@ struct AppModelTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let (defaults, name) = try freshDefaults()
         defer { forgetDefaults(name) }
+        defaults.set("Jude 1:1", forKey: AppModel.Key.input)
         let model = AppModel(defaults: defaults)
         await model.finishPendingWork()
         model.load(folder, source: .chosen)
@@ -344,6 +378,7 @@ struct AppModelTests {
         await model.finishPendingWork()
         #expect(model.bibleFolderLabel == "KJV (built in)")
         #expect(model.bible?.verses.count == 31_102)
+        #expect(model.input == "Jude 1:1")
         #expect(model.ready && model.comparedInput == model.input)
         #expect(defaults.data(forKey: AppModel.Key.bibleBookmark) == nil)
     }

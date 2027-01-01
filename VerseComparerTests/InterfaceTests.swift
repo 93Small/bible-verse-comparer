@@ -268,6 +268,24 @@ struct MarkingKeyTests {
         #expect(comparison.markingExample(count: 3, phrase: true) == nil)
     }
 
+    @Test func firstLaunchWaitsForInputAndTourUsesAnExampleOnlyWhenEmpty() async throws {
+        let name = "EmptyStudy-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { forgetDefaults(name) }
+        let model = AppModel(defaults: defaults, comparesAtLaunch: true)
+        await model.finishPendingWork()
+        #expect(model.input.isEmpty && model.comparison == nil)
+        #expect(!AppDefaults.settingsShown)
+        model.startTour()
+        await model.finishPendingWork()
+        #expect(model.ready && model.input == AppModel.examples.first?.list)
+        model.tourStep = nil
+        model.input = "Ps 23"
+        model.startTour()
+        await model.finishPendingWork()
+        #expect(model.input == "Ps 23")
+    }
+
     @Test func welcomeAppearsOnceAndTourCanBeReplayed() throws {
         let name = "Welcome-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

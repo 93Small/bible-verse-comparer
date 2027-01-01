@@ -278,6 +278,7 @@ enum PerformanceTrace {
     /// Bumped by Find… so the find bar takes the keyboard focus again even when it's already open.
     var findFocusRequests = 0
     var showingGoToVerse = false
+    var showingWordStudy = false
     /// Whether the Search the Bible sheet is shown.
     var showingBibleSearch = false
     var bibleSearchQuery = ""
@@ -301,13 +302,23 @@ enum PerformanceTrace {
 
     var showWelcome = false
     var tourStep: TourStep?
+    // Reading is temporary. Keep the saved panel preferences and study untouched.
+    var readingMode = false
+    var canEnterReadingMode: Bool {
+        tourStep == nil && showsComparison && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     func welcomeAppeared() {
         defaults.set(true, forKey: Key.welcomeSeen)
     }
 
     func startTour() {
+        readingMode = false
         showWelcome = false
+        if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           bible != nil, !busy, let example = Self.examples.first {
+            useExample(example.list)
+        }
         tourStep = .references
     }
 

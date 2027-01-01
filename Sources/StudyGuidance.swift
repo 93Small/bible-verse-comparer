@@ -92,16 +92,6 @@ struct StudyGuidance: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
-            } else {
-                Text("Welcome to Bible Verse Comparer").font(.headline)
-                Text(model.autoCompare
-                     ? "Edit the verse list to compare passages automatically. Click a word in the verse preview to see where it occurs."
-                     : "Enter references and press ⌘↩ to compare. Click a word in the verse preview to see where it occurs.")
-                    .fixedSize(horizontal: false, vertical: true)
-                FlowLayout {
-                    Button("Show Me How") { model.startTour() }
-                    Button("Got It") { model.showWelcome = false }
-                }
             }
         }
         .font(.callout)
@@ -117,20 +107,14 @@ struct StartComparison: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Start a comparison", systemImage: "book.pages")
+            Label("Bible Verse Comparer", systemImage: "book.pages")
         } description: {
-            VStack(spacing: 12) {
-                Text(model.autoCompare
-                     ? "Enter one reference per line. The preview updates automatically."
-                     : "Enter one reference per line, then press ⌘↩ to compare.")
-                if model.input.isEmpty {
-                    Text("Example comparison").font(.caption).foregroundStyle(.secondary)
-                    MarkingExample(options: model.options)
-                }
-            }
+            Text(model.autoCompare
+                 ? "Enter references to compare passages."
+                 : "Enter references, then press ⌘↩ to compare.")
         } actions: {
             VStack(spacing: 10) {
-                Button("Enter Bible References") {
+                Button("Enter References") {
                     versesShown = true
                     model.editorRequest = .init()
                 }
@@ -138,12 +122,20 @@ struct StartComparison: View {
                 if !versesShown && !model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button("Compare Verses", action: model.compare).disabled(model.bibleFolder == nil)
                 }
-                Button("Search the Bible…") { model.showingBibleSearch = true }
-                    .disabled(model.bibleFolder == nil)
-                Button("Open Saved Study…", action: model.openList)
+                HStack {
+                    Button("Search Bible…") { model.showingBibleSearch = true }
+                        .disabled(model.bibleFolder == nil)
+                    Button("Open Study…", action: model.openList)
+                }
                 ExampleMenu(model: model)
-                WholeTextMenu(model: model)
+                if model.tourStep == nil {
+                    Button("Take a Tour") { model.startTour() }
+                        .buttonStyle(.link)
+                }
             }
+        }
+        .onAppear {
+            if model.showWelcome { model.welcomeAppeared() }
         }
     }
 }

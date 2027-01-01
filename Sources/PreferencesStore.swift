@@ -2,12 +2,12 @@ import Foundation
 
 /// Launch and reset both start with these values. Only launch overlays saved preferences.
 struct AppDefaults {
-    static let defaultInput = "John 3:16–17\nRomans 5:8\n1 John 4:10"
+    static let defaultInput = ""
     static let defaultFilename = "Compared KJV Verses"
     static let defaultVerseLimit = 10
     static let maximumVerseLimit = 31_102
     static let versesShown = true
-    static let settingsShown = true
+    static let settingsShown = false
     static let previewZoom = 1.0
     static let showsAdvanced = false
 
@@ -36,7 +36,7 @@ struct AppDefaults {
         static let recentLists = "recentVerseLists"
         /// Marking styles the user saved. Not reset by Reset All Settings.
         static let markingStyles = "markingStyles"
-        static let sectionNames = ["tab", "export", "format", "flashcards", "pageDesign", "marking", "verseLabels", "unique", "priorities", "wordLists", "references", "verseOptions"]
+        static let sectionNames = ["tab", "export", "format", "flashcards", "pageDesign", "marking", "verseLabels", "unique", "priorities", "wordLists", "references", "verseOptions", "advanced", "markingKeyPreview"]
         static let welcomeSeen = "welcomeSeen"
         static let autoCompare = "autoCompare"
         static let markPhrases = "markPhrases", longestPhraseMinimum = "longestPhraseMinimum"

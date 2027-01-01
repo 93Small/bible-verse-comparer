@@ -4,13 +4,13 @@ import AppKit
 /// The middle of the window: a key to the markings, page-fit warnings, the preview, and a status bar.
 struct PreviewColumn: View {
     @Bindable var model: AppModel
-    @AppStorage(AppModel.Key.section("markingKeyPreview")) private var markingKeyExpanded = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppModel.Key.section("markingKeyPreview")) private var markingKeyExpanded = false
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.showWelcome || model.tourStep != nil {
+            if !model.readingMode && model.tourStep != nil {
                 StudyGuidance(model: model)
-                    .onAppear { model.welcomeAppeared() }
                 Divider()
             }
             if model.input != model.comparedInput && model.showsComparison {
@@ -20,16 +20,9 @@ struct PreviewColumn: View {
             let key = MarkingKey(options: model.options, content: model.content, unit: model.comparison?.unit ?? .words, format: model.format,
                                  sampleReference: model.sampleReference, comparison: model.comparison,
                                  customize: { model.requestedSetting = $0 })
-            if model.showsComparison && key.isShown {
-                DisclosureGroup(isExpanded: model.tourStep == .key ? .constant(true) : $markingKeyExpanded) {
-                    key.padding(.vertical, 6)
-                } label: {
-                    HStack {
-                        Label("Marking key", systemImage: "list.bullet.below.rectangle")
-                            .font(.callout.weight(.medium))
-                            .layoutPriority(1)
-                        Spacer(minLength: 8)
-                        // What's marked, switched on and off while watching the preview.
+            if !model.readingMode && model.showsComparison && key.isShown {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
                         if model.content.showsVerses {
                             ViewThatFits(in: .horizontal) {
                                 MarkingSwitches(model: model)
@@ -37,6 +30,24 @@ struct PreviewColumn: View {
                                     .fixedSize()
                             }
                         }
+                        Spacer(minLength: 0)
+                        Button {
+                            markingKeyExpanded.toggle()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("Key")
+                                Image(systemName: "chevron.down")
+                                    .rotationEffect(.degrees(markingKeyExpanded || model.tourStep == .key ? 180 : 0))
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(model.tourStep == .key)
+                        .accessibilityLabel("Marking key")
+                        .accessibilityValue(markingKeyExpanded || model.tourStep == .key ? "Expanded" : "Collapsed")
+                        .help("Show or hide the marking key")
+                    }
+                    if markingKeyExpanded || model.tourStep == .key {
+                        key.transition(.opacity)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -49,11 +60,11 @@ struct PreviewColumn: View {
                 FindBar(model: model)
                 Divider()
             }
-            if model.content == .concordance && model.showsComparison && model.format != .csv {
+            if !model.readingMode && model.content == .concordance && model.showsComparison && model.format != .csv {
                 IndexBar(model: model)
                 Divider()
             }
-            if model.content == .flashcards && model.showsComparison {
+            if !model.readingMode && model.content == .flashcards && model.showsComparison {
                 CardsBar(model: model)
                 Divider()
             }
@@ -62,7 +73,7 @@ struct PreviewColumn: View {
                 Divider()
             }
             MessagesView(model: model)
-            if model.needsPhraseGuidance {
+            if !model.readingMode && model.needsPhraseGuidance {
                 PhraseGuidance(model: model)
                 Divider()
             }
@@ -70,6 +81,7 @@ struct PreviewColumn: View {
                 .tourHighlight(model.tourStep == .preview)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: markingKeyExpanded)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // The usual summary is in the window's subtitle; the bar shows work in progress, errors and notices.
             VStack(spacing: 0) {
@@ -453,7 +465,7 @@ struct MessagesView: View {
     var body: some View {
         // Errors (such as a verse that doesn't fit on a page) show under the verse list; with the sidebar
         // hidden they show here instead, so they aren't missed.
-        if !versesShown && !model.error.isEmpty {
+        if (!versesShown || model.readingMode) && !model.error.isEmpty {
             Label(model.error, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red).textSelection(.enabled).padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -489,7 +501,7 @@ struct ListChangedBar: View {
             Text("Preview shows the last comparison.")
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            if !versesShown {
+            if !versesShown || model.readingMode {
                 Button("Restore", action: model.restoreComparedList)
                     .disabled(!model.canRestoreComparedList)
                     .help("Discard edits and restore the last compared list")
@@ -501,7 +513,7 @@ struct ListChangedBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(Color.orange.opacity(0.08))
-        .help("Compare the list (⌘↩) to update the preview. Turn on “Compare automatically” under the verse list to update it as you type.")
+        .help("Compare the list (⌘↩) to update the preview. Turn on “Compare Automatically” in Verse Options to update it as you type.")
     }
 }
 
@@ -548,9 +560,49 @@ struct PreviewPane: View {
     }
 }
 
-/// A word clicked in the preview: how many times the list uses it and the verses it's in, each a link
+struct WordStudySheet: View {
+    let model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var word = ""
+    @State private var reference = ""
+    @State private var error: String?
+    @FocusState private var focused: Bool
+    @AccessibilityFocusState private var errorFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Study a Word").font(.headline)
+            Form {
+                TextField("Word", text: $word).focused($focused)
+                TextField("Verse (optional)", text: $reference, prompt: Text("John 3:16"))
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                    .accessibilityFocused($errorFocused)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Study") {
+                    error = model.studyEnteredWord(word, reference: reference)
+                    if error == nil { dismiss() }
+                    else { errorFocused = true }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(word.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 390)
+        .onAppear { focused = true }
+    }
+}
+
+/// A word in the preview: how many times the list uses it and the verses it's in, each a link
 /// to that verse, with a button to find it through the preview. Esc or the close button hides it.
 struct StudyBar: View {
+    @AccessibilityFocusState private var summaryFocused: Bool
     @Bindable var model: AppModel
     let study: WordStudy
     /// More verses than this are summarized, so a common word doesn't fill the window.
@@ -558,11 +610,13 @@ struct StudyBar: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "character.magnify").foregroundStyle(.secondary)
+            Image(systemName: "character.magnify").foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(subject) is used \(times(study.count)) in \(verses(study.verses.count)) of the \(model.comparison?.verses.count ?? 0) compared")
                     .fontWeight(.medium)
                     .textSelection(.enabled)
+                    .accessibilityFocused($summaryFocused)
+                    .onChange(of: study.id, initial: true) { _, _ in summaryFocused = true }
                 if let meaning {
                     Text(meaning)
                         .foregroundStyle(.secondary)
@@ -622,6 +676,7 @@ struct StudyBar: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Close word study")
                 .help("Close (Esc)")
         }
         .font(.callout)
@@ -662,7 +717,6 @@ struct IndexBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Image(systemName: "line.3.horizontal.decrease.circle").foregroundStyle(.secondary)
                 TextField(model.options.indexEntries == .phrases ? "Show phrases containing…" : "Show words containing…", text: $model.options.concordanceFilter)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 260)
@@ -671,9 +725,6 @@ struct IndexBar: View {
                     Button("Clear") { model.options.concordanceFilter = "" }
                 }
                 Spacer(minLength: 8)
-                if model.indexIsClickable {
-                    Text("Click a reference to see its verse").font(.caption).foregroundStyle(.secondary)
-                }
             }
             // The letters with entries; each scrolls the index to its section.
             if model.indexIsClickable && model.indexSections.count > 1 {
@@ -732,7 +783,7 @@ struct FindBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             TextField("Find in preview", text: $model.findText)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
@@ -793,29 +844,6 @@ struct GoToVerseSheet: View {
         guard let index else { return }
         dismiss()
         model.goToVerse(index)
-    }
-}
-
-/// Two short verses compared and marked with the current settings, shown before the first comparison so
-/// it's clear what comparing does. Shared phrases are always found here, to show both kinds of marking.
-struct MarkingExample: View {
-    let options: Options
-
-    static let verses = [
-        Verse(book: "Genesis", chapter: 1, number: 1, text: "In the beginning God created the heaven and the earth."),
-        Verse(book: "John", chapter: 1, number: 1, text: "In the beginning was the Word, and the Word was with God, and the Word was God."),
-    ]
-    static let comparison = Comparison(verses, unit: .longestPhrases(minimum: 2))
-
-    var body: some View {
-        var shown = options
-        shown.markPhrases = true
-        shown.flashcards = false
-        return RichPreview(text: Documents(comparison: Self.comparison, options: shown).preview(size: 13))
-            .frame(maxWidth: 460, minHeight: 130, maxHeight: 130)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).stroke(.separator, lineWidth: 1) }
-            .accessibilityLabel("An example of marked verses")
     }
 }
 

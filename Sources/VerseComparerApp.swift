@@ -109,6 +109,9 @@ private struct AppMenuCommands: Commands {
             }
             .disabled(model == nil || model?.busy == true)
             Divider()
+            Button("Study a Word…", systemImage: "character.magnify") { model?.showingWordStudy = true }
+                .keyboardShortcut("w", modifiers: [.control, .command])
+                .disabled(model?.showsComparison != true || model?.busy == true)
             Button("Search the Bible…", systemImage: "text.magnifyingglass") { model?.showingBibleSearch = true }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model == nil)
@@ -200,11 +203,27 @@ private struct SettingsPanelCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
-            Button(settingsShown ? "Hide Settings" : "Show Settings") { settingsShown.toggle() }
+            Button(model?.readingMode == true ? "Exit Reading Mode" : "Enter Reading Mode") {
+                model?.readingMode.toggle()
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            .disabled(model?.canEnterReadingMode != true && model?.readingMode != true)
+            Button(settingsShown && model?.readingMode != true ? "Hide Settings" : "Show Settings") {
+                if model?.readingMode == true {
+                    model?.readingMode = false
+                    settingsShown = true
+                } else {
+                    settingsShown.toggle()
+                }
+            }
                 .keyboardShortcut("i", modifiers: [.control, .command])
             // Each settings tab, shown (with the settings panel if it's hidden) by ⌘1, ⌘2, ⌘3.
             ForEach(Array(SettingsTab.allCases.enumerated()), id: \.element) { number, choice in
-                Button(choice.settingsMenuLabel) { tab = choice; settingsShown = true }
+                Button(choice.settingsMenuLabel) {
+                    model?.readingMode = false
+                    tab = choice
+                    settingsShown = true
+                }
                     .keyboardShortcut(KeyEquivalent(Character("\(number + 1)")), modifiers: .command)
             }
             // Zooming the preview only changes how it's shown; exports keep the sizes set in the settings.

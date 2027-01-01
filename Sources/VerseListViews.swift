@@ -5,7 +5,7 @@ import AppKit
 struct VerseListPane: View {
     @Bindable var model: AppModel
     @State private var showingHelp = false
-    @AppStorage(AppModel.Key.section("verseOptions")) private var optionsOpen = false
+    @State private var showingLimit = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,36 +15,39 @@ struct VerseListPane: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 8) {
-                Toggle("Compare automatically", isOn: $model.autoCompare)
-                    .help("Update the preview after you stop typing.")
-                if comparisonIsCurrent, !model.busy, model.error.isEmpty, let check = model.listCheck, check.errors.isEmpty {
-                    // Nothing to do: one quiet status in place of the counts and a greyed-out Compare button.
-                    // What the comparison found ("longest shared phrases of 3+ words") lines up under it.
+                if model.limitVerses {
+                    Button(model.limitComparesWholeList ? "Export first \(model.verseLimit)" : "Compare first \(model.verseLimit)") {
+                        showingLimit = true
+                    }
+                    .buttonStyle(.link)
+                }
+                if comparisonIsCurrent, !model.busy, model.error.isEmpty,
+                   let check = model.listCheck, check.source == model.input, check.errors.isEmpty {
                     Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(check.references > 0 ? "Up to date · \(ListCheckView.summary(check))" : "Up to date")
-                            if !model.comparedNotes.isEmpty { Text(model.comparedNotes) }
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
+                        if check.verses == 1 { Text("1 verse") } else { Text("\(check.verses) verses") }
                     } icon: {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("The preview shows this list. Edit it to compare again (⌘↩).")
-                    .accessibilityElement(children: .combine)
+                    .font(.callout)
+                    .help([ListCheckView.summary(check), model.comparedNotes].filter { !$0.isEmpty }.joined(separator: " · "))
                 } else {
                     ListCheckView(model: model)
-                    compareButtons
+                    if !model.autoCompare && !comparisonIsCurrent && !emptyInput && !model.busy {
+                        Button("Compare Verses", action: model.compare)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .help("Compare the verse list (⌘↩)")
+                    }
                 }
             }
-            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(emptyInput && !model.limitVerses && model.error.isEmpty ? 0 : 12)
             .background(.bar)
         }
     }
 
-    private var optionsSummary: String? {
-        model.limitVerses ? String(localized: "First \(model.verseLimit)") : nil
+    private var emptyInput: Bool {
+        model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// The height of a line in the verse box's font.
@@ -58,49 +61,42 @@ struct VerseListPane: View {
         model.comparison != nil && model.input == model.comparedInput
     }
 
-    private var compareLabel: (title: String, symbol: String) {
-        if model.busy { return ("Comparing…", "arrow.triangle.2.circlepath") }
-        if model.comparison != nil { return ("Compare Again", "arrow.clockwise") }
-        return ("Compare Verses", "arrow.left.arrow.right")
-    }
-
-    /// Compare (blue, as there's something to compare, or busy while comparing) and, after edits to a
-    /// compared list, Restore Compared List.
-    private var compareButtons: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button(action: model.compare) {
-                Label(compareLabel.title, systemImage: compareLabel.symbol).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .help("Compare the verse list (⌘↩)")
-            .disabled(model.busy || comparisonIsCurrent || model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            if model.comparison != nil && model.input != model.comparedInput {
-                Button(action: model.restoreComparedList) {
-                    Label("Restore Compared List", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
-                }
-                .disabled(!model.canRestoreComparedList)
-                .help("Put back the verse list as it was last compared, discarding your edits since.")
-            }
-        }
-    }
-
     private func content(fillsHeight: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Verses").font(.title2.bold())
                 Spacer()
-                Button { model.showingNotes = true } label: { Image(systemName: "note.text") }
-                    .buttonStyle(.borderless)
-                    .help("Notes for the verses in the list, shown under them in exports (⌥⌘N)")
-                    .accessibilityLabel("Verse notes")
-                    .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button { showingHelp.toggle() } label: { Image(systemName: "questionmark.circle") }
-                    .buttonStyle(.borderless)
-                    .help("How to write references")
-                    .accessibilityLabel("How to write references")
-                    .popover(isPresented: $showingHelp, arrowEdge: .trailing) { ReferenceHelp() }
+                Menu {
+                    Button("Search the Bible…", systemImage: "text.magnifyingglass") { model.showingBibleSearch = true }
+                    Button("Related Verses…", systemImage: "point.3.connected.trianglepath.dotted") { model.showingRelatedVerses = true }
+                        .disabled(emptyInput)
+                    Divider()
+                    WholeTextMenu(model: model)
+                } label: {
+                    Label("Add Verses", systemImage: "plus")
+                }
+                .help("Add verses or compare whole books")
+                Menu {
+                    Button("Verse Notes…", systemImage: "note.text") { model.showingNotes = true }
+                        .disabled(emptyInput)
+                    Toggle("Compare Automatically", isOn: $model.autoCompare)
+                    Button("Verse Limit…") { showingLimit = true }
+                    Button("Reference Help") { showingHelp = true }
+                    Divider()
+                    Button("Restore Compared List", action: model.restoreComparedList)
+                        .disabled(!model.canRestoreComparedList)
+                } label: {
+                    Label("Verse Options", systemImage: "ellipsis.circle")
+                }
+                .help("Verse notes, comparison options and reference help")
+                .popover(isPresented: $showingHelp, arrowEdge: .trailing) { ReferenceHelp() }
+                .popover(isPresented: $showingLimit, arrowEdge: .trailing) {
+                    VerseLimitControls(model: model).frame(width: 280).padding()
+                }
             }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .labelStyle(.iconOnly)
             Menu {
                 TranslationMenuItems(model: model)
             } label: {
@@ -118,15 +114,9 @@ struct VerseListPane: View {
                   ?? "Choose a translation or a folder of Bible-book JSON files.")
             .accessibilityLabel("Bible translation")
             .accessibilityValue(model.bibleFolderLabel)
-            Menu {
-                Button("Search the Bible…", systemImage: "text.magnifyingglass") { model.showingBibleSearch = true }
-                Button("Related Verses…", systemImage: "point.3.connected.trianglepath.dotted") { model.showingRelatedVerses = true }
-                    .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } label: {
-                Label("Add Verses", systemImage: "plus")
-                    .frame(maxWidth: .infinity)
+            if emptyInput {
+                Text("One reference or range per line.").font(.caption).foregroundStyle(.secondary)
             }
-            Text("One reference or range per line.").font(.caption).foregroundStyle(.secondary)
             VerseListEditor(text: $model.input, request: $model.editorRequest, bookCompletions: model.bookCompletions,
                                 lineNotes: model.listCheck.flatMap { $0.source == model.input ? $0.lines : nil } ?? [:])
                 .frame(minHeight: Self.minimumEditorHeight, maxHeight: fillsHeight ? .infinity : Self.minimumEditorHeight)
@@ -141,19 +131,6 @@ struct VerseListPane: View {
                             .allowsHitTesting(false)
                     }
                 }
-            DisclosureGroup(isExpanded: $optionsOpen) {
-                VStack(alignment: .leading, spacing: 6) {
-                    VerseLimitControls(model: model)
-                }
-                .padding(.top, 4)
-            } label: {
-                HStack(spacing: 6) {
-                    Label("Verse limit", systemImage: "slider.horizontal.3")
-                    if !optionsOpen, let summary = optionsSummary {
-                        Text(summary).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-            }
         }
         .padding()
         .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
@@ -375,7 +352,7 @@ struct VerseListEditor: NSViewRepresentable {
                 guard glyphs.length > 0 else { return }
                 var effective = NSRange()
                 let used = layout.lineFragmentUsedRect(forGlyphAt: NSMaxRange(glyphs) - 1, effectiveRange: &effective)
-                let label = NSAttributedString(string: note.text, attributes: [.font: font, .foregroundColor: note.problem ? NSColor.systemRed : NSColor.tertiaryLabelColor])
+                let label = NSAttributedString(string: note.text, attributes: [.font: font, .foregroundColor: note.problem ? NSColor.systemRed : NSColor.secondaryLabelColor])
                 let size = label.size()
                 let x = right - size.width
                 guard x > used.maxX + self.textContainerOrigin.x + 12 else { return }

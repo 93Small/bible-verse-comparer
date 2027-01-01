@@ -7,26 +7,19 @@ extension SettingsInspector {
     /// What counts as the same word, and what the comparison marks in the verses: each kind of marking on
     /// or off, which of its counts, and whether the other verses are listed; and the word lists.
     @ViewBuilder var compareTab: some View {
-        if !verses {
-            Label("For a word index, what it lists is chosen on the Output tab. These choose what's marked in it.", systemImage: "info.circle")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Divider()
-        }
         wordMatchingSection
             .frame(maxWidth: .infinity, alignment: .leading)
-            .settingsCard()
+            .inspectorRow()
             .settingsAnchor(.sameWord, highlighted: highlighted)
         Divider()
-        SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords,
+        SwitchSection("Word frequency", symbol: "number", isOn: $model.options.markWords, isExpanded: expansion(.rareWords),
                       help: "Mark each word by how many times it occurs in the list.") {
             countChoices(counted: "words", counts: [(1, "Once"), (2, "Twice"), (3, "3 times")],
                          marks: { model.options.marksWordCount($0) }, set: { model.options.setMarksWordCount($0, $1) },
                          references: $model.options.showWordReferences, onlyColored: $model.options.referencesOnlyForColoredWords)
         }
         .settingsAnchor(.rareWords, highlighted: highlighted)
-        Divider()
-        SwitchSection("Shared phrases", symbol: "text.quote", isOn: $model.markPhrases,
+        SwitchSection("Shared phrases", symbol: "text.quote", isOn: $model.markPhrases, isExpanded: expansion(.phrases),
                       help: "Find the longest runs of words each verse shares with others, and mark them, alongside or instead of words.") {
             VStack(alignment: .leading, spacing: 6) {
                 countChoices(counted: "phrases", counts: [(2, "Twice"), (3, "3 times"), (4, "4 times")],
@@ -41,8 +34,7 @@ extension SettingsInspector {
         }
         .settingsAnchor(.phrases, highlighted: highlighted)
         if verses {
-            Divider()
-            SwitchSection("Unique verse sections", symbol: "text.line.first.and.arrowtriangle.forward", isOn: $model.options.marksUniqueSections,
+            SwitchSection("Unique verse sections", symbol: "text.line.first.and.arrowtriangle.forward", isOn: $model.options.marksUniqueSections, isExpanded: expansion(.uniqueWords),
                           help: "Mark each verse's opening and closing words that no other compared verse shares.") {
                 VStack(alignment: .leading, spacing: 6) {
                     UniqueMarkingControls(title: "beginnings", name: "Opening words", marking: $model.options.uniqueBeginning, markerPlacement: "after")
@@ -51,7 +43,6 @@ extension SettingsInspector {
             }
             .settingsAnchor(.uniqueWords, highlighted: highlighted)
         }
-        Divider()
         SettingsSection("Word lists", summary: String(localized: "\(model.options.wordLists.filter(\.enabled).count) enabled"), symbol: "list.bullet.rectangle", isExpanded: $wordListsOpen) { WordListsSection(model: model) }
             .settingsAnchor(.wordLists, highlighted: highlighted)
     }
@@ -84,25 +75,15 @@ extension SettingsInspector {
     /// How every marking looks: the style and colors, then each kind of marking that's on, the word lists
     /// that are on, and the priority.
     @ViewBuilder var styleTab: some View {
-        if !verses {
-            Label("Sets how the index's words and phrases look.", systemImage: "info.circle")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .help("For a word index, this tab only sets how the listed words and phrases look. What the index lists is chosen on the Output tab.")
-            Divider()
-        }
-        // The tab-wide choices share one card: the style, and colors on or off.
         VStack(alignment: .leading, spacing: 8) {
             MarkingStylePicker(model: model)
                 .padding(.leading, 24)   // lines its symbol up with the section symbols under it
                 .settingsAnchor(.markingStyles, highlighted: highlighted)
-            Divider()
             useColorsSection
             let key = MarkingKey(options: model.options, content: model.content, unit: model.activeUnit,
                                  format: model.format, sampleReference: model.sampleReference,
                                  customize: { model.requestedSetting = $0 })
             if key.isShown {
-                Divider()
                 key.font(.caption)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
@@ -111,16 +92,14 @@ extension SettingsInspector {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .settingsCard()
+        .inspectorRow()
         Divider()
-        LookSection("Word frequency", symbol: "number", isOn: model.options.markWords) { wordsSection }
+        LookSection("Word frequency", symbol: "number", isOn: model.options.markWords, isExpanded: expansion(.wordLook)) { wordsSection }
             .settingsAnchor(.wordLook, highlighted: highlighted)
-        Divider()
-        LookSection("Shared phrases", symbol: "text.quote", isOn: model.markPhrases) { phrasesSection }
+        LookSection("Shared phrases", symbol: "text.quote", isOn: model.markPhrases, isExpanded: expansion(.phraseLook)) { phrasesSection }
             .settingsAnchor(.phraseLook, highlighted: highlighted)
         if verses {
-            Divider()
-            LookSection("Unique verse sections", symbol: "text.line.first.and.arrowtriangle.forward", isOn: model.options.marksUniqueSections) {
+            LookSection("Unique verse sections", symbol: "text.line.first.and.arrowtriangle.forward", isOn: model.options.marksUniqueSections, isExpanded: expansion(.uniqueLook)) {
                 VStack(alignment: .leading, spacing: 10) {
                     UniqueMarkingControls(title: "beginnings", name: "Opening words", marking: $model.options.uniqueBeginning, markerPlacement: "after",
                                           colorsOn: model.options.useColors, styleOnly: true)
@@ -130,11 +109,9 @@ extension SettingsInspector {
             }
             .settingsAnchor(.uniqueLook, highlighted: highlighted)
         }
-        Divider()
-        LookSection("Word lists", symbol: "list.bullet.rectangle", isOn: true) { WordListStylesSection(model: model) }
+        LookSection("Word lists", symbol: "list.bullet.rectangle", isOn: true, isExpanded: expansion(.listLook)) { WordListStylesSection(model: model) }
             .settingsAnchor(.listLook, highlighted: highlighted)
         if verses && showsAdvanced {
-            Divider()
             SettingsSection("Marking priority", summary: prioritySummary, symbol: "list.number", isExpanded: $prioritiesOpen) {
                 PriorityOrderEditor(options: $model.options)
             }
@@ -161,18 +138,11 @@ extension SettingsInspector {
             HStack {
                 SectionTitle(title: "Use colors", symbol: "paintpalette")
                 Spacer()
-                Toggle("Use colors", isOn: $model.options.useColors.animation(.easeInOut(duration: 0.15)))
+                Toggle("Use colors", isOn: $model.options.useColors.animation(reduceMotion ? nil : .easeInOut(duration: 0.15)))
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .labelsHidden()
                     .help("Turn every color off at once (word and phrase counts, opening and closing words, word lists) for black-and-white output. Bold, italics and underlines stay, and the colors below are kept for when it's back on.")
-            }
-            if !model.options.useColors {
-                Text("Colors off. Your color choices are kept.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .help("Bold, italics, underlines and count numbers still show; the color settings below come back when this is on.")
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 24)
             }
         }
         .settingsAnchor(.useColors, highlighted: highlighted)
@@ -183,11 +153,13 @@ extension SettingsInspector {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 // The title keeps its one line; the menu takes what's left (it's sized to its longest choice).
-                SectionTitle(title: "Compare:", symbol: "equal.circle").fixedSize()
+                SectionTitle(title: "Match words").fixedSize()
                 Spacer(minLength: 8)
                 wordMatchingPicker.frame(maxWidth: 180)
             }
-            wordMatchingCaption.padding(.leading, 24)
+            if model.options.wordMatching == .strongs && !model.strongsAvailable {
+                wordMatchingCaption.padding(.leading, 24)
+            }
             if model.options.wordMatching != Options().wordMatching {
                 Button("Reset Word Matching") { model.options.wordMatching = Options().wordMatching }
                     .controlSize(.small)
@@ -196,17 +168,17 @@ extension SettingsInspector {
         }
     }
 
-    /// The Compare: choice (what counts as the same word). One setting, shown on the Compare tab, and for a word index on the Output tab
+    /// The Match words choice (what counts as the same word). One setting, shown on the Compare tab, and for a word index on the Output tab
     /// too (by Index entries), where it decides what the index lists.
     var wordMatchingPicker: some View {
-        Picker("Compare:", selection: $model.options.wordMatching) {
+        Picker("Match words", selection: $model.options.wordMatching) {
             ForEach(model.wordMatchingChoices) { Text($0.title).tag($0) }
         }
         .labelsHidden()
-        .help("What counts as the same word when counting, marking, listing other verses and making the word index. Changing it compares the list again.")
+        .help(model.options.wordMatching.summary)
     }
 
-    /// What the chosen Compare: setting means, or why Strong's numbers aren't used with this Bible.
+    /// What the chosen Match words setting means, or why Strong's numbers aren't used with this Bible.
     var wordMatchingCaption: some View {
         Text(model.options.wordMatching == .strongs && !model.strongsAvailable
              ? "Only the built-in KJV has Strong’s numbers, so with this Bible words are matched by exact spelling."

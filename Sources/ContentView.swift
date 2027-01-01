@@ -19,9 +19,10 @@ struct ContentView: View {
     @State private var autoHidden = [Panel]()
     /// Set while a panel is hidden or shown automatically, so that isn't mistaken for the user's choice.
     @State private var changingAutomatically = false
-    /// Set once the preview has been wide enough; until then its width is the window still being laid out
-    /// (briefly about 100 points at launch), which mustn't hide anything.
-    @State private var laidOut = false
+    // Remember resized columns so restoring one won't immediately hide it again.
+    @State private var inspectorWidth: CGFloat = 360
+    @State private var verseWidth: CGFloat = 280
+    @State private var windowWidth: CGFloat = 0
     /// The pending check of whether the panels fit, after the preview's width stops changing.
     @State private var autoHideTask: Task<Void, Never>?
     private enum Panel { case settings, verses }
@@ -29,24 +30,45 @@ struct ContentView: View {
     private static let narrowestPreview: CGFloat = 420
 
     var body: some View {
+        GeometryReader { bounds in
+            workspace
+                .frame(width: bounds.size.width, height: bounds.size.height)
+                .onChange(of: bounds.size.width, initial: true) { _, width in
+                    windowWidth = width
+                }
+        }
+        .frame(minWidth: 900, minHeight: 600)
+    }
+
+    private var workspace: some View {
         NavigationSplitView(columnVisibility: columnVisibility) {
             VerseListPane(model: model)
                 // The split view measures at very narrow widths. Wrapped status text must
                 // not force all three columns taller than the window after comparison.
-                .frame(minHeight: 0, maxHeight: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                    if width >= 240 { verseWidth = width }
+                }
                 .tourHighlight(model.tourStep == .references)
-                .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 400)
+                // Collapse in place so AppKit doesn't widen a compact window when
+                // restoring the sidebar. Keep the editor and its selection alive.
+                .frame(width: model.readingMode ? 0 : nil)
+                .clipped()
+                .disabled(model.readingMode)
+                .accessibilityHidden(model.readingMode)
+                .navigationSplitViewColumnWidth(min: model.readingMode ? 0 : 240,
+                                                ideal: model.readingMode ? 0 : verseWidth,
+                                                max: model.readingMode ? 0 : 400)
         } detail: {
             PreviewColumn(model: model)
-                // The column's height doesn't depend on what's in it. Its banners wrap to more lines when
-                // narrow, so measured at its narrowest it asked for more height than a small screen has;
-                // the split view then laid it out again wider, and back, until the window gave up (a
-                // crash at launch on a 1024×768 screen).
-                .frame(minHeight: 0, maxHeight: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { previewWidthChanged($0) }
-                .toolbar { MainToolbar(model: model, settingsShown: $settingsShown, compact: compactToolbar) }
-                .inspector(isPresented: $settingsShown) {
+                .toolbar { MainToolbar(model: model, settingsShown: inspectorVisibility, compact: compactToolbar) }
+                .inspector(isPresented: inspectorVisibility) {
                     SettingsInspector(model: model)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                            if width >= 320 { inspectorWidth = width }
+                        }
                         .tourHighlight(model.tourStep == .settings)
                         .inspectorColumnWidth(min: 320, ideal: 360, max: 520)
                 }
@@ -54,9 +76,8 @@ struct ContentView: View {
         .navigationTitle("Bible Verse Comparer")
         // With the verse list showing its own counts, the subtitle leaves them out, and an unnamed list
         // leaves the toolbar without the app's name, which only crowded the toolbar's controls.
-        .navigationSubtitle(versesShown ? model.windowSubtitleBesideList : model.windowSubtitle)
+        .navigationSubtitle(model.readingMode ? "" : (versesShown ? model.windowSubtitleBesideList : model.windowSubtitle))
         .modifier(ToolbarTitleRemoved(removed: versesShown && model.windowSubtitleBesideList.isEmpty))
-        .frame(minWidth: 900, minHeight: 600)
         .focusedSceneValue(\.appModel, model)
         .onOpenURL { url in
             if url.isFileURL && url.pathExtension.lowercased() == "vstudy" {
@@ -64,13 +85,23 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $model.showingGoToVerse) { GoToVerseSheet(model: model) }
+        .sheet(isPresented: $model.showingWordStudy) { WordStudySheet(model: model) }
         .sheet(isPresented: $model.showingBibleSearch) { BibleSearchSheet(model: model) }
         .sheet(isPresented: $model.showingRelatedVerses) { RelatedVersesSheet(model: model) }
         .sheet(isPresented: $model.showingNotes) { NotesSheet(model: model) }
         .onAppear { model.undoManager = undoManager }
+        .onChange(of: model.canEnterReadingMode) { _, available in
+            if !available { model.readingMode = false }
+        }
+        .onChange(of: model.readingMode) { _, reading in
+            autoHideTask?.cancel()
+            if !reading { previewWidthChanged(previewWidth) }
+        }
         .onChange(of: model.requestedSetting) { _, destination in
-            guard destination != nil, !settingsShown else { return }
-            if versesShown && previewWidth < Self.narrowestPreview + 360 {
+            guard destination != nil else { return }
+            model.readingMode = false
+            guard !settingsShown else { return }
+            if versesShown && previewWidth < Self.narrowestPreview + inspectorWidth {
                 setShown(.verses, false)
             }
             settingsShown = true
@@ -96,18 +127,15 @@ struct ContentView: View {
     private func previewWidthChanged(_ width: CGFloat) {
         previewWidth = width
         compactToolbar = width < 620
-        guard model.tourStep == nil else { return }
-        if !laidOut {
-            laidOut = width >= Self.narrowestPreview
-            return
-        }
+        guard model.tourStep == nil, !model.readingMode else { return }
         // Acts on a width that has held for a moment, not on each one passed through while the window
         // is laid out or resized: hiding a panel changes the layout, and reacting to every passing width
         // could hide both panels at launch on a small screen and keep the window from settling.
         autoHideTask?.cancel()
+        guard width > 0 else { return }
         autoHideTask = Task {
             try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled, model.tourStep == nil else { return }
+            guard !Task.isCancelled, model.tourStep == nil, !model.readingMode else { return }
             panelsFit(previewWidth)
         }
     }
@@ -115,8 +143,12 @@ struct ContentView: View {
     private func panelsFit(_ width: CGFloat) {
         if width < Self.narrowestPreview {
             if settingsShown { setShown(.settings, false) } else if versesShown { setShown(.verses, false) }
-        } else if let last = autoHidden.last, width >= Self.narrowestPreview + (last == .settings ? 360 : 280) + 40 {
-            setShown(last, true)
+        } else if let last = autoHidden.last {
+            // During a transition the preview can still report the full window width.
+            // Reserve space for panels already requested before restoring another.
+            let occupied = (versesShown ? verseWidth : 0) + (settingsShown ? inspectorWidth : 0)
+            let needed = Self.narrowestPreview + (last == .settings ? inspectorWidth : verseWidth) + 40
+            if min(width, windowWidth - occupied) >= needed { setShown(last, true) }
         }
     }
 
@@ -139,14 +171,55 @@ struct ContentView: View {
         let opened = panel == .settings ? settingsShown : versesShown
         let other: Panel = panel == .settings ? .verses : .settings
         let otherShown = other == .settings ? settingsShown : versesShown
-        if opened, otherShown, previewWidth < Self.narrowestPreview + (panel == .settings ? 360 : 280) {
+        if opened, otherShown, previewWidth < Self.narrowestPreview + (panel == .settings ? inspectorWidth : verseWidth) {
             setShown(other, false)
         }
     }
 
     /// The sidebar's visibility, remembered between launches as "shown or not".
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
-        Binding(get: { versesShown ? .all : .detailOnly }, set: { versesShown = $0 != .detailOnly })
+        Binding(get: { versesShown ? .all : .detailOnly }, set: { visibility in
+            if model.readingMode {
+                guard visibility == .all || visibility == .doubleColumn else { return }
+                model.readingMode = false
+            }
+            versesShown = visibility != .detailOnly
+        })
+    }
+
+    private var inspectorVisibility: Binding<Bool> {
+        Binding(get: { settingsShown && !model.readingMode }, set: { shown in
+            if model.readingMode {
+                guard shown else { return }
+                model.readingMode = false
+            }
+            settingsShown = shown
+        })
+    }
+}
+
+private struct ReadingZoomControls: View {
+    @AppStorage(AppModel.Key.previewZoom) private var zoom = AppDefaults.previewZoom
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button("Zoom Out", systemImage: "minus.magnifyingglass") {
+                zoom = AppModel.previewZoom(from: zoom, larger: false)
+            }
+            .labelStyle(.iconOnly)
+            .disabled(zoom == AppModel.previewZoomSteps.first)
+            Button { zoom = 1 } label: {
+                Text(zoom, format: .percent).monospacedDigit()
+            }
+            .accessibilityLabel("Reset preview zoom")
+            .accessibilityValue(Text(zoom, format: .percent))
+            .help("Actual Size (⌘0)")
+            Button("Zoom In", systemImage: "plus.magnifyingglass") {
+                zoom = AppModel.previewZoom(from: zoom, larger: true)
+            }
+            .labelStyle(.iconOnly)
+            .disabled(zoom == AppModel.previewZoomSteps.last)
+        }
     }
 }
 
@@ -161,43 +234,61 @@ struct MainToolbar: ToolbarContent {
     var body: some ToolbarContent {
         // What's being made, in the middle of the toolbar: "Verses · HTML".
         ToolbarItemGroup(placement: .principal) {
-            Picker("Export Content", selection: $model.content) {
-                ForEach(ExportContent.allCases) { Label($0.shortName, systemImage: $0.systemImage).tag($0) }
+            if model.readingMode {
+                ReadingZoomControls()
+            } else {
+                Picker("Export Content", selection: $model.content) {
+                    ForEach(ExportContent.allCases) { Label($0.shortName, systemImage: $0.systemImage).tag($0) }
+                }
+                .pickerStyle(.menu)
+                // Toolbars show only icons by default; the chosen output keeps its name too.
+                .labelStyle(.titleAndIcon)
+                .fixedSize()
+                .help("Verses: the compared verses, marked. Flash cards: a card per verse (or per word or phrase), as a PDF or an Anki deck. Word index (concordance): every word, or every shared phrase, with its count and where it occurs.")
+                // A menu rather than a row of buttons: up to six formats, of which one matters at a time.
+                Picker("File Format", selection: $model.format) {
+                    ForEach(model.content.formats) { Label($0.rawValue, systemImage: $0.systemImage).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .labelStyle(.titleAndIcon)
+                .fixedSize()
+                .help("The file type to preview and export: \(model.format.summary)")
             }
-            .pickerStyle(.menu)
-            // Toolbars show only icons by default; the chosen output keeps its name too.
-            .labelStyle(.titleAndIcon)
-            .fixedSize()
-            .help("Verses: the compared verses, marked. Flash cards: a card per verse (or per word or phrase), as a PDF or an Anki deck. Word index (concordance): every word, or every shared phrase, with its count and where it occurs.")
-            // A menu rather than a row of buttons: up to six formats, of which one matters at a time.
-            Picker("File Format", selection: $model.format) {
-                ForEach(model.content.formats) { Label($0.rawValue, systemImage: $0.systemImage).tag($0) }
-            }
-            .pickerStyle(.menu)
-            .labelStyle(.titleAndIcon)
-            .fixedSize()
-            .help("The file type to preview and export: \(model.format.summary)")
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            Button { model.print() } label: { Label("Print…", systemImage: "printer") }
-                .labelStyle(.iconOnly)
-                .disabled(!model.ready || model.busy)
-                .help(model.ready ? "Print what's shown, laid out as its PDF (⌘P)" : "Compare the verse list first")
-            exportButton
-                .tourHighlight(model.tourStep == .export)
-                .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
-                .disabled(!model.ready)
-                .help(model.ready ? "Export \(model.format.summary) (⌘E). Save Study (⌘S) keeps an editable copy." : "Compare the verse list first")
-            Button { settingsShown.toggle() } label: { Label("Settings", systemImage: "sidebar.right") }
-                .labelStyle(.iconOnly)
-                .tint(settingsShown ? Color.accentColor : Color.secondary)
-                .help(settingsShown ? "Hide settings" : "Show settings")
+            Button {
+                model.readingMode.toggle()
+            } label: {
+                Label(model.readingMode ? "Exit Reading Mode" : "Reading Mode",
+                      systemImage: model.readingMode ? "arrow.down.right.and.arrow.up.left" : "book")
+            }
+            .labelStyle(.iconOnly)
+            .help(model.readingMode ? "Exit Reading Mode (⌘R)" : "Read without side panels (⌘R)")
+            .disabled(!model.readingMode && !model.canEnterReadingMode)
+            if !model.readingMode {
+                exportButton
+                    .tourHighlight(model.tourStep == .export)
+                    .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
+                    .disabled(!model.ready)
+                    .help(model.ready ? "Export \(model.format.summary) (⌘E). Save Study (⌘S) keeps an editable copy." : "Compare the verse list first")
+                Button { settingsShown.toggle() } label: { Label("Settings", systemImage: "sidebar.right") }
+                    .labelStyle(.iconOnly)
+                    .tint(settingsShown ? Color.accentColor : Color.secondary)
+                    .help(settingsShown ? "Hide settings" : "Show settings")
+            }
         }
     }
 
     /// The export button stands out once there's something to export.
     @ViewBuilder private var exportButton: some View {
-        let button = Button { model.export() } label: { Label("Export \(model.format.rawValue)…", systemImage: "square.and.arrow.up") }
+        let button = Menu {
+            Button("Export \(model.format.rawValue)…", systemImage: "square.and.arrow.up", action: model.export)
+            Button("Print…", systemImage: "printer", action: model.print)
+        } label: {
+            Label("Export", systemImage: "square.and.arrow.up")
+        } primaryAction: {
+            model.export()
+        }
         if model.ready {
             button.buttonStyle(.borderedProminent)
         } else {

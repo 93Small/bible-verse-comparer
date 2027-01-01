@@ -4,18 +4,19 @@ import AppKit
 /// The settings inspector on the right of the window, grouped by task. Each section only shows
 /// options that apply to what's being exported, and remembers whether it's expanded.
 struct SettingsInspector: View {
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Bindable var model: AppModel
     @State private var searchText = ""
-    /// The section a search result or "Show" just led to, outlined for a moment so it's easy to spot.
+    /// Briefly outline the section opened by a search result or preview sample.
     @State var highlighted: SettingsDestination?
     /// Where to scroll once the chosen section is on screen.
     @State private var scrollTarget: SettingsDestination?
     @AppStorage(AppModel.Key.section("tab")) var tab = SettingsTab.output
     @AppStorage(AppModel.Key.section("format")) var formatOpen = true
     @AppStorage(AppModel.Key.section("flashcards")) var flashcardsOpen = true
-    @AppStorage(AppModel.Key.section("pageDesign")) var pageDesignOpen = true
-    @AppStorage(AppModel.Key.section("verseLabels")) var verseLabelsOpen = true
-    @AppStorage(AppModel.Key.section("wordLists")) var wordListsOpen = true
+    @AppStorage(AppModel.Key.section("pageDesign")) var pageDesignOpen = false
+    @AppStorage(AppModel.Key.section("verseLabels")) var verseLabelsOpen = false
+    @AppStorage(AppModel.Key.section("wordLists")) var wordListsOpen = false
     @AppStorage(AppModel.Key.section("priorities")) var prioritiesOpen = false
     /// Shows the fine controls (SettingsIndex.advanced). Off, the tabs keep to what most people need.
     @AppStorage(AppModel.Key.section("advanced")) var showsAdvanced = AppDefaults.showsAdvanced
@@ -26,26 +27,13 @@ struct SettingsInspector: View {
     var phrases: Bool { model.markPhrases }
     var makingCards: Bool { model.content == .flashcards }
 
-    /// Settings sections of the shown tab left out for the current contents and format, with where they
-    /// apply, so an option that seems to have vanished can be found again.
-    var hiddenSections: [HiddenSetting] {
-        var hidden = [HiddenSetting]()
-        switch tab {
-        case .output:
-            if model.content != .flashcards { hidden.append(.init(name: "Flash cards", detail: "Available when Contents is Flash cards.", destination: .flashcards)) }
-            if !model.format.isPaged { hidden.append(.init(name: "Page design", detail: "Available for PDF, PNG and SVG output.", destination: .pageDesign)) }
-        case .compare:
-            if !verses {
-                hidden.append(.init(name: "Unique verse sections", detail: "Available for Verses and Flash cards.", destination: .uniqueWords))
-            }
-        case .style:
-            if !verses {
-                hidden.append(.init(name: "Marking priority", detail: "Available for Verses and Flash cards.", destination: .priorities))
-            } else if !showsAdvanced {
-                hidden.append(.init(name: "Marking priority", detail: "An advanced setting.", destination: .priorities))
-            }
-        }
-        return hidden
+    @State private var expandedSections: Set<SettingsDestination> = []
+
+    func expansion(_ destination: SettingsDestination) -> Binding<Bool> {
+        Binding(get: { expandedSections.contains(destination) }, set: { expanded in
+            if expanded { expandedSections.insert(destination) }
+            else { expandedSections.remove(destination) }
+        })
     }
 
     var body: some View {
@@ -64,7 +52,7 @@ struct SettingsInspector: View {
             GeometryReader { geometry in
               ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
                         if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             switch tab {
                             case .compare: compareTab
@@ -73,10 +61,6 @@ struct SettingsInspector: View {
                             }
                             Divider()
                             advancedToggle
-                            if !hiddenSections.isEmpty {
-                                Divider()
-                                HiddenSettingsView(settings: hiddenSections, reveal: reveal)
-                            }
                         } else {
                             SettingsSearchResults(query: searchText, resolve: resolved, select: { reveal($0) })
                         }
@@ -89,7 +73,7 @@ struct SettingsInspector: View {
                     scrollTarget = nil
                     // After the tab and section have been laid out.
                     Task { @MainActor in
-                        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .top) }
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .top) }
                     }
                 }
               }
@@ -103,21 +87,17 @@ struct SettingsInspector: View {
         }
     }
 
-    /// Where a setting shows for the current contents: Compare: sits by Index entries for a word index.
+    /// Where a setting shows for the current contents: Match words sits by Index entries for a word index.
     func resolved(_ destination: SettingsDestination) -> SettingsDestination {
         destination == .sameWord && !verses ? .format : destination
     }
 
-    /// The switch for the fine controls, at the end of each tab.
+    /// The advanced controls stay in their corresponding sections.
     var advancedToggle: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Toggle("Show advanced settings", isOn: $showsAdvanced.animation(.easeInOut(duration: 0.15)))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-            Text(advancedSummary)
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+        Toggle("Show advanced settings", isOn: $showsAdvanced.animation(reduceMotion ? nil : .easeInOut(duration: 0.15)))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .help(advancedSummary)
     }
 
     /// What Show advanced settings adds on the current tab.
@@ -151,16 +131,17 @@ struct SettingsInspector: View {
         case .priorities: model.content = .verses; tab = .style; prioritiesOpen = true
         case .wordLists: tab = .compare; wordListsOpen = true
         }
+        expandedSections.insert(destination)
         scrollTarget = destination
         highlighted = destination
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.6))
-            if highlighted == destination { withAnimation(.easeOut(duration: 0.4)) { highlighted = nil } }
+            if highlighted == destination { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { highlighted = nil } }
         }
     }
 }
 
-/// A place in the settings that search results and "hidden settings" lead to.
+/// A section that search results or preview samples can reveal.
 enum SettingsDestination: Hashable {
     case format, verseLabels, flashcards, pageDesign, markingStyles, useColors, sameWord, rareWords, phrases,
          uniqueWords, priorities, wordLists, wordLook, phraseLook, uniqueLook, listLook
@@ -174,7 +155,7 @@ enum SettingsDestination: Hashable {
         case .pageDesign: "Page design"
         case .markingStyles: "Presets"
         case .useColors: "Use colors"
-        case .sameWord: "Compare:"
+        case .sameWord: "Match words"
         case .rareWords: "Word frequency"
         case .phrases: "Shared phrases"
         case .uniqueWords: "Unique verse sections"
@@ -194,13 +175,6 @@ enum SettingsDestination: Hashable {
         case .sameWord, .rareWords, .phrases, .uniqueWords, .wordLists: .compare
         }
     }
-}
-
-struct HiddenSetting: Identifiable {
-    let name: String
-    let detail: String
-    let destination: SettingsDestination
-    var id: SettingsDestination { destination }
 }
 
 extension View {
@@ -224,7 +198,7 @@ struct SettingsSearchField: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             TextField("Find a setting", text: $text).textFieldStyle(.plain)
                 .onSubmit(submit)
             if !text.isEmpty {
@@ -318,7 +292,7 @@ enum SettingsIndex {
             ("Use colors", "black and white grayscale print colour colors off"),
         ])
         + entries(.sameWord, [
-            ("Compare:", "same word exact spelling word forms stemming love loved loveth strong's strongs hebrew greek original language matching"),
+            ("Match words", "compare same word exact spelling word forms stemming love loved loveth strong's strongs hebrew greek original language matching"),
         ])
         + entries(.rareWords, [
             ("Word frequency", "rare words once twice three times count mark"),
@@ -392,7 +366,7 @@ enum SettingsIndex {
 
     /// The settings matching every word typed, in any order, those whose name matches first. Words typed
     /// together that are in a setting's keywords also rank it high, for a former name ("same word" finds
-    /// Compare:).
+    /// Match words).
     static func search(_ query: String) -> [Entry] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
@@ -448,33 +422,6 @@ struct SettingsSearchResults: View {
                 }
                 .buttonStyle(.plain)
                 Divider()
-            }
-        }
-    }
-}
-
-struct HiddenSettingsView: View {
-    let settings: [HiddenSetting]
-    let reveal: (SettingsDestination) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Settings hidden by current output", systemImage: "info.circle")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            ForEach(settings) { setting in
-                Button { reveal(setting.destination) } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(setting.name)
-                            Text(setting.detail).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text("Show").font(.caption)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
             }
         }
     }

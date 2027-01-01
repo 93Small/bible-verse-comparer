@@ -10,14 +10,16 @@ struct SectionTitle: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "chevron.right")
-                .font(.system(size: 14, weight: .bold))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
                 .rotationEffect(.degrees(expanded == true ? 90 : 0))
                 .frame(width: 18, height: 18)
                 .opacity(expanded == nil ? 0 : 1)
             if let symbol {
                 Image(systemName: symbol).foregroundStyle(.secondary).accessibilityHidden(true)
             }
-            Text(title).font(.system(size: 13, weight: .semibold))
+            Text(title).font(.body.weight(.semibold))
         }
         .padding(.vertical, 2)
     }
@@ -44,7 +46,9 @@ struct SettingsSection<Content: View>: View {
             Button {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { isExpanded.toggle() }
             } label: {
-                SectionTitle(title: title, expanded: isExpanded, symbol: symbol).contentShape(Rectangle())
+                SectionTitle(title: title, expanded: isExpanded, symbol: symbol)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
@@ -59,23 +63,25 @@ struct SettingsSection<Content: View>: View {
                     .padding(.leading, 24)
             }
         }
-        .settingsCard()
+        .inspectorRow()
     }
 }
 
-/// A settings section that's switched on and off rather than folded: its title, with a switch on the
-/// right; the settings show only while it's on.
+/// Expanding details is independent of enabling the marking.
 struct SwitchSection<Content: View>: View {
     let title: String
     @Binding var isOn: Bool
+    @Binding var isExpanded: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let help: String
     var symbol: String?
     @ViewBuilder let content: Content
 
-    init(_ title: String, symbol: String? = nil, isOn: Binding<Bool>, help: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, symbol: String? = nil, isOn: Binding<Bool>, isExpanded: Binding<Bool>, help: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.symbol = symbol
         _isOn = isOn
+        _isExpanded = isExpanded
         self.help = help
         self.content = content()
     }
@@ -83,31 +89,34 @@ struct SwitchSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                // The chevron's space is kept, so the title lines up with the folding sections.
-                SectionTitle(title: title, symbol: symbol)
-                Spacer()
-                Toggle(title, isOn: $isOn.animation(.easeInOut(duration: 0.15)))
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isExpanded.toggle() }
+                } label: {
+                    SectionTitle(title: title, expanded: isExpanded, symbol: symbol)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+                Toggle(title, isOn: $isOn)
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .labelsHidden()
                     .accessibilityLabel("Mark \(title.lowercased())")
                     .help(help)
             }
-            if isOn { content.padding(.leading, 24).padding(.top, 2) }
+            if isExpanded { content.padding(.leading, 24).padding(.top, 2).disabled(!isOn) }
         }
-        .settingsCard()
+        .inspectorRow()
     }
 }
 
 extension View {
-    /// The rounded, outlined box every settings section sits in.
-    func settingsCard() -> some View {
-        padding(10)
-            .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 9))
-            .overlay {
-                RoundedRectangle(cornerRadius: 9)
-                    .stroke(.separator.opacity(0.45), lineWidth: 1)
-            }
+    /// Keep disclosure rows aligned with the inspector's primary controls.
+    func inspectorRow() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 6)
     }
 }
 
@@ -159,34 +168,31 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// A kind of marking's look on the Style tab: its title and controls while it's marked, and a note
-/// pointing to the Compare tab while it isn't.
+/// A style section can explain why its controls are unavailable without taking up space when folded.
 struct LookSection<Content: View>: View {
     let title: String
-    var symbol: String?
+    let symbol: String
     let isOn: Bool
+    @Binding var isExpanded: Bool
     @ViewBuilder let content: Content
 
-    init(_ title: String, symbol: String? = nil, isOn: Bool, @ViewBuilder content: () -> Content) {
+    init(_ title: String, symbol: String, isOn: Bool, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
         self.title = title
         self.symbol = symbol
         self.isOn = isOn
+        _isExpanded = isExpanded
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            SectionTitle(title: title, symbol: symbol)
+        SettingsSection(title, summary: isOn ? nil : String(localized: "Off"), symbol: symbol, isExpanded: $isExpanded) {
             if isOn {
-                content.padding(.leading, 24).padding(.top, 2)
+                content
             } else {
-                Text("Off. Turn it on on the Compare tab.")
+                Text("Turn this on in Compare to customize its style.")
                     .font(.caption).foregroundStyle(.secondary)
-                    .padding(.leading, 24)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .settingsCard()
     }
 }
 

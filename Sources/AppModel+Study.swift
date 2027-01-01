@@ -104,15 +104,39 @@ extension AppModel {
         if let data = try? JSONEncoder().encode(markingStyles) { defaults.set(data, forKey: Key.markingStyles) }
     }
 
-    /// Shows what the compared list says about a word clicked in the preview. Clicks on anything that
-    /// isn't a word of the verses (a reference, a number, the key) are ignored.
-    func study(_ word: String, inVerse verse: Int? = nil) {
-        guard let comparison, let key = comparison.key(of: word, inVerse: verse), let count = comparison.counts[key] else { return }
+    /// A typed reference must identify the actual occurrence. Falling back to a
+    /// different verse could pick the wrong Strong's number or edit the wrong list.
+    func studyEnteredWord(_ input: String, reference: String) -> String? {
+        let words = Comparison.words(in: input)
+        guard let comparison, words.count == 1, let word = words.first else {
+            return String(localized: "Enter one word from the comparison.")
+        }
+        let reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        var index: Int?
+        if !reference.isEmpty {
+            let matches = shownVerses(matching: reference)
+            guard matches.count == 1, let match = matches.first else {
+                return String(localized: "Enter one verse from the preview, or leave the reference blank.")
+            }
+            guard comparison.verses[match.index].words.contains(where: { $0.form == word.form }) else {
+                return String(localized: "That word doesn’t appear in this verse.")
+            }
+            index = match.index
+        }
+        guard study(word.text, inVerse: index) else {
+            return String(localized: "That word doesn’t appear in the comparison.")
+        }
+        return nil
+    }
+
+    @discardableResult func study(_ word: String, inVerse verse: Int? = nil) -> Bool {
+        guard let comparison, let key = comparison.key(of: word, inVerse: verse), let count = comparison.counts[key] else { return false }
         let names = Dictionary(uniqueKeysWithValues: shownVerses.map { ($0.index, $0.reference) })
         let verses = (comparison.references[key] ?? []).map { index in
             (index, names[index] ?? { let v = comparison.verses[index].verse; return "\(v.book) \(v.chapter):\(v.number)" }())
         }
         studiedWord = WordStudy(word: word, key: key, count: count, verses: verses, clickedIn: verse)
+        return true
     }
 
     /// Finds the studied word through the preview, one match at a time (⌘G for the next).

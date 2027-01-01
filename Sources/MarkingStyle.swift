@@ -340,6 +340,10 @@ struct MarkingStyle: Codable, Equatable, Identifiable {
 
     /// The styles that come with the app.
     static let builtIn: [MarkingStyle] = {
+        // Stable preset IDs keep existing selections recognizable across launches.
+        func presetID(_ number: UInt8) -> UUID {
+            UUID(uuid: (0x6C, 0x1E, 0x0D, 0x62, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, number))
+        }
         let standard = Options()
         var reading = standard
         reading.showWordReferences = false
@@ -359,12 +363,38 @@ struct MarkingStyle: Codable, Equatable, Identifiable {
         print.phraseMarking.styleTwice.bookends.enabled = true
         print.phraseMarking.styleThreeTimes.bookends.enabled = true
         print.phraseMarking.styleFourTimes.bookends.enabled = true
+        var contrast = reading
+        contrast.useColors = false
+        contrast.countMarkers = true
+        contrast.styleOnce.bold = true
+        contrast.styleTwice.underline = true
+        contrast.styleThreeTimes.bold = true
+        contrast.styleThreeTimes.underline = true
+
+        var minimal = reading
+        minimal.marksUniqueSections = false
+        minimal.colorOnce = false
+        minimal.colorThreeTimes = false
+        minimal.phraseMarking.countMarkers = false
+        minimal.phraseMarking.styleTwice = .plain
+        minimal.phraseMarking.styleThreeTimes = .plain
+        minimal.phraseMarking.styleFourTimes = .plain
+
+        var memorization = reading
+        memorization.markWords = false
+        memorization.marksUniqueSections = true
+        memorization.uniqueBeginning.bold = true
+        memorization.uniqueEndingMatchesBeginning = true
+        memorization.phraseMarking.countMarkers = false
         return [
-            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000001")!, name: "Standard", options: standard),
-            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000002")!, name: "Easy reading (no references or dividers)", options: reading),
-            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000003")!, name: "Other verses at the end of each verse", options: endNotes),
-            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000004")!, name: "Highlighter", options: highlighter),
-            MarkingStyle(id: UUID(uuidString: "6C1E0D62-0000-4000-8000-000000000005")!, name: "Print (black and white, count numbers)", options: print),
+            MarkingStyle(id: presetID(1), name: "Standard", options: standard),
+            MarkingStyle(id: presetID(2), name: "Easy reading (no references or dividers)", options: reading),
+            MarkingStyle(id: presetID(3), name: "Other verses at the end of each verse", options: endNotes),
+            MarkingStyle(id: presetID(4), name: "Highlighter", options: highlighter),
+            MarkingStyle(id: presetID(5), name: "Print (black and white, count numbers)", options: print),
+            MarkingStyle(id: presetID(6), name: String(localized: "High Contrast"), options: contrast),
+            MarkingStyle(id: presetID(7), name: String(localized: "Minimal Markings"), options: minimal),
+            MarkingStyle(id: presetID(8), name: String(localized: "Memorization"), options: memorization),
         ]
     }()
 }

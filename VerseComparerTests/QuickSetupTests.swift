@@ -6,6 +6,28 @@ import Foundation
 @Suite("Quick setup")
 @MainActor
 struct QuickSetupTests {
+    @Test func readingPresetsPreserveLayoutAndComparisonChoices() throws {
+        let styles = MarkingStyle.builtIn
+        #expect(Set(styles.map(\.id)).count == styles.count)
+        var original = Options()
+        original.markPhrases = false
+        original.pdfSize = 19
+        original.numberVerses = true
+        for style in styles {
+            let result = original.withMarking(from: style.options)
+            #expect(result.pdfSize == 19)
+            #expect(result.numberVerses)
+            #expect(!result.markPhrases)
+            #expect(result.marksLike(style.options))
+        }
+        let contrast = try #require(styles.first { $0.name == String(localized: "High Contrast") })
+        #expect(!contrast.options.useColors && contrast.options.countMarkers)
+        let minimal = try #require(styles.first { $0.name == String(localized: "Minimal Markings") })
+        #expect(!minimal.options.colorOnce && minimal.options.colorTwice && !minimal.options.colorThreeTimes)
+        let memorization = try #require(styles.first { $0.name == String(localized: "Memorization") })
+        #expect(memorization.options.marksUniqueSections && !memorization.options.markWords)
+    }
+
     @Test func eachSetupSetsItsContentsFormatAndMarking() async throws {
         let name = "VerseComparerTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
